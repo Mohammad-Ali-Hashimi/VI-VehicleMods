@@ -39,5 +39,50 @@ New cars therefore need:
 
 ## Status
 
-- Game files pulled into `game/`.
-- openrage build in Docker was blocked by a permission check; needs the owner's OK to run.
+- Game files pulled into `game/`: `eboot.bin`, `common.rpf`, `data.rpf`, `packs.rpf`,
+  `script_concat.rpf`, `textures.rpf`, `appdata0.rpf`. Not pulled: the `_concat` archives,
+  `levels*`, `anim*`, `pack/`.
+- openrage-cli builds in Docker (`bin/openrage-cli`, Linux binary; run it in the same
+  `rust:1-bookworm` image). The build script needed `libasound2-dev libudev-dev` (for `alsa-sys`).
+
+## Keys (2026-12-02)
+
+- openrage reads keys only from the **SELF** eboot (sha256 `f32c890c…c078772`, PS5 1.0.2.1),
+  not the decrypted ELF. ftpsrv decrypts SELFs on download by default; send `SITE SELF` in the
+  same session to turn that off:
+  `curl -Q "SITE SELF" -o game/eboot.self.bin ftp://192.168.0.12:2121/mnt/sandbox/PPSA38500_000/app0/eboot.bin`
+- Run in Docker with `--exe game/eboot.self.bin` (the snapshot from `keys gta6` is masked and
+  needs the exe anyway).
+- Entry names are 64-bit hashes. `hashes mine game --out game/names/mined.txt` recovers ~1,100;
+  copy it to `game/names/resolved-names.tsv` and pass `--names game/names`.
+
+## Vehicle files
+
+| File | Archive | Notes |
+|---|---|---|
+| `data/vehiclehandling` | data.rpf | PSO, 3,811,200 bytes, 1,096 `HandlingEntries`. **The handling.** |
+| `data/vehicles/handling/tyredata.meta` | common.rpf | tyres |
+| `data/vehicles/performance/vehicleperformancedata_{nonwater,water}.meta` | common.rpf | |
+| `data/vehicles/performance/vehicleratingsandestimatesbase.meta` | common.rpf | ratings |
+| `data/vehicles/controls/vehicle_abilities.meta`, `vehicle_input_mappings.meta` | common.rpf | |
+| `data/vehiclecomponentsets.meta`, `data/ai/vehiclelayoutsets` | common / data | |
+| `data/levels/americas/ai/vehiclepoints/<car>.meta` | common.rpf | one per car, gives car names |
+
+- Models (`.yft`/`.ytd`): not in the pulled archives; probably `levels_concat` / `packs_concat`.
+- Handling entry fields are hashed. Known: handling name `hash_93DB5464`, `fMass` `hash_23762435`,
+  `fBrakeForce` `hash_E490391B`, `fSteeringLock` `hash_D9CD734B`, `fInitialDragCoeff`
+  `hash_864AAADD`. Car names are joaat (`openrage-cli hash`); 57 of 1,096 named so far.
+- Every entry has a `ParentName` but still carries its own values.
+- `meta to-xml` needs `--anyway` (entry 282 has an unknown member); use XML for reading only.
+
+## Same-size handling test: sultan
+
+- `sultan` (`hash_39DA2754`): fMass 1360.0, the only `1360.0` float in the file, at body offset
+  `0x2A4568`. A copy with 5000.0 is in `game/mod/data/vehiclehandling`.
+- `rpf9 fits` says it fits in place (stored uncompressed, 0 bytes to spare), so the table
+  signature stays valid.
+- Risk: the PSO has a `CHKS` section that openrage does not recompute; the game may reject the
+  body. Not tested in game.
+- Built: `game/mod/data.rpf` (same size; `rpf9 verify-patch` passes: 3 bytes differ, every
+  header, table and names span identical). The original `game/data.rpf` is unchanged.
+- Next: get the game to read the patched `data.rpf` (still needs the out-of-pkg load path).

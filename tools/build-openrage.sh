@@ -8,7 +8,7 @@
 set -e
 [ -d /work/third_party/openrage ] || git clone --depth 1 https://github.com/ragetools/openrage /work/third_party/openrage
 cd /work/third_party/openrage
-apt-get update -qq >/dev/null && apt-get install -y -qq pkg-config libssl-dev cmake clang >/dev/null 2>&1 || true
+apt-get update -qq >/dev/null && apt-get install -y -qq pkg-config libssl-dev cmake clang libasound2-dev libudev-dev >/dev/null 2>&1 || true
 rustup show active-toolchain || rustup toolchain install
 export CARGO_TARGET_DIR=/target
 cargo build --release --bin openrage-cli 2>&1 | grep -E "^error|Finished|could not compile" | head -40
