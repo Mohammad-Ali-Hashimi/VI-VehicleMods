@@ -1,0 +1,9 @@
+# Game files from the console: never commit
+game/
+*.rpf
+eboot.bin
+# Third-party tools are cloned by the scripts, not committed
+third_party/
+bin/
+out/
+*.dat
