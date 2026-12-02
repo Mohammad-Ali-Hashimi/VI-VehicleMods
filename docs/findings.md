@@ -107,3 +107,21 @@ New cars therefore need:
   Both files removed afterwards. Saves backed up first to `game/save-backup-20261202-2028/`.
 - Guess (untested): the game needs `data.rpf` to sit on a PFS mount (e.g. it maps archive files
   in a way only PFS supports). A redirect from a PFS image instead of `/data` would test that.
+
+## Why the redirect crashes (reverse engineering, 2026-12-02)
+
+- eboot load base is `0x400000` (crash addresses only fit at that base: the caller `0x45eba9a`
+  is right after `call 0x6f56e80` in file VA terms `0x41eba95`).
+- Both crashes are deliberate traps (`int 0x41`, RAGE's fatal assert) in the startup function at
+  file VA `0x6f56e80`, which sets up the `/app0/` device:
+  - plain redirect: `call 0x618bfc0` returns false; it walks a list of name hashes and looks each
+    up (likely "every expected archive is mounted");
+  - with the AMPR emulator: a status check after `call 0x847b890` fails instead.
+- The eboot imports the kernel APR file API directly (NIDs found in the import strings):
+  `sceKernelAprResolveFilepathsWithPrefixToIdsAndFileSizes`, `sceKernelAprSubmitCommandBuffer`,
+  `sceKernelAprSubmitCommandBufferAndGetResult`, `sceKernelAprWaitCommandBuffer`,
+  `sceKernelAprGetFileStat`, plus AMPR (`sceAmprAprCommandBufferReadFile`, ...).
+- APR resolves paths to file IDs on the app's PFS. A file redirected from `/data` (UFS) most
+  likely gets no ID, so the archive is not mounted and the startup check traps. The AMPR
+  emulator replaces libSceAmpr only, not the kernel APR calls, which fits it not helping.
+- NID = base64(bswap64(sha1(name + salt)[:8])), charset `+-` (see `third_party/ps5-payload-sdk/crt/nid.c`).
