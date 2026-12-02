@@ -86,3 +86,18 @@ New cars therefore need:
 - Built: `game/mod/data.rpf` (same size; `rpf9 verify-patch` passes: 3 bytes differ, every
   header, table and names span identical). The original `game/data.rpf` is unchanged.
 - Next: get the game to read the patched `data.rpf` (still needs the out-of-pkg load path).
+
+## Loading a changed archive: ShadowMount+ backport (2026-12-02)
+
+- The game's `app0` is an `nsfs` mount (Sony's layering fs): `src0` = `/mnt/sandbox/pfsmnt/PPSA38500-app0`.
+  Found with `payload/probe` (read-only, sent to the ELF loader on port 9021).
+- ShadowMount+ 1.7beta12 (installed copy was 1.7beta4 and not running) redirects files from
+  `/data/homebrew/backports/<TITLE_ID>/` into an installed pkg's `app0` via NSFS. Log line:
+  `[BKP][NSFS] package file fallback active: title=PPSA38500 ... redirects=1`.
+- Result: the game crashes ~1 s after start (SIGBUS, general protection fault), **also with the
+  unmodified `data.rpf`**, so the redirect itself breaks it, not the Sultan edit.
+- The crash RIP (`0x7358195`) is not an instruction boundary in `eboot.bin` at base 0; the load
+  base is unknown, so the crash site is not identified.
+- Backport removed afterwards; the game starts normally again.
+- Untested idea: the game may read archives through AMPR (PFS-only I/O). ShadowMount+ can install
+  an AMPR emulator (`auto_update_ampr`, `libSceAmpr.sprx` from drakmor/ampr_emu).
