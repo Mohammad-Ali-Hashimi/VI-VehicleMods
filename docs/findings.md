@@ -125,3 +125,9 @@ New cars therefore need:
   likely gets no ID, so the archive is not mounted and the startup check traps. The AMPR
   emulator replaces libSceAmpr only, not the kernel APR calls, which fits it not helping.
 - NID = base64(bswap64(sha1(name + salt)[:8])), charset `+-` (see `third_party/ps5-payload-sdk/crt/nid.c`).
+- PFS-sourced backport via ShadowMount+ is not possible as is (source read 1.7beta12):
+  images mount only when their own game launches (`persistent_images` keeps discovered games
+  mounted), and backport files must be regular files (`lstat` + `S_ISREG`), so symlinks to a
+  PFS copy are skipped. Redirects use `/dev/nsfsctl` ioctl `0xC0406E00` with a 0x40-byte
+  descriptor (`src/sm_pkg_backport.c`); an own payload could call it, but must run between
+  sandbox ready and process spawn.
