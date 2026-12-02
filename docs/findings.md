@@ -101,3 +101,9 @@ New cars therefore need:
 - Backport removed afterwards; the game starts normally again.
 - Untested idea: the game may read archives through AMPR (PFS-only I/O). ShadowMount+ can install
   an AMPR emulator (`auto_update_ampr`, `libSceAmpr.sprx` from drakmor/ampr_emu).
+- AMPR emulator test: `libSceAmpr.sprx` (ampr_emu 0.4.2.1) in `/data/shadowmount/fakelib/`
+  (log: `[FAKELIB] global mounted for PPSA38500`) plus the unmodified `data.rpf` backport:
+  still SIGBUS ~1 s after start (RIP `0x7357a8f`, same caller `0x45eba9a`). AMPR is not the fix.
+  Both files removed afterwards. Saves backed up first to `game/save-backup-20261202-2028/`.
+- Guess (untested): the game needs `data.rpf` to sit on a PFS mount (e.g. it maps archive files
+  in a way only PFS supports). A redirect from a PFS image instead of `/data` would test that.
