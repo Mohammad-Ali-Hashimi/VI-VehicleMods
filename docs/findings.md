@@ -197,3 +197,25 @@ New cars therefore need:
     (chassis, bodyshell, bonnet, boot, doors, lights, wheels, mod attach points).
   - Files: `game/extract/models/ganado/` (git-ignored).
 - Next: the way back (`rpf9 import`, glTF through the geometry replace) for an edited mesh.
+
+## Edited car model goes back into the archive (2026-12-03)
+
+- Round trip proven offline: Ganado `_hi` exported, edited (every vertex above z 0.7 m raised
+  0.25 m: 6,045 vertices), imported with `rpf9 import --from <dir> --out <dir2>`, exported again
+  from the patched copy: same 118,807 vertices, roof top 0.971 -> 1.221 m. Patched copy keeps
+  every table byte-identical (same size, 1 chunk of 7,731,888 bytes changed).
+- openrage changes (all in `tools/openrage-patches/0001-export-stored-fragments.patch`):
+  - export and import read raw-stored fragments through their nested row's section sizes;
+  - import writes a raw-stored row back raw (virtual then physical section, padded to the row's
+    sizes) instead of as zlib blocks;
+  - patch planner treats a raw-stored 20-byte row as one raw chunk (patched byte for byte);
+  - glTF reader takes glTF's default metallic/roughness factors (Blender leaves them out);
+  - per-geometry texture-density word: where it is no power of 4 of the UV/area ratio, it is
+    scaled by the ratio's change instead of refused (texture streaming hint only).
+- Limits:
+  - Only vertex moves: the triangles are kept, because the meshlet index data holds words whose
+    meaning is unknown. A new shape needs the same vertex count and triangles.
+  - Blender's glTF export splits vertices at seams (22 of 33 primitives grew), so a Blender edit
+    does not import as is; edits must keep the exported vertex order (e.g. a script that writes
+    positions back into the exported `.bin`, or a Blender add-on that does).
+  - Not tested in game: loading the changed archive is still blocked (APR).

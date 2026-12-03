@@ -1,5 +1,101 @@
+diff --git a/crates/domain/or-interchange/src/gltf/json.rs b/crates/domain/or-interchange/src/gltf/json.rs
+index d76a58c..15c0f29 100644
+--- a/crates/domain/or-interchange/src/gltf/json.rs
++++ b/crates/domain/or-interchange/src/gltf/json.rs
+@@ -149,10 +149,18 @@ pub struct TextureRef {
+ pub struct PbrMetallicRoughness {
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub base_color_texture: Option<TextureRef>,
++    // Read with glTF's own defaults (1.0 each): Blender leaves a factor out when it is the default.
++    #[serde(default = "factor_one")]
+     pub metallic_factor: f32,
++    #[serde(default = "factor_one")]
+     pub roughness_factor: f32,
+ }
+ 
++/// glTF's default metallic and roughness factor, for a material that leaves one out.
++fn factor_one() -> f32 {
++    1.0
++}
++
+ impl Default for PbrMetallicRoughness {
+     /// ⚠ Not glTF's own defaults. A RAGE material states no metallic and no
+     /// roughness, and glTF's defaults are a fully metallic, fully rough
+@@ -171,6 +179,7 @@ impl Default for PbrMetallicRoughness {
+ pub struct Material {
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub name: Option<String>,
++    #[serde(default)]
+     pub pbr_metallic_roughness: PbrMetallicRoughness,
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub normal_texture: Option<TextureRef>,
+diff --git a/crates/io/or-io/src/container/rpf/gta6_patch.rs b/crates/io/or-io/src/container/rpf/gta6_patch.rs
+index 70b7402..6d9e3f1 100644
+--- a/crates/io/or-io/src/container/rpf/gta6_patch.rs
++++ b/crates/io/or-io/src/container/rpf/gta6_patch.rs
+@@ -742,6 +742,16 @@ fn row_chunks<R: Read + Seek>(
+     let chunks = match entry_chunks(&mount.archive, e as usize) {
+         Err(err) => return Err(malformed(format!("has a malformed chunk table ({err})"))),
+         Ok(Some(chunks)) => chunks,
++        Ok(None) if real.is_none() && entry.cipher.is_none() && stored_raw(mount, entry, &plain) => {
++            // A 20-byte row of a resource stored as it is (a vehicle's fragment): its two sections,
++            // which the nested row sizes, are one chunk stored raw, patched byte for byte.
++            let len = u32::try_from(plain.len()).map_err(|_| PatchRefusal::NoChunkTable { entry: e })?;
++            vec![Chunk {
++                inflated: len,
++                stored: len,
++                zlib: false,
++            }]
++        }
+         Ok(None) => {
+             let chunk = lone_chunk(&plain, real).ok_or(PatchRefusal::NoChunkTable { entry: e })?;
+             // A ciphered body with no table is read by a walk that can split it otherwise; the patch
+@@ -773,6 +783,19 @@ fn row_chunks<R: Read + Seek>(
+     })
+ }
+ 
++/// Whether a 20-byte row's `plain` bytes are a headerless resource stored as it is: its nested
++/// row states a virtual and a physical section that fill the stored extent, and the virtual one
++/// starts with a block map.
++fn stored_raw(mount: &Gta6Mount, entry: &Gta6Entry, plain: &[u8]) -> bool {
++    let Some(row) = (mount.archive.entry_extra(entry.index as usize)).and_then(|e| e.nested) else {
++        return false;
++    };
++    let sections = u64::from(row.virtual_size & !0xF) + u64::from(row.flags & !0xF);
++    sections == plain.len() as u64
++        && row.stored_size() == super::rpf9_scan::RPF9_SLOT + sections
++        && super::rpf9_scan::block_map_at(plain).is_some()
++}
++
+ /// Where `entry`'s stored bytes sit in the file, how many there are, and the real size a 24-byte row
+ /// states; a 20-byte row's body begins past its 16-byte zero slot.
+ fn extent(mount: &Gta6Mount, entry: &Gta6Entry) -> Option<(u64, u64, Option<u64>)> {
+diff --git a/crates/io/or-io/src/gta6/headerless/write_geometry/per_geometry.rs b/crates/io/or-io/src/gta6/headerless/write_geometry/per_geometry.rs
+index aa38f81..a5569f9 100644
+--- a/crates/io/or-io/src/gta6/headerless/write_geometry/per_geometry.rs
++++ b/crates/io/or-io/src/gta6/headerless/write_geometry/per_geometry.rs
+@@ -208,9 +208,16 @@ pub(super) fn rederive(
+             true => 0.0,
+             false => {
+                 let old = ratio(held, &g.triangles, was);
+-                r * old
+-                    .and_then(|old| power(stored, old))
+-                    .ok_or(Refused(UNSCALED))?
++                match old.and_then(|old| power(stored, old)) {
++                    Some(scale) => r * scale,
++                    // A word at no power of 4 of its ratio keeps its own factor: the stored word
++                    // scaled by how far the ratio moved. A texture-streaming hint, so a word a
++                    // little off picks a mip level a little off, and nothing else.
++                    None => match old {
++                        Some(old) if old > 0.0 && stored > 0.0 => f64::from(stored) * r / old,
++                        _ => return Err(Refused(UNSCALED)),
++                    },
++                }
+             }
+         };
+         put(v, at, &(density as f32).to_le_bytes())?;
 diff --git a/crates/tools/or-cli/src/rpf9_export.rs b/crates/tools/or-cli/src/rpf9_export.rs
-index b4cb6ad..b99e49f 100644
+index b4cb6ad..7141ec6 100644
 --- a/crates/tools/or-cli/src/rpf9_export.rs
 +++ b/crates/tools/or-cli/src/rpf9_export.rs
 @@ -15,7 +15,8 @@ use or_io::container::rpf::gta6_chunk_table::{entry_chunks, Chunk};
@@ -12,6 +108,19 @@ index b4cb6ad..b99e49f 100644
  };
  use or_io::gta6::text::{TextItem, TextTable};
  use or_job::{Cancel, Progress, FAILURES_KEPT};
+@@ -600,9 +601,9 @@ impl Ctx<'_> {
+ }
+ 
+ /// A body as a read gives it, with the scan's find where it is a headerless resource.
+-struct Body {
+-    find: Option<Rpf9ScanFind>,
+-    bytes: Vec<u8>,
++pub(crate) struct Body {
++    pub(crate) find: Option<Rpf9ScanFind>,
++    pub(crate) bytes: Vec<u8>,
+ }
+ 
+ /// `entry`'s body: deciphered where enciphered, a headerless resource's two sections as a scan
 @@ -632,10 +633,79 @@ fn read_body(
                  });
              }
@@ -26,7 +135,7 @@ index b4cb6ad..b99e49f 100644
 +/// A headerless resource an archive stores as it is (a vehicle's fragment, say): its bytes state
 +/// no end, so a scan refuses it, but its nested row states both sections' sizes. Read as the mount
 +/// reads it, and described as a scan describes a resource it could follow.
-+fn stored_resource(
++pub(crate) fn stored_resource(
 +    file: &mut File,
 +    mount: &Gta6Mount,
 +    entry: &Gta6Entry,
@@ -92,3 +201,65 @@ index b4cb6ad..b99e49f 100644
  /// Whether `find` is a headerless resource, whose read is its two sections.
  fn is_resource(find: &Rpf9ScanFind) -> bool {
      matches!(
+diff --git a/crates/tools/or-cli/src/rpf9_import.rs b/crates/tools/or-cli/src/rpf9_import.rs
+index 168f8f5..e37a367 100644
+--- a/crates/tools/or-cli/src/rpf9_import.rs
++++ b/crates/tools/or-cli/src/rpf9_import.rs
+@@ -674,6 +674,9 @@ impl Compare<'_> {
+                 let scene = load_scene(&folder.join(format!("{stem}.gltf")))?;
+                 let (out, _) =
+                     crate::gta6_import::replace_gta6_mesh(&sections, role, None, &scene)?;
++                if stored_raw(&find) {
++                    return Ok((raw_sections(&out, &sections)?, "geometry from glTF, stored raw"));
++                }
+                 Ok((stored(&out)?, "geometry from glTF"))
+             }
+             Some(Rpf9Role::Dictionary) => Ok((
+@@ -938,6 +941,9 @@ fn read_row(
+                 return Ok((Some(find), read));
+             }
+         }
++        if let Some(body) = super::export::stored_resource(file, mount, entry, at)? {
++            return Ok((body.find, body.bytes));
++        }
+     }
+     let body = mount.read_entry(&mut *file, entry);
+     body.map(|b| (None, b)).map_err(|e| e.to_string())
+@@ -956,6 +962,37 @@ fn role_of(find: &Rpf9ScanFind) -> Option<Rpf9Role> {
+     }
+ }
+ 
++/// Whether `find` is a resource an archive stores as it is: read through its row's section sizes,
++/// with no chunk and no block followed.
++fn stored_raw(find: &Rpf9ScanFind) -> bool {
++    matches!(
++        find.kind,
++        Rpf9BodyKind::Zlib(Rpf9ZlibRun {
++            chunks: 0,
++            resource: Some(r),
++            ..
++        }) if r.blocks.iter().all(Option::is_none)
++    )
++}
++
++/// `out` as a row stored as it is holds it: its virtual then its physical section, each the size
++/// the row states for `was`, so the body is patched in place byte for byte.
++fn raw_sections(out: &Rpf9Sections, was: &Rpf9Sections) -> Result<Vec<u8>, String> {
++    let (v, p) = (was.virtual_section.len(), was.physical.len());
++    if out.virtual_section.len() > v || out.physical.len() > p {
++        return Err(format!(
++            "the rebuilt sections are {} and {} bytes, past the {v} and {p} the row states",
++            out.virtual_section.len(),
++            out.physical.len()
++        ));
++    }
++    let mut body = out.virtual_section.clone();
++    body.resize(v, 0);
++    body.extend_from_slice(&out.physical);
++    body.resize(v + p, 0);
++    Ok(body)
++}
++
+ /// The body a resource's row stores for `sections`: its loose form read back from its start.
+ fn stored(sections: &Rpf9Sections) -> Result<Vec<u8>, String> {
+     let loose = write_rpf9_resource(sections).map_err(|e| e.to_string())?;
