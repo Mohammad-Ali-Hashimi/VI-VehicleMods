@@ -299,3 +299,9 @@
   (the source model has them merged), so they cannot open; GTA's shaders and texture packs; the
   vehicle metadata (handling, vehicles meta, carcols); and the two blockers (writing new
   triangles, loading a changed archive).
+- Collision check (`tools/check_collision.py`): body vertices outside the hull 5.8%, by at most
+  9 mm; hull surface to body median 4 mm, 90% within 7.6 cm, 8% of the surface more than 10 cm
+  off the body (wheel arches, which the hull spans over the wheels, and the panoramic roof glass,
+  which is in `glass`, not `bodyshell`). The dark patches in the render are the hull lying on the
+  paint, not clipping. A real GTA collision is a composite (separate pieces per detachable part,
+  materials per piece); this is one convex piece.
