@@ -84,3 +84,14 @@ Blender 5.3 is installed. A headless render (no window):
 ```
 
 `tools/render_model.py` imports the glTF and renders three views with the Workbench engine.
+
+## Make a downloaded car game-ready (Blender side)
+
+```sh
+"/c/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup --disable-autoexec \
+  <car.blend> --python tools/make_game_ready.py -- <out folder> <name> --front=-y --target-tris=150000
+```
+
+`--front` is the axis the car's nose points along in the source file (`-y`, `+y`, `x`, `-x`); find it
+from where the headlights sit. `--wheel-tris` (default 8000) caps each wheel. The output folder gets
+`<name>.blend`, `<name>.glb` and `<name>_report.txt`. Render it with `tools/render_model.py`.

@@ -266,3 +266,20 @@
   PFS keys (from the keystone; fake packages use known keys, the PS5 derivation is not worked
   out here), re-encrypting the blocks, new `app.crc` entries, and no signature checks on top.
   Not attempted.
+
+## A downloaded car made game-ready in Blender (2026-12-03)
+
+- `tools/make_game_ready.py` (headless Blender, `--disable-autoexec`, so a file's embedded
+  scripts never run; it also drops them from the output) turns a car `.blend` into GTA's layout:
+  subdivision removed, transforms applied, facing +Y with Z up, origin between the axles at axle
+  height, wheels split into `wheel_lf/rf/lr/rr` (left = -X) with their origin at the hub, the rest
+  merged by material into `bodyshell`, `glass`, `headlight_l/r`, `taillight_l/r`, `plate_f/r`,
+  parented to `<name> > chassis`, triangulated, thinned to a budget (8k triangles per wheel, the
+  rest to the body), exported as `.blend` and `.glb`.
+- Suzuki e Vitara 2025 (`C:\Users\sains\Downloads\Suzuki_e_Vitara_2025_*.blend`, 1.43M triangles
+  with subdivision, 108 parts, front at -Y, embedded script `Badge_Lumen_F8.py` not run):
+  `game/custom/suzuki/evitara.{blend,glb}` (git-ignored: a third-party asset): 150k triangles,
+  86k vertices (Ganado `_hi`: 119k), 4.31 x 2.02 x 1.63 m, wheelbase 2.69 m, wheel radius 0.364 m.
+- Not in the game: GTA VI cars also need collision, a skeleton with door/bonnet/boot bones, LODs,
+  GTA's shaders and textures, and vehicle metadata; and the archive loading and meshlet blockers
+  above still apply.

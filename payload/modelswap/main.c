@@ -233,12 +233,49 @@ static void scan_buf(const uint8_t *b, size_t n, unsigned long base) {
 
 /* Read `len` bytes at `a`: the debugger route, else the kernel's page-table route, which also
  * reads memory mapped for the GPU only. */
+/* From the SDK's crt, not in the public header. */
+extern unsigned long KERNEL_ADDRESS_DMAP_BASE;
+int kernel_proc_getpaddr(int pid, unsigned long vaddr, unsigned long *paddr, unsigned long *plen);
+
+/* Read through the process's page tables only: each page's physical address, read through the
+ * kernel's direct map. Unlike kernel_proc_copyout, never the debugger first (which may hand back
+ * blank pages for memory it cannot see). */
+static int pt_read(pid_t pid, unsigned long a, uint8_t *buf, unsigned long len) {
+  for (unsigned long i = 0; i < len;) {
+    unsigned long paddr, plen;
+    if (kernel_proc_getpaddr(pid, a + i, &paddr, &plen))
+      return -1;
+    if (plen > len - i)
+      plen = len - i;
+    if (kernel_copyout(KERNEL_ADDRESS_DMAP_BASE + paddr, buf + i, plen))
+      return -1;
+    i += plen;
+  }
+  return 0;
+}
+
+/* A GPU-only region of direct memory: not in the CPU's page tables, but its kernel map entry
+ * holds its offset into direct memory (+0x58), and physical = g_dmem_delta + offset (measured on
+ * the CPU-readable regions of the same object). Read through the kernel's direct map. */
+static unsigned long g_dmem_obj, g_dmem_delta, g_region_start, g_region_off;
+static int g_region_dmem;
+
+static int dmem_read(unsigned long a, uint8_t *buf, unsigned long len) {
+  unsigned long pa = g_dmem_delta + g_region_off + (a - g_region_start);
+  return kernel_copyout(KERNEL_ADDRESS_DMAP_BASE + pa, buf, len) ? -1 : 0;
+}
+
 static int rd(pid_t pid, unsigned long a, uint8_t *buf, unsigned long len, int gpu) {
-#ifndef PAGETABLE
+  if (gpu)
+    return g_region_dmem ? dmem_read(a, buf, len) : -1;
+#ifdef PAGETABLE
+  (void)gpu;
+  return pt_read(pid, a, buf, len);
+#else
   if (!gpu)
     return mdbg_copyout(pid, a, buf, len);
-#endif
   return kernel_proc_copyout(pid, a, buf, len);
+#endif
 }
 
 static int g_gpu; /* the region being scanned is GPU-only */
@@ -285,6 +322,24 @@ static int scan_game(pid_t pid, unsigned long *scanned) {
       break;
     last = start;
     by_prot[prot] += end - start;
+    unsigned long obj = 0, off = 0;
+    kernel_copyout(e + 0x50, &obj, 8);
+    kernel_copyout(e + 0x58, &off, 8);
+    if (!g_dmem_obj && (prot & 1) && obj) {
+      /* learn the direct-memory object and its physical delta from a CPU-readable region */
+      unsigned long pa0, pl0, pa1, pl1;
+      unsigned long mid = start + ((end - start) / 2 & ~0xFFFul);
+      if (!kernel_proc_getpaddr(pid, start, &pa0, &pl0) &&
+          !kernel_proc_getpaddr(pid, mid, &pa1, &pl1) && pa0 - off == pa1 - (off + mid - start) &&
+          end - start >= (64ul << 20)) {
+        g_dmem_obj = obj;
+        g_dmem_delta = pa0 - off;
+        say("  direct memory: object 0x%lx, physical = 0x%lx + offset\n", obj, g_dmem_delta);
+      }
+    }
+    g_region_start = start;
+    g_region_off = off;
+    g_region_dmem = g_dmem_obj && obj == g_dmem_obj;
     if ((prot & 1) || (prot & 0x30)) { /* CPU readable, or mapped for the GPU */
       g_gpu = !(prot & 1);
       scan_region(pid, start, end, buf);
