@@ -279,12 +279,31 @@ static int rd(pid_t pid, unsigned long a, uint8_t *buf, unsigned long len, int g
 }
 
 static int g_gpu; /* the region being scanned is GPU-only */
+static unsigned long g_gpu_read, g_gpu_nonzero; /* GPU bytes read, and of those not zero */
+static unsigned char g_gpu_sample[64];
+static int g_gpu_sampled;
+
+static void count_gpu(const uint8_t *b, unsigned long n) {
+  g_gpu_read += n;
+  for (unsigned long i = 0; i < n; i += 4096)
+    for (int k = 0; k < 64 && i + k < n; k++)
+      if (b[i + k]) {
+        g_gpu_nonzero += 64;
+        if (!g_gpu_sampled) {
+          memcpy(g_gpu_sample, b + i, 64);
+          g_gpu_sampled = 1;
+        }
+        break;
+      }
+}
 
 static void scan_region(pid_t pid, unsigned long start, unsigned long end, uint8_t *buf) {
   for (unsigned long a = start; a < end; a += CHUNK) {
     unsigned long n = end - a < CHUNK ? end - a : CHUNK;
     unsigned long m = (a + n + g_win <= end) ? n + g_win : n; /* overlap the next chunk */
     if (rd(pid, a, buf, m, g_gpu) == 0) {
+      if (g_gpu)
+        count_gpu(buf, n);
       scan_buf(buf, m, a);
       continue;
     }
@@ -385,6 +404,14 @@ int main(void) {
   unsigned long scanned = 0;
   int regions = scan_game(pid, &scanned);
 #ifdef FINDSTR
+  say("  GPU-only memory read: %lu MB; 4 KB pages that are not blank: %lu of %lu\n",
+      g_gpu_read >> 20, g_gpu_nonzero / 64, g_gpu_read / 4096);
+  if (g_gpu_sampled) {
+    say("  first non-blank GPU bytes:");
+    for (int k = 0; k < 64; k++)
+      say(" %02x", g_gpu_sample[k]);
+    say("\n");
+  }
   snprintf(msg, sizeof(msg), "vimod: '%s' found %d times, %d distinct", FINDSTR, g_found, g_nseen);
   say("%s\n", msg);
   notify(msg);

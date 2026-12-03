@@ -305,3 +305,17 @@
   which is in `glass`, not `bodyshell`). The dark patches in the render are the hull lying on the
   paint, not clipping. A real GTA collision is a composite (separate pieces per detachable part,
   materials per piece); this is one convex piece.
+
+## GPU memory read, models still not there (2026-12-03)
+
+- GPU-only memory (prot 0x30, 3.7 GB) is not in the CPU page tables (`kernel_proc_getpaddr`
+  fails), and the debugger route returns blank pages for it. It is direct memory: the map entry's
+  object is the direct-memory object, the entry's offset is at +0x58, and physical = 0x1_0000_0000
+  + offset (measured on CPU-readable regions of the same object, start and middle). Read through
+  the kernel's direct map (`KERNEL_ADDRESS_DMAP_BASE + physical`): 80% of its 4 KB pages hold data
+  (it looks like block-compressed textures). `payload/vmprobe` dumps the entries.
+- With all 10.5 GB read (CPU through the debugger, GPU through physical addresses) and the player
+  in Jason's Ganado: `chassis_dummy` 0 times, `ganado_hi` 0, and the vertex-data samples of
+  `ganado`/`ganado_hi` still only the same ~130 common patterns at unrelated addresses.
+- So the game does not keep a loaded model in the form the archive stores it: names are dropped
+  and the geometry is converted on load. Writing an edited model into memory cannot work this way.
