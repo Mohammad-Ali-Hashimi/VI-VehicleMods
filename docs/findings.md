@@ -319,3 +319,25 @@
   `ganado`/`ganado_hi` still only the same ~130 common patterns at unrelated addresses.
 - So the game does not keep a loaded model in the form the archive stores it: names are dropped
   and the geometry is converted on load. Writing an edited model into memory cannot work this way.
+
+## Writing new triangles: the last unknowns decoded (2026-12-03)
+
+- Per-meshlet words (index data bit 30, one u16 per meshlet after the vertex list, two a word,
+  0 in the last high half, zeros to 4 words): **the bone the meshlet is wholly bound to**, or
+  0xFFFF where its vertices name more than one. Measured on `ganado_hi` (9 index buffers, 696
+  meshlets): 558 of 567 one-bone meshlets state exactly their bone; 108 of 129 0xFFFF meshlets are
+  mixed. The meshlet record's +0x0C keeps bit 31 = "words follow" (the writer used to clear it).
+  For a vehicle the blend indices are bones of its own skeleton (own palette).
+- openrage now writes them (`meshlet_bones`, `single_bone` in `write_geometry.rs`), so a geometry
+  can take new triangles and a new vertex count.
+- Channel 33 (vehicle damage lattice: lane 0 a cell, lanes 1-3 trilinear parameters; or bit 15
+  with a reference position): a new vertex with no kept neighbour takes the cell form; outside
+  every cell it is clamped onto the nearest cell; where no rule derives it at all it copies the
+  nearest kept vertex's lanes (`nearest_rows`, 5 cm grid).
+- 0x8C blend indices (only Ganado geometry 10, 234 vertices): bits 12-31 of a new vertex copy the
+  nearest kept vertex's; the index comes from the edit.
+- glTF reader takes three colour sets (`COLOR_0..2`, channels 24-26).
+- Test (`tools/plus_one_vertex.py`: one extra vertex in every geometry): all 33 geometries of
+  `ganado_hi` encode. The result does not fit in place (physical 7.36 MB -> 15.4 MB) because a
+  buffer that grows is appended at the end; one that fits is written in its old slot. So a new car
+  must keep each geometry's buffers within the old ones (the Suzuki: 86k vertices vs 119k).

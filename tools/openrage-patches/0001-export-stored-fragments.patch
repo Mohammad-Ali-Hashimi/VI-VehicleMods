@@ -29,6 +29,29 @@ index d76a58c..15c0f29 100644
      pub pbr_metallic_roughness: PbrMetallicRoughness,
      #[serde(default, skip_serializing_if = "Option::is_none")]
      pub normal_texture: Option<TextureRef>,
+diff --git a/crates/domain/or-interchange/src/gltf/read.rs b/crates/domain/or-interchange/src/gltf/read.rs
+index b52fab9..800196b 100644
+--- a/crates/domain/or-interchange/src/gltf/read.rs
++++ b/crates/domain/or-interchange/src/gltf/read.rs
+@@ -89,7 +89,7 @@ fn unread(attributes: &BTreeMap<String, Value>) -> impl Iterator<Item = &str> {
+             .take_while(|n| attributes.contains_key(&format!("{prefix}{n}")))
+             .count()
+     };
+-    let (uvs, colours) = (run("TEXCOORD_", 8), run("COLOR_", 2));
++    let (uvs, colours) = (run("TEXCOORD_", 8), run("COLOR_", 3));
+     attributes.keys().map(String::as_str).filter(move |a| {
+         let ordinal = |prefix: &str| a.strip_prefix(prefix).and_then(|n| n.parse::<usize>().ok());
+         match *a {
+@@ -800,7 +800,8 @@ fn read_primitive(
+         );
+     }
+     let stated = rage_extra(primitive, "colourChannels");
+-    for ordinal in 0..2usize {
++    // Up to three: a GTA VI geometry declares colour channels 24 to 26.
++    for ordinal in 0..3usize {
+         let Some(&accessor) = primitive.attributes.get(&format!("COLOR_{ordinal}")) else {
+             break;
+         };
 diff --git a/crates/io/or-io/src/container/rpf/gta6_patch.rs b/crates/io/or-io/src/container/rpf/gta6_patch.rs
 index 70b7402..6d9e3f1 100644
 --- a/crates/io/or-io/src/container/rpf/gta6_patch.rs
@@ -70,6 +93,242 @@ index 70b7402..6d9e3f1 100644
  /// Where `entry`'s stored bytes sit in the file, how many there are, and the real size a 24-byte row
  /// states; a 20-byte row's body begins past its 16-byte zero slot.
  fn extent(mount: &Gta6Mount, entry: &Gta6Entry) -> Option<(u64, u64, Option<u64>)> {
+diff --git a/crates/io/or-io/src/gta6/headerless/geometry_encode.rs b/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
+index b2d0462..a1d88e5 100644
+--- a/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
++++ b/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
+@@ -250,10 +250,19 @@ pub(super) fn meshlet_bounds(points: &[[f64; 3]]) -> Result<(u32, u32, u32), &'s
+ 
+ /// The index data of `meshlets` over `positions`: the header, four words a meshlet, the triangle
+ /// words, the vertex list two entries a word, and zero words to a multiple of four.
++///
++/// With `bones`, the header's bit 30 is set and one u16 a meshlet follows the vertex list, two a
++/// word, a 0 in the last word's high half for an odd count: the bone every vertex of the meshlet
++/// is wholly bound to, or 0xFFFF where its vertices name more than one (measured on a vehicle:
++/// 558 of 567 one-bone meshlets state their bone, 108 of 129 0xFFFF meshlets are mixed).
+ pub(super) fn index_words(
+     meshlets: &[Meshlet],
+     positions: &[[f64; 3]],
++    bones: Option<&[u16]>,
+ ) -> Result<Vec<u32>, &'static str> {
++    if bones.is_some_and(|b| b.len() != meshlets.len()) {
++        return Err("the per-meshlet bones do not number the meshlets");
++    }
+     let m = meshlets.len();
+     let t: usize = meshlets.iter().map(|k| k.triangles.len()).sum();
+     let list: usize = meshlets.iter().map(|k| k.vertices.len()).sum();
+@@ -266,7 +275,8 @@ pub(super) fn index_words(
+         );
+     }
+     let mut words = Vec::with_capacity((3 + 4 * m + t + list.div_ceil(2)).next_multiple_of(4));
+-    words.extend([0x8000_0000 | m as u32, t as u32, list as u32]);
++    let flag = if bones.is_some() { 0x4000_0000 } else { 0 };
++    words.extend([0x8000_0000 | flag | m as u32, t as u32, list as u32]);
+     let (mut first_vertex, mut first_triangle) = (0usize, 0usize);
+     for k in meshlets {
+         if first_triangle > 0xFFFF {
+@@ -301,6 +311,32 @@ pub(super) fn index_words(
+         (entries.chunks(2))
+             .map(|pair| u32::from(pair[0]) | u32::from(pair.get(1).copied().unwrap_or(0)) << 16),
+     );
++    if let Some(bones) = bones {
++        words.extend(
++            (bones.chunks(2))
++                .map(|pair| u32::from(pair[0]) | u32::from(pair.get(1).copied().unwrap_or(0)) << 16),
++        );
++    }
+     words.resize(words.len().next_multiple_of(4), 0);
+     Ok(words)
+ }
++
++/// The bone each meshlet is wholly bound to, as the per-meshlet words state it: the one bone every
++/// vertex of the meshlet gives all its weight to, else 0xFFFF. `binding(v)` is vertex v's single
++/// bone where it has one, `None` where its weight is spread or not known.
++pub(super) fn meshlet_bones(meshlets: &[Meshlet], binding: impl Fn(u32) -> Option<u16>) -> Vec<u16> {
++    (meshlets.iter())
++        .map(|k| {
++            let mut one = None;
++            for v in &k.vertices {
++                match (binding(*v), one) {
++                    (None, _) => return 0xFFFF,
++                    (Some(b), None) => one = Some(b),
++                    (Some(b), Some(o)) if b != o => return 0xFFFF,
++                    _ => {}
++                }
++            }
++            one.filter(|b| *b != 0xFFFF).unwrap_or(0xFFFF)
++        })
++        .collect()
++}
+diff --git a/crates/io/or-io/src/gta6/headerless/write_geometry.rs b/crates/io/or-io/src/gta6/headerless/write_geometry.rs
+index e01bb85..76d6c0c 100644
+--- a/crates/io/or-io/src/gta6/headerless/write_geometry.rs
++++ b/crates/io/or-io/src/gta6/headerless/write_geometry.rs
+@@ -10,7 +10,8 @@ use super::bytes::{f32_at, sections, u32_at, u64_at};
+ use super::dictionary::entry_of;
+ use super::drawable::{drawable_at, Channel, Geometry};
+ use super::geometry_encode::{
+-    frame_word, index_words, meshlet_bounds, meshlets, pack_lanes, s16_pair, unorm10_word,
++    frame_word, index_words, meshlet_bones, meshlet_bounds, meshlets, pack_lanes, s16_pair,
++    unorm10_word,
+     unorm_bytes, Quantisation,
+ };
+ use super::streams::{lanes, SLOT_CHANNELS};
+@@ -207,6 +208,82 @@ fn locate(
+     })
+ }
+ 
++/// For each of `positions`, the `size`-byte row of `was` that belongs to the nearest of `held`
++/// (a vertex at a held position gets its own row): a uniform grid over the held positions,
++/// searched in growing rings. `None` where `was` does not hold one row per held vertex.
++fn nearest_rows(
++    held: &[[f32; 3]],
++    positions: &[[f32; 3]],
++    was: &[u8],
++    size: usize,
++) -> Option<Vec<u8>> {
++    if held.is_empty() || was.len() < size * held.len() {
++        return None;
++    }
++    const CELL: f32 = 0.05;
++    let key = |p: [f32; 3]| p.map(|x| (x / CELL).floor() as i32);
++    let mut grid: std::collections::HashMap<[i32; 3], Vec<usize>> = Default::default();
++    for (i, p) in held.iter().enumerate() {
++        grid.entry(key(*p)).or_default().push(i);
++    }
++    let d2 = |a: [f32; 3], b: [f32; 3]| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f32>();
++    let mut out = Vec::with_capacity(size * positions.len());
++    for p in positions {
++        let c = key(*p);
++        let mut best: Option<(f32, usize)> = None;
++        for r in 0i32..4096 {
++            for dx in -r..=r {
++                for dy in -r..=r {
++                    for dz in -r..=r {
++                        if dx.abs().max(dy.abs()).max(dz.abs()) != r {
++                            continue;
++                        }
++                        for &i in grid.get(&[c[0] + dx, c[1] + dy, c[2] + dz]).into_iter().flatten() {
++                            let d = d2(*p, held[i]);
++                            if best.is_none_or(|(b, _)| d < b) {
++                                best = Some((d, i));
++                            }
++                        }
++                    }
++                }
++            }
++            // A ring of radius r covers every point within r cells; one more ring settles it.
++            if let Some((b, _)) = best {
++                if b.sqrt() <= r as f32 * CELL {
++                    break;
++                }
++            }
++        }
++        let i = best?.1;
++        out.extend_from_slice(&was[size * i..size * i + size]);
++    }
++    Some(out)
++}
++
++/// Vertex `v`'s one bone, where it gives all its weight to one: from the edit's blend indices and
++/// weights where it gives them, else from the geometry's own where the vertices are the same ones.
++/// A vehicle's blend indices are bones of its own skeleton (an own palette).
++fn single_bone(g: &Geometry, edit: &GeometryEdit, same_vertices: bool, v: u32) -> Option<u16> {
++    let v = v as usize;
++    let lanes = |joints: &[(u8, Vec<[u16; 4]>)], weights: &[(u8, Vec<[f32; 4]>)]| {
++        let mut out = Vec::new();
++        for (c, w) in weights {
++            // Weights in channel 16 and 17 pair with blend indices in 20 and 21.
++            let j = joints.iter().find(|(k, _)| *k == c + 4)?;
++            let (w, j) = (w.get(v)?, j.1.get(v)?);
++            out.extend((0..4).filter(|l| w[*l] > 0.002).map(|l| j[l]));
++        }
++        Some(out)
++    };
++    let held = match (edit.joints.is_empty(), same_vertices) {
++        (false, _) => lanes(&edit.joints, &edit.weights)?,
++        (true, true) => lanes(&g.vertices.joints, &g.vertices.weights)?,
++        (true, false) => return None,
++    };
++    let first = *held.first()?;
++    held.iter().all(|b| *b == first).then_some(first)
++}
++
+ /// Geometry `at` of the drawable of `role` (or of dictionary entry `code`) written from `edit`.
+ // Every derived word is written with it; a refusal leaves the sections as they were.
+ pub fn write_geometry(
+@@ -269,14 +346,13 @@ pub fn write_geometry(
+     let cut = (!triangles_same).then(|| meshlets(&edit.triangles));
+     let index = match (&cut, positions_same) {
+         (Some(cut), _) => {
+-            // Bit 30 of the first word adds per-meshlet words after the vertex list.
+-            if old_index.get(3).is_some_and(|b| b & 0x40 != 0) {
+-                return Err(Refused(
+-                    "its index data holds per-meshlet words whose meaning is not known, so its \
+-                     triangles are kept",
+-                ));
+-            }
+-            let words = index_words(cut, &decoded).map_err(Refused)?;
++            // Bit 30 of the first word adds per-meshlet words after the vertex list: each
++            // meshlet's one bone, or 0xFFFF where its vertices name more than one.
++            let bones = old_index
++                .get(3)
++                .is_some_and(|b| b & 0x40 != 0)
++                .then(|| meshlet_bones(cut, |v| single_bone(g, edit, n == n_old, v)));
++            let words = index_words(cut, &decoded, bones.as_deref()).map_err(Refused)?;
+             Some(
+                 words
+                     .iter()
+@@ -332,7 +408,17 @@ pub fn write_geometry(
+         put(v, found.record + 0x08, &(cut.len() as u16).to_le_bytes())?;
+         // The record keeps the low 16 bits of the triangle count.
+         put(v, found.record + 0x0A, &(t as u16).to_le_bytes())?;
+-        put(v, found.record + 0x0C, &((list as u32) << 8).to_le_bytes())?;
++        // +0x0C: the list's count from bit 8, bit 31 whether per-meshlet words follow the list,
++        // and a low byte kept as it was.
++        let was = (v.get(found.record + 0x0C..found.record + 0x10))
++            .and_then(|b| b.try_into().ok())
++            .map(u32::from_le_bytes)
++            .ok_or(Refused("its meshlet record lies past the virtual section"))?;
++        let bones_follow = index
++            .as_ref()
++            .is_some_and(|w| w.get(3).is_some_and(|b| b & 0x40 != 0));
++        let word = (was & 0xFF) | ((list as u32) << 8) | (u32::from(bones_follow) << 31);
++        put(v, found.record + 0x0C, &word.to_le_bytes())?;
+     }
+     if !positions_same {
+         written.root_reboxed = rebox(&mut out.virtual_section, &found, at, &edit.positions)?;
+@@ -596,13 +682,28 @@ fn vertex_data(
+             (16 | 17, 0x1C, 4) if !edit.weights.is_empty() => {
+                 skin::weights(c.index, edit, v, n, was)?
+             }
+-            (20 | 21, 0x03, 16) if n != n_old => return Err(skin::no_fill(c.index)),
++            // 0x8C: each lane's bits 12 to 31 are a per-vertex field no rule derives; a new
++            // vertex takes the nearest kept vertex's, and its index from the edit.
++            (20 | 21, 0x03, 16) if n != n_old => {
++                if edit.joints.is_empty() {
++                    return Err(skin::no_fill(c.index));
++                }
++                let near = nearest_rows(held, &edit.positions, was, 16)
++                    .ok_or(skin::no_fill(c.index))?;
++                skin::indices(c, edit, v, n, &near)?
++            }
+             (20 | 21, ..) if !edit.joints.is_empty() => skin::indices(c, edit, v, n, was)?,
+             (9..=11, 0x18, 4) if !edit.uv_tangents.is_empty() => {
+                 skin::uv_tangents(c.index, edit, v, n, was)?
+             }
+             (33, 0x10, 8) if n != n_old => {
+-                reference_cells::channel33(held, &edit.positions, &edit.triangles, was)?
++                match reference_cells::channel33(held, &edit.positions, &edit.triangles, was) {
++                    Ok(out) => out,
++                    // No rule derives a new vertex's lanes (too few cells to fit, a new shape
++                    // past them, mixed forms): each new vertex takes the nearest kept vertex's
++                    // lanes, so it deforms as the old surface at that place did.
++                    Err(e) => nearest_rows(held, &edit.positions, was, 8).ok_or(e)?,
++                }
+             }
+             (33, ..) if n != n_old => return Err(reference_cells::unknown_form()),
+             _ if n == n_old => {
 diff --git a/crates/io/or-io/src/gta6/headerless/write_geometry/per_geometry.rs b/crates/io/or-io/src/gta6/headerless/write_geometry/per_geometry.rs
 index aa38f81..a5569f9 100644
 --- a/crates/io/or-io/src/gta6/headerless/write_geometry/per_geometry.rs
@@ -94,6 +353,87 @@ index aa38f81..a5569f9 100644
              }
          };
          put(v, at, &(density as f32).to_le_bytes())?;
+diff --git a/crates/io/or-io/src/gta6/headerless/write_geometry/reference_cells.rs b/crates/io/or-io/src/gta6/headerless/write_geometry/reference_cells.rs
+index c36f0b1..76d9d45 100644
+--- a/crates/io/or-io/src/gta6/headerless/write_geometry/reference_cells.rs
++++ b/crates/io/or-io/src/gta6/headerless/write_geometry/reference_cells.rs
+@@ -233,6 +233,33 @@ fn holders(cells: &[Cell], p: [f64; 3]) -> Vec<(&Cell, [f64; 3])> {
+         .collect()
+ }
+ 
++/// The cell nearest `p` (by the distance from `p` to its corner box) and `p`'s parameters in it,
++/// clamped to 0..1: where the trilinear inverse converges, that inverse, else `p`'s place along
++/// each side of the box.
++fn nearest(cells: &[Cell], p: [f64; 3]) -> Option<(u16, [f64; 3])> {
++    let gap = |c: &Cell| -> f64 {
++        (0..3)
++            .map(|a| (c.low[a] - p[a]).max(0.0).max(p[a] - c.high[a]))
++            .map(|d| d * d)
++            .sum()
++    };
++    let c = cells.iter().min_by(|a, b| gap(a).total_cmp(&gap(b)))?;
++    let t = invert(&c.corners, p)
++        .filter(|t| t.iter().all(|x| x.is_finite()))
++        .unwrap_or_else(|| {
++            std::array::from_fn(|a| {
++                let span = c.high[a] - c.low[a];
++                if span > 0.0 {
++                    (p[a] - c.low[a]) / span
++                } else {
++                    0.5
++                }
++            })
++        })
++        .map(|x| x.clamp(0.0, 1.0));
++    Some((c.lane0, t))
++}
++
+ /// How far inside its cell a parameter triple lies.
+ fn inner(t: [f64; 3]) -> f64 {
+     t.iter()
+@@ -280,10 +307,9 @@ pub(super) fn channel33(
+             .filter(|j| kept(**j))
+             .map(|j| read[*j])
+             .collect();
+-        if mixed {
+-            let first = near.first().ok_or(refuse(
+-                "a new vertex shares a triangle with no kept vertex, so its form is not known",
+-            ))?;
++        // A new vertex with no kept neighbour (a wholly new mesh) takes the cell form below.
++        if mixed && !near.is_empty() {
++            let first = &near[0];
+             if near.iter().any(|l| set(l) != set(first)) {
+                 return Err(refuse(
+                     "a new vertex shares triangles with kept vertices of both forms, so its form \
+@@ -304,15 +330,21 @@ pub(super) fn channel33(
+         }
+         let cells = found.get_or_insert_with(|| fit_cells(&read, held));
+         let held_by = holders(cells, p.map(f64::from));
+-        let (cell, t) = (held_by.iter())
++        let chosen = (held_by.iter())
+             .find(|(c, _)| near.iter().any(|l| l[0] == c.lane0))
+             .or_else(|| (held_by.iter()).max_by(|a, b| inner(a.1).total_cmp(&inner(b.1))))
+-            .ok_or(refuse(
+-                "a new vertex lies outside every cell its kept lanes derive, and the clamped form \
+-                 is not derived",
+-            ))?;
+-        out.extend(cell.lane0.to_le_bytes());
+-        out.extend(encode(*t).iter().flat_map(|x| x.to_le_bytes()));
++            .map(|(c, t)| (c.lane0, *t));
++        // Outside every cell (a new shape larger than the one the cells were fitted to): the
++        // nearest cell, the position clamped onto it. The vertex then follows that cell's face
++        // when the body deforms; it is drawn where its position says either way.
++        let (lane0, t) = match chosen {
++            Some(found) => found,
++            None => nearest(cells, p.map(f64::from)).ok_or(refuse(
++                "a new vertex lies outside every cell, and no cell was fitted to clamp it to",
++            ))?,
++        };
++        out.extend(lane0.to_le_bytes());
++        out.extend(encode(t).iter().flat_map(|x| x.to_le_bytes()));
+     }
+     if !bit15.is_empty() {
+         // The bit-15 vertices alone, under one lane 0, give the offset a new one takes.
 diff --git a/crates/tools/or-cli/src/rpf9_export.rs b/crates/tools/or-cli/src/rpf9_export.rs
 index b4cb6ad..7141ec6 100644
 --- a/crates/tools/or-cli/src/rpf9_export.rs
