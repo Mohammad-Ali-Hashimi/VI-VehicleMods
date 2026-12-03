@@ -95,3 +95,12 @@ Blender 5.3 is installed. A headless render (no window):
 `--front` is the axis the car's nose points along in the source file (`-y`, `+y`, `x`, `-x`); find it
 from where the headlights sit. `--wheel-tris` (default 8000) caps each wheel. The output folder gets
 `<name>.blend`, `<name>.glb` and `<name>_report.txt`. Render it with `tools/render_model.py`.
+
+Then the skeleton, LODs and collision, using an exported GTA VI car as the template:
+
+```sh
+"/c/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup \
+  <out folder>/<name>.blend --python tools/add_vehicle_rig.py -- <template.gltf> <out folder> <name>
+"/c/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup \
+  <out folder>/<name>_rigged.blend --python tools/render_rig.py -- <out folder>/<name>
+```

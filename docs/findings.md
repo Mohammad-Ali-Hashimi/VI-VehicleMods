@@ -283,3 +283,19 @@
 - Not in the game: GTA VI cars also need collision, a skeleton with door/bonnet/boot bones, LODs,
   GTA's shaders and textures, and vehicle metadata; and the archive loading and meshlet blockers
   above still apply.
+- `tools/add_vehicle_rig.py` (template: the Ganado `_hi` glTF) then gave the Suzuki:
+  - the Ganado's full skeleton, 314 bones with the same names and parents (chassis, bodyshell,
+    door_dside_f/door_pside_f and their droop bones, bonnet, boot, wheel_* with their _drive and
+    suspension bones, seats, steering wheel, lights, plates, windows, mod attach points ...),
+    each placed by section (between the axles by wheelbase, overhangs by their own lengths, width
+    and height by the body), the wheel bones exactly on the hubs. Checked visually
+    (`tools/render_rig.py`): doors hinge at the front door edge, steering wheel on the driver's
+    side (-X), lights and plates at the ends;
+  - rigid skinning of each part to its bone;
+  - LODs of 40,000 / 10,000 / 2,500 triangles (`evitara_lod1..3`);
+  - a collision hull of 300 triangles (`col_evitara`).
+  Files: `game/custom/suzuki/evitara_rigged.{blend,glb}`.
+- Still missing for a real GTA VI car: the doors, bonnet and boot are not cut out of the body
+  (the source model has them merged), so they cannot open; GTA's shaders and texture packs; the
+  vehicle metadata (handling, vehicles meta, carcols); and the two blockers (writing new
+  triangles, loading a changed archive).
