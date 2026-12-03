@@ -155,3 +155,29 @@ New cars therefore need:
   after the edit; restarting the game undoes it.
 - `tools/ps5.py`: send / klog / get / ports, standard-library Python (Git Bash has no `nc`),
   adapted from the EVO Player tools.
+
+## Car models (2026-12-03)
+
+- The game's files are reachable over FTP only while the game runs (`/mnt/sandbox/PPSA38500_000/`).
+- Big archives can be listed from their first 32 MB (`curl -r`), and nested archives from their
+  first 512 KB (16 MB for 55 with large tables). Offsets come from `rpf9 list --json`
+  (`start`, `stored`). Heads are kept in `game/heads/` (git-ignored).
+- Entry names are a 64-bit hash: the low half of MurmurHash3 x64-128, seed 0, lower-cased
+  (`tools/gta6hash.py`, from openrage `or-io/src/gta6/hash.rs`). Car models are named by the
+  model name (`sultan`) and `<name>_hi`.
+- `packs_concat.rpf`: peds (clothing, ped models), no cars.
+- `levels_concat.rpf` holds the car fragments. Main vehicle archive: nested `0x0e0300ff2423460c`
+  (1.48 GB, 7,413 fragments), which holds `ganado` and `ganado_hi` (`hash_2dddc8f3a6c671ec`).
+  Others: `0x53d561442fb2f882` (sultan, stanier, buffalo), `0x02cfaa745d57428e` (dominator,
+  vamos, tulip, chino, phoenix, ruiner, stallion), `0x1e29914d5535f94c` (speedo, minivan,
+  burrito, boxville), `0x2b265ea9ca3170d7` (granger, baller2).
+- `pack/story000/story000_concat.rpf` (437 nested archives) has no car models.
+- Sultan extracted to `game/extract/models/` (`sultan` 1.2 MB, `sultan_hi` 10 MB) via a sparse
+  copy of the nested archive (head + the entry's bytes at their offsets) and `rpf9 extract`.
+- openrage cannot convert car models yet: `rpf9 export --as open` writes fragments as stored
+  (only plain drawables become glTF); `rpf scan-export` and `model replace` (which do take GTA VI
+  fragments) need a loose resource, and refuse the extracted body ("nothing a scan without the
+  table recognises starts at 0x0"). Wrapping a table row's body as a loose resource
+  (`write_rpf9_resource`) would need code in openrage.
+- Custom cars therefore still need: (1) that openrage change, then model replace from a glb;
+  (2) a way to load the changed archive (the APR blocker above).
