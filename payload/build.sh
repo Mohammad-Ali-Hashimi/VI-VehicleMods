@@ -15,5 +15,7 @@ fi
 export PS5_PAYLOAD_SDK=/opt/sdk/ps5-payload-sdk
 cd "/work/payload/$NAME"
 CC="$PS5_PAYLOAD_SDK/bin/prospero-clang"
-"$CC" -Wall -O2 -o "$NAME.elf" main.c -lkernel_sys
-ls -la "$NAME.elf"
+# optional: OUT=<file name without .elf>, EXTRA=<extra compiler flags>
+OUT="${OUT:-$NAME}"
+"$CC" -Wall -O2 $EXTRA -o "$OUT.elf" main.c -lkernel_sys
+ls -la "$OUT.elf"

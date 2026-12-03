@@ -131,3 +131,27 @@ New cars therefore need:
   PFS copy are skipped. Redirects use `/dev/nsfsctl` ioctl `0xC0406E00` with a 0x40-byte
   descriptor (`src/sm_pkg_backport.c`); an own payload could call it, but must run between
   sandbox ready and process spawn.
+
+## Memory edit in the running game: works (2026-12-03)
+
+- Changing handling in the running game's memory avoids the archive and APR problem entirely:
+  the game starts from its own untouched files, then a payload edits the loaded values.
+- `payload/carmass` (send with `python tools/ps5.py send payload/carmass/ganado.elf`; build
+  with `OUT=ganado sh payload/build.sh carmass`, `-DRESTORE` for the undo build):
+  - finds the game process (`eboot.bin`; the console's `kinfo_proc` is larger than the SDK's,
+    so step by `ki_structsize`), walks its vm map (entries: next +0x08, left +0x10, start +0x20,
+    end +0x28, prot +0x64), scans CPU read/write regions (~6.7 GB, ~370 regions);
+  - matches byte patterns copied from `data/vehiclehandling`: the game keeps handling in memory
+    in the PSO layout, so offsets inside a block are the same as in the file;
+  - checks every value before writing; reads go through `mdbg_copyout`, writes need
+    `kernel_proc_copyin` (`mdbg_copyin` was refused).
+- Car: Vapid Ganado (Jason's pickup), handling name `ganado` (`hash_CB84DF29`).
+  - Block `hash_B4E0F8B0`: fMass 1490 (unique), followed by drag 0.00061, 0, 1, 1, 0.2.
+    1 copy in memory.
+  - Block `hash_EDF48412`: fSteeringLock 0.7925 at +0, fSteeringLockInv at +4 (0 in the file,
+    1/lock in memory), fBrakeForce 0.425 at +0xAC. 2 copies in memory; both edited.
+- Result: fMass 5000 was not noticeable to the player; fSteeringLock 0.12 plus fBrakeForce 0.02
+  was clearly visible in game ("steering barely turns"). The change applies to a Ganado entered
+  after the edit; restarting the game undoes it.
+- `tools/ps5.py`: send / klog / get / ports, standard-library Python (Git Bash has no `nc`),
+  adapted from the EVO Player tools.
