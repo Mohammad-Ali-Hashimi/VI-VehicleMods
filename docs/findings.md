@@ -253,3 +253,16 @@
 - Jason's Ganado is assembled from mod parts: the vehicle archive has `ganado_bonnet_01`,
   `ganado_bumf_*`, `ganado_spoiler_mu_*`, `ganado_exhaust_mu_*`, `ganado_roof_att_*` ...,
   each with `_hi` (all in nested `0x0e0300ff2423460c`).
+
+## Patching the installed package in place: encrypted (2026-12-03)
+
+- `/user/app/PPSA38500/`: `app.pkg` (220,640,968,704 bytes), `app.pbm` + `app.pbm.backup`
+  (421,128 bytes), `app.crc` (13,466,856 bytes: 4 bytes per 64 KB block of the package, i.e. a
+  checksum per block), `app.json`, `app.xml`.
+- `app.pkg` starts with `\x7fFIH` (PS5 package): 64 KB blocks; `0x3355DF0000` and `0x334E9F0000`
+  near the start (body sizes). A `keystone` block at 0x10000; from 0x20000 the data has an
+  entropy of 7.96 bits/byte, and no PFS magic, `9FPR` or file names appear in the first MB.
+- So the file system inside is encrypted. Writing a changed model into the package needs the
+  PFS keys (from the keystone; fake packages use known keys, the PS5 derivation is not worked
+  out here), re-encrypting the blocks, new `app.crc` entries, and no signature checks on top.
+  Not attempted.
