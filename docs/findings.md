@@ -181,3 +181,19 @@ New cars therefore need:
   (`write_rpf9_resource`) would need code in openrage.
 - Custom cars therefore still need: (1) that openrage change, then model replace from a glb;
   (2) a way to load the changed archive (the APR blocker above).
+
+## Car models convert to glTF (2026-12-03)
+
+- Patch `tools/openrage-patches/0001-export-stored-fragments.patch` (applied by
+  `tools/build-openrage.sh`): `rpf9 export --as open` now converts resources an archive stores as
+  they are (car fragments). Their bytes state no end, so the scan refused them; the nested row
+  states both sections (`virtual_size & ~0xF`, `flags & ~0xF`, checked against `stored_pages`),
+  and the export builds the resource description from those.
+- Ganado exported (sparse copy of nested `0x0e0300ff2423460c`: head + the two entries):
+  `rpf9 export game/heads/veh_main.sparse.rpf --out <dir> --kind fragment --under
+  veh_main.sparse.rpf/ganado` (and `.../hash_2dddc8f3a6c671ec.fragment` for `ganado_hi`).
+  - `ganado`: 1 mesh, 4 primitives, 3,283 vertices.
+  - `ganado_hi`: 3 meshes, 33 primitives, 118,807 vertices, 1.98 x 5.27 x 1.26 m, 319 nodes
+    (chassis, bodyshell, bonnet, boot, doors, lights, wheels, mod attach points).
+  - Files: `game/extract/models/ganado/` (git-ignored).
+- Next: the way back (`rpf9 import`, glTF through the geometry replace) for an edited mesh.

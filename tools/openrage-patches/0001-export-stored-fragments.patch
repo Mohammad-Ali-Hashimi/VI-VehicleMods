@@ -1,0 +1,94 @@
+diff --git a/crates/tools/or-cli/src/rpf9_export.rs b/crates/tools/or-cli/src/rpf9_export.rs
+index b4cb6ad..b99e49f 100644
+--- a/crates/tools/or-cli/src/rpf9_export.rs
++++ b/crates/tools/or-cli/src/rpf9_export.rs
+@@ -15,7 +15,8 @@ use or_io::container::rpf::gta6_chunk_table::{entry_chunks, Chunk};
+ use or_io::container::rpf::gta6_kinds::entry_kinds;
+ use or_io::container::rpf::{
+     open_at, read_rpf9_body, Gta6Entry, Gta6Mount, GtaViKeys, NameResolver, Rpf9BodyKind,
+-    Rpf9Content, Rpf9Resource, Rpf9Role, Rpf9ScanFind, Rpf9ZlibRun, RPF9_SLOT,
++    Rpf9Content, Rpf9Resource, Rpf9Role, Rpf9ScanFind, Rpf9Signature, Rpf9Walk, Rpf9ZlibRun,
++    RPF9_SLOT,
+ };
+ use or_io::gta6::text::{TextItem, TextTable};
+ use or_job::{Cancel, Progress, FAILURES_KEPT};
+@@ -632,10 +633,79 @@ fn read_body(
+                 });
+             }
+         }
++        if let Some(body) = stored_resource(file, mount, entry, at)? {
++            return Ok(body);
++        }
+     }
+     bytes(mount.read_entry(&mut *file, entry))
+ }
+ 
++/// A headerless resource an archive stores as it is (a vehicle's fragment, say): its bytes state
++/// no end, so a scan refuses it, but its nested row states both sections' sizes. Read as the mount
++/// reads it, and described as a scan describes a resource it could follow.
++fn stored_resource(
++    file: &mut File,
++    mount: &Gta6Mount,
++    entry: &Gta6Entry,
++    at: u64,
++) -> Result<Option<Body>, String> {
++    let Some(row) = (mount.archive.entry_extra(entry.index as usize)).and_then(|e| e.nested)
++    else {
++        return Ok(None);
++    };
++    let virtual_len = u64::from(row.virtual_size & !0xF);
++    let physical_len = u64::from(row.flags & !0xF);
++    if entry.stored.is_some() || row.stored_size() != RPF9_SLOT + virtual_len + physical_len {
++        return Ok(None);
++    }
++    let Ok(bytes) = mount.read_entry(&mut *file, entry) else {
++        return Ok(None);
++    };
++    if bytes.len() as u64 != virtual_len + physical_len {
++        return Ok(None);
++    }
++    // The block map: eight zero bytes, then a 0x5000_0000 pointer to its two counts.
++    let word = |o: usize| bytes.get(o..o + 8).map(|b| u64::from_le_bytes(b.try_into().unwrap()));
++    let (Some(0), Some(pointer)) = (word(0), word(8)) else {
++        return Ok(None);
++    };
++    let map = (pointer & 0x0FFF_FFFF) as usize;
++    if pointer >> 28 != 5 || map + 10 > virtual_len as usize {
++        return Ok(None);
++    }
++    let virtual_section = &bytes[..virtual_len as usize];
++    let resource = Rpf9Resource {
++        virtual_blocks: bytes[map + 8],
++        physical_blocks: bytes[map + 9],
++        blocks: [None; 4],
++        virtual_len,
++        physical_len,
++        walk: Rpf9Walk::Whole,
++    };
++    let run = Rpf9ZlibRun {
++        content: Rpf9Content::ResourceShaped,
++        chunks: 0,
++        stored_pieces: 0,
++        first_chunk_len: 0,
++        first_chunk_inflated: 0,
++        inflated: virtual_len + physical_len,
++        signature: Rpf9Signature::of(virtual_section, virtual_len),
++        resource: Some(resource),
++    };
++    let find = Rpf9ScanFind {
++        offset: at,
++        kind: Rpf9BodyKind::Zlib(run),
++        span: (virtual_len + physical_len).next_multiple_of(RPF9_SLOT),
++        stored_len: Some(virtual_len + physical_len),
++        inflated_len: Some(virtual_len + physical_len),
++        container: None,
++    };
++    Ok(Some(Body {
++        find: Some(find),
++        bytes,
++    }))
++}
++
+ /// Whether `find` is a headerless resource, whose read is its two sections.
+ fn is_resource(find: &Rpf9ScanFind) -> bool {
+     matches!(
