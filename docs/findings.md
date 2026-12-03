@@ -1,4 +1,17 @@
-# Findings (2026-12-02)
+# Findings (2026-12-02, updated 2026-12-03)
+
+## Summary
+
+- **Works in game:** handling edits in the running game's memory (`payload/carmass`). The Ganado's
+  steering and brakes changed visibly. See "Memory edit in the running game".
+- **Works offline:** car models out of the archives as glTF, and an edited model (vertices moved)
+  back into a patched archive copy with every table byte-identical. Needs our openrage patch
+  (`tools/openrage-patches/`). See "Car models" and the two sections after it.
+- **Blocked:** the game reads its archives through kernel APR, which takes files only from its own
+  pkg. Every attempt to swap in an archive from outside crashed at startup, even with an unchanged
+  copy. See "Why the redirect crashes".
+- **Not possible yet:** models with new triangles (unknown meshlet words), and brand-new cars.
+- Step-by-step commands: [workflow.md](workflow.md).
 
 ## The game on the console
 
@@ -26,22 +39,21 @@
 - ViceViewerVI: Windows viewer for PS5 RPF9, read-only.
 - vicerpf, forge9, OpenSix: Xbox-focused; vicerpf says PS5 is not supported.
 
-## The blocker
+## The blockers
 
-The game checks a signature over each archive's table of contents when it mounts it.
-Rebuilt archives (new or bigger files) are refused. Same-size patched copies keep the
-signed table and may load; nobody has tested one in the game yet.
+1. **Signed tables.** The game checks a signature over each archive's table of contents. Rebuilt
+   archives (new or bigger files) are refused. Same-size patched copies keep the signed table;
+   none has been tested in game yet.
+2. **Loading from outside the pkg (APR).** The game resolves and reads archives through kernel
+   APR, which needs the file on the app's own PFS. A redirect from `/data` crashes at startup
+   (2026-12-02). Remaining routes: a full repack of the 220 GB fpkg with the patched archive, or
+   a payload that hooks the game's file reads.
 
-New cars therefore need:
-1. a payload that skips the signature check (like VI-Patch's runtime patches), and
-2. a way for the game to read a changed archive from outside the 220 GB pkg
-   (path redirect, or repack the fpkg).
-
-## Status
+## Local files
 
 - Game files pulled into `game/`: `eboot.bin`, `common.rpf`, `data.rpf`, `packs.rpf`,
-  `script_concat.rpf`, `textures.rpf`, `appdata0.rpf`. Not pulled: the `_concat` archives,
-  `levels*`, `anim*`, `pack/`.
+  `script_concat.rpf`, `textures.rpf`, `appdata0.rpf`. The big archives are not pulled whole:
+  only their heads (`game/heads/`) and the entries needed (see "Car models").
 - openrage-cli builds in Docker (`bin/openrage-cli`, Linux binary; run it in the same
   `rust:1-bookworm` image). The build script needed `libasound2-dev libudev-dev` (for `alsa-sys`).
 
@@ -68,7 +80,7 @@ New cars therefore need:
 | `data/vehiclecomponentsets.meta`, `data/ai/vehiclelayoutsets` | common / data | |
 | `data/levels/americas/ai/vehiclepoints/<car>.meta` | common.rpf | one per car, gives car names |
 
-- Models (`.yft`/`.ytd`): not in the pulled archives; probably `levels_concat` / `packs_concat`.
+- Models (`.yft`/`.ytd`): in `levels_concat.rpf` (see "Car models" below).
 - Handling entry fields are hashed. Known: handling name `hash_93DB5464`, `fMass` `hash_23762435`,
   `fBrakeForce` `hash_E490391B`, `fSteeringLock` `hash_D9CD734B`, `fInitialDragCoeff`
   `hash_864AAADD`. Car names are joaat (`openrage-cli hash`); 57 of 1,096 named so far.
@@ -85,7 +97,8 @@ New cars therefore need:
   body. Not tested in game.
 - Built: `game/mod/data.rpf` (same size; `rpf9 verify-patch` passes: 3 bytes differ, every
   header, table and names span identical). The original `game/data.rpf` is unchanged.
-- Next: get the game to read the patched `data.rpf` (still needs the out-of-pkg load path).
+- Never tested in game: the archive route is blocked (APR). The memory edit below does the same
+  change without touching files.
 
 ## Loading a changed archive: ShadowMount+ backport (2026-12-02)
 
@@ -174,13 +187,13 @@ New cars therefore need:
 - `pack/story000/story000_concat.rpf` (437 nested archives) has no car models.
 - Sultan extracted to `game/extract/models/` (`sultan` 1.2 MB, `sultan_hi` 10 MB) via a sparse
   copy of the nested archive (head + the entry's bytes at their offsets) and `rpf9 extract`.
-- openrage cannot convert car models yet: `rpf9 export --as open` writes fragments as stored
+- (Superseded by the next section: our openrage patch converts them.) Before the patch, openrage
+  could not convert car models: `rpf9 export --as open` writes fragments as stored
   (only plain drawables become glTF); `rpf scan-export` and `model replace` (which do take GTA VI
   fragments) need a loose resource, and refuse the extracted body ("nothing a scan without the
   table recognises starts at 0x0"). Wrapping a table row's body as a loose resource
   (`write_rpf9_resource`) would need code in openrage.
-- Custom cars therefore still need: (1) that openrage change, then model replace from a glb;
-  (2) a way to load the changed archive (the APR blocker above).
+- Custom cars still need a way to load the changed archive (the APR blocker above).
 
 ## Car models convert to glTF (2026-12-03)
 
