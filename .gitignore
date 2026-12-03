@@ -10,3 +10,5 @@ out/
 # Built payloads (rebuild with payload/build.sh)
 payload/**/*.elf
 __pycache__/
+payload/modelswap/*.bin
+payload/modelswap/findstr.h

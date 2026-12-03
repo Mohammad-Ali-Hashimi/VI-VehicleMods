@@ -232,3 +232,24 @@
     does not import as is; edits must keep the exported vertex order (e.g. a script that writes
     positions back into the exported `.bin`, or a Blender add-on that does).
   - Not tested in game: loading the changed archive is still blocked (APR).
+
+## Model swap in memory: models are not visible (2026-12-03)
+
+- Idea: like the handling edit, write the edited Ganado model over the loaded one in memory.
+  `payload/modelswap` (with `tools/make_model_patch.py`: 17,607 changed 64-byte windows of the
+  `ganado_hi` body, old and new bytes) scans the game's memory for each window's old bytes.
+- Result: no window found. Diagnostics (`-DPROBE`, unchanged samples of `ganado` and `ganado_hi`;
+  `-DFINDTEXT`, text search), with the player sitting in Jason's Ganado:
+  - The game's map: 10.5 GB in ~900 regions (prot 0xF3 6.4 GB, 0x30 GPU-only 3.7 GB, rest small).
+    All of it read without refusal, through the debugger (`mdbg_copyout`) and through the page
+    tables (`kernel_proc_copyout`, `-DPAGETABLE`).
+  - Model samples: only 130 of 3,027 found, scattered at unrelated addresses (common patterns).
+  - Text: `ganado_hi` 0 times; `bonnet_catch_l_pos1_attach` 0; `chassis_dummy` (a bone name in
+    every car model) 0, with cars around. `ganado` 165 times, but only in text tables, speech
+    labels and the mod-part catalogue (`VEHICLEMOD_GANADO_*`, "JASON'S '70 GANADO").
+- So the loaded car models are not in any memory this process maps in a readable form: they may
+  live in memory only the GPU maps, or be converted on load. Swapping a model in memory does not
+  work as is.
+- Jason's Ganado is assembled from mod parts: the vehicle archive has `ganado_bonnet_01`,
+  `ganado_bumf_*`, `ganado_spoiler_mu_*`, `ganado_exhaust_mu_*`, `ganado_roof_att_*` ...,
+  each with `_hi` (all in nested `0x0e0300ff2423460c`).
