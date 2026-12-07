@@ -202,12 +202,37 @@ int main(void) {
       g_key[p][i] = PALETTES[p].v[i];
 
   pid_t pid = find_game();
+#ifdef WATCH
+  /* Sent before the game starts: wait for it, then scan again and again while it loads
+   * until every palette is in memory, so they are black before the first car loads. */
+  if (pid < 0)
+    notify("vimod paint: waiting for GTA VI");
+  for (int t = 0; pid < 0 && t < 900; t++) {
+    sleep(1);
+    pid = find_game();
+  }
+#endif
   if (pid < 0) {
     say("game (" GAME_COMM ") not running\n");
     notify("vimod paint: start GTA VI first");
     return 1;
   }
   say("game pid %d\n", pid);
+#ifdef WATCH
+  for (int round = 0; round < 60; round++) {
+    unsigned long scanned = 0;
+    memset(g_nhits, 0, sizeof(g_nhits));
+    int regions = scan_game(pid, &scanned);
+    int have = 0;
+    for (int p = 0; p < NPAL; p++)
+      have += g_nhits[p] > 0;
+    say("round %d: %d regions, %lu MB, %d of %d palettes in memory\n", round, regions,
+        scanned >> 20, have, NPAL);
+    if (have == NPAL)
+      break;
+    sleep(1);
+  }
+#endif
 #ifdef RESTORE
   FILE *h = fopen("/data/vimod/paint_hits.txt", "r");
   char name[32];
@@ -219,6 +244,7 @@ int main(void) {
   if (h)
     fclose(h);
 #else
+#ifndef WATCH /* the watch loop above has scanned already */
   unsigned long scanned = 0;
   int regions = scan_game(pid, &scanned);
   say("scanned %d regions, %lu MB\n", regions, scanned >> 20);
@@ -226,6 +252,7 @@ int main(void) {
     notify("vimod paint: could not read game memory");
     return 1;
   }
+#endif
   FILE *hits = fopen("/data/vimod/paint_hits.txt", "w");
 #endif
 
