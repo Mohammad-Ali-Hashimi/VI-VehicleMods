@@ -402,3 +402,14 @@ Check on 2026-12-07: still no tool that imports a vehicle model, on any platform
 - **ViceViewerVI** ([rpfexplorer/ViceViewerVI](https://github.com/rpfexplorer/ViceViewerVI)) is a read-only PS5 RPF9 explorer that uses keys from your own eboot. openrage already does this.
 - The awesome list now has vicehook and gta6master (Xbox/PC script loaders), plus PC runtimes (larp CNF, ReVIctory at about 47 fps). None of these are PS5 file-loading routes.
 - SixNG had many releases (0.39–0.40.1), all for ped/clothing export.
+
+## Suzuki body on the Tulip (2026-12-07)
+
+- Target: Declasse Tulip `tulip_hi` (`hash_c414b4a1b312090f`, 3 models, 27 geometries). Its wheels are not in this model: they come from the wheel bones (`wheel_lf` (-0.832, 1.470, -0.063), `wheel_lr` (-0.812, -1.476, -0.042); wheelbase 2.946 m, front +Y). So a new body goes over the Tulip's own wheels.
+- Geometries by role (lod0): m1 g0 body paint (bodyshell, wings, bumpers), m1 g1 trim and grille, m0 g0/g1 doors, m0 g3 lamps, m0 g8/g9 tail- and headlight glass, m0 g10 windows, m0 g4/g5 door cards, seats and steering wheel, m2 g1 underside, engine and axles, m2 g3 dashboard and interior, m2 g4 floor.
+- `tools/suzuki_groups.py` (headless Blender) cuts `evitara.blend` into paint, trim, glass and lights. It stretches the length by 1.0952 to match the wheelbase (2.69 -> 2.946 m), moves the body to the axle height (-0.0525), and decimates each group to vertex and triangle budgets.
+- `tools/transplant_groups.py` writes the groups into geometries (every vertex bound to `bodyshell`, tangents from the normals, the old most common colour, UVs wrapped into -4..4) and empties the parts that would show through (one 1 mm triangle).
+- Fit in place: counts below the old ones are not enough, because the meshlet data of the new triangles packs worse. The first try (paint 23.9k triangles, trim 19.8k) gave 8.13 MB against the row's 7.59 MB. Final: paint 10.5k vertices / 19.4k triangles, trim 10.1k / 14.5k, glass 667 / 1.2k, lights 1.4k / 2.5k. That fits in place: one chunk of 8,021,536 bytes.
+- Re-exported from the patched archive and rendered: the e Vitara body is intact ([img/tulip_suzuki_render_side.png](img/tulip_suzuki_render_side.png)).
+- Known limits: collision, physics and the low LOD `tulip` are still the Tulip's; the doors do not open (body bound to `bodyshell`); textures and shaders are the Tulip's (paint colour applies, the Suzuki's UVs only place the Tulip's maps); the interior is the Tulip's.
+- **In game (2026-12-07 23:19): the Suzuki e Vitara body shows on PS5** in place of the Tulip ([img/suzuki_ingame.png](img/suzuki_ingame.png)). It has the Tulip's light blue paint on the body, the Suzuki badge and headlights, and the Tulip's wheels in its arches. The trim group came out chrome (m1 g1 is the Tulip's chrome and grille shader), and a jagged flap shows under the front-left bumper (decimation).
