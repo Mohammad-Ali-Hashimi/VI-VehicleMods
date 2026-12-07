@@ -1,11 +1,13 @@
-/* vimod paint: make the Declasse Tulip's paint palette black in the running game.
+/* vimod paint: make the Declasse Tulip's paint black in the running game.
  *
  * Start GTA VI first, then send this to the ELF loader. It finds the game process,
- * scans its CPU read/write memory for the Tulip's shared tint palette (130 15-bit
- * RGB colours from common.rpf's CPaletteIndexedRecipeTintsArray, kept in memory as
- * a u16 array in file order) and writes black (0) over every colour. The whole
- * palette is checked before anything is written; nothing on disk changes, and
- * restarting the game undoes it. Build with -DRESTORE to write the colours back.
+ * scans its CPU read/write memory for the Tulip's tint palettes (common.rpf's
+ * CPaletteIndexedRecipeTintsArray: the shared palette and each tint entry's own
+ * palette, which its packed indices address together; u16 arrays in file order,
+ * 15-bit RGB with bit 15 a flag) and writes black over every colour, keeping the
+ * flag bit. Each palette is checked whole before it is written; nothing on disk
+ * changes, and restarting the game undoes it. Build with -DRESTORE to write the
+ * colours back (from the addresses /data/vimod/paint_hits.txt recorded).
  * Report: stdout, /data/vimod/paint.txt and a console notification. */
 #include <stdarg.h>
 #include <stdio.h>
@@ -23,12 +25,10 @@
 #include "tulip_palette.h"
 
 #define GAME_COMM "eboot.bin"
-#define N (int)(sizeof(TULIP_PALETTE) / sizeof(TULIP_PALETTE[0]))
+#define NPAL (int)(sizeof(PALETTES) / sizeof(PALETTES[0]))
 #define KEY 16 /* colours matched while scanning; the rest is checked before writing */
 #define MAX_HITS 16
-#ifndef BLACK
-#define BLACK 0
-#endif
+#define MAXN 512
 
 extern unsigned long KERNEL_OFFSET_VMSPACE_P_ROOT;
 
@@ -39,9 +39,24 @@ typedef struct {
 int sceKernelSendNotificationRequest(int, notify_request_t *, size_t, int);
 
 static FILE *g_log;
-static unsigned short g_old[N], g_new[N];
-static unsigned long g_hits[MAX_HITS];
-static int g_nhits;
+static unsigned long g_hits[NPAL][MAX_HITS];
+static int g_nhits[NPAL];
+
+static unsigned short black(unsigned short v) { return v & 0x8000; }
+static unsigned short want_old(int p, int i) {
+#ifdef RESTORE
+  return black(PALETTES[p].v[i]);
+#else
+  return PALETTES[p].v[i];
+#endif
+}
+static unsigned short want_new(int p, int i) {
+#ifdef RESTORE
+  return PALETTES[p].v[i];
+#else
+  return black(PALETTES[p].v[i]);
+#endif
+}
 
 static void say(const char *fmt, ...) {
   va_list ap;
@@ -87,13 +102,17 @@ static pid_t find_game(void) {
   return pid;
 }
 
+static unsigned short g_key[NPAL][KEY];
+
 static void scan_buf(const unsigned char *b, size_t n, unsigned long base) {
   for (size_t i = 0; i + KEY * 2 <= n; i += 2) {
     const unsigned short *u = (const unsigned short *)(b + i);
-    if (u[0] != g_old[0] || u[1] != g_old[1])
-      continue;
-    if (!memcmp(u, g_old, KEY * 2) && g_nhits < MAX_HITS)
-      g_hits[g_nhits++] = base + i;
+    for (int p = 0; p < NPAL; p++) {
+      if (u[0] != g_key[p][0] || u[1] != g_key[p][1])
+        continue;
+      if (!memcmp(u, g_key[p], KEY * 2) && g_nhits[p] < MAX_HITS)
+        g_hits[p][g_nhits[p]++] = base + i;
+    }
   }
 }
 
@@ -149,28 +168,38 @@ static int scan_game(pid_t pid, unsigned long *scanned) {
   return regions;
 }
 
+/* 1 = written and verified, 0 = skipped */
+static int apply(pid_t pid, int p, unsigned long addr) {
+  int n = PALETTES[p].n;
+  unsigned short cur[MAXN], neu[MAXN], check[MAXN];
+  if (kernel_proc_copyout(pid, addr, cur, n * 2)) {
+    say("  %s 0x%lx: read failed\n", PALETTES[p].name, addr);
+    return 0;
+  }
+  int same = 0;
+  while (same < n && cur[same] == want_old(p, same))
+    same++;
+  if (same < n) {
+    say("  %s 0x%lx: only %d of %d colours match, skipped\n", PALETTES[p].name, addr, same, n);
+    return 0;
+  }
+  for (int i = 0; i < n; i++)
+    neu[i] = want_new(p, i);
+  if (kernel_proc_copyin(pid, neu, addr, n * 2) || kernel_proc_copyout(pid, addr, check, n * 2) ||
+      memcmp(check, neu, n * 2)) {
+    say("  %s 0x%lx: write failed\n", PALETTES[p].name, addr);
+    return 0;
+  }
+  say("  %s 0x%lx: %d colours written\n", PALETTES[p].name, addr, n);
+  return 1;
+}
+
 int main(void) {
   mkdir("/data/vimod", 0777);
   g_log = fopen("/data/vimod/paint.txt", "w");
-  for (int i = 0; i < N; i++) {
-#ifdef RESTORE
-    g_old[i] = BLACK;
-    g_new[i] = TULIP_PALETTE[i];
-#else
-    g_old[i] = TULIP_PALETTE[i];
-    g_new[i] = BLACK;
-#endif
-  }
-#ifdef RESTORE
-  /* an all-black palette has no unique key: match black followed by the next words is
-   * impossible, so restore only works on the hits a black run recorded in paint_hits.txt */
-  FILE *h = fopen("/data/vimod/paint_hits.txt", "r");
-  if (h) {
-    while (g_nhits < MAX_HITS && fscanf(h, "%lx", &g_hits[g_nhits]) == 1)
-      g_nhits++;
-    fclose(h);
-  }
-#endif
+  for (int p = 0; p < NPAL; p++)
+    for (int i = 0; i < KEY; i++)
+      g_key[p][i] = PALETTES[p].v[i];
 
   pid_t pid = find_game();
   if (pid < 0) {
@@ -179,56 +208,51 @@ int main(void) {
     return 1;
   }
   say("game pid %d\n", pid);
-#ifndef RESTORE
+#ifdef RESTORE
+  FILE *h = fopen("/data/vimod/paint_hits.txt", "r");
+  char name[32];
+  unsigned long addr;
+  while (h && fscanf(h, "%31s %lx", name, &addr) == 2)
+    for (int p = 0; p < NPAL; p++)
+      if (!strcmp(name, PALETTES[p].name) && g_nhits[p] < MAX_HITS)
+        g_hits[p][g_nhits[p]++] = addr;
+  if (h)
+    fclose(h);
+#else
   unsigned long scanned = 0;
   int regions = scan_game(pid, &scanned);
-  say("scanned %d regions, %lu MB, %d hits\n", regions, scanned >> 20, g_nhits);
+  say("scanned %d regions, %lu MB\n", regions, scanned >> 20);
   if (regions < 0) {
     notify("vimod paint: could not read game memory");
     return 1;
   }
+  FILE *hits = fopen("/data/vimod/paint_hits.txt", "w");
 #endif
 
-  int done = 0;
-  FILE *hits = NULL;
+  int done = 0, found = 0;
+  for (int p = 0; p < NPAL; p++) {
+    say("%s (%d colours): %d hits\n", PALETTES[p].name, PALETTES[p].n, g_nhits[p]);
+    for (int k = 0; k < g_nhits[p]; k++) {
+      found++;
+      if (apply(pid, p, g_hits[p][k])) {
+        done++;
 #ifndef RESTORE
-  hits = fopen("/data/vimod/paint_hits.txt", "w");
+        if (hits)
+          fprintf(hits, "%s %lx\n", PALETTES[p].name, g_hits[p][k]);
 #endif
-  for (int k = 0; k < g_nhits; k++) {
-    unsigned short cur[N];
-    if (kernel_proc_copyout(pid, g_hits[k], cur, sizeof(cur))) {
-      say("  0x%lx: read failed\n", g_hits[k]);
-      continue;
-    }
-    if (memcmp(cur, g_old, sizeof(cur))) {
-      int same = 0;
-      while (same < N && cur[same] == g_old[same])
-        same++;
-      say("  0x%lx: only the first %d of %d colours match, skipped\n", g_hits[k], same, N);
-      continue;
-    }
-    unsigned short check[N];
-    if (kernel_proc_copyin(pid, g_new, g_hits[k], sizeof(g_new)) == 0 &&
-        kernel_proc_copyout(pid, g_hits[k], check, sizeof(check)) == 0 &&
-        !memcmp(check, g_new, sizeof(check))) {
-      done++;
-      say("  0x%lx: %d colours written\n", g_hits[k], N);
-      if (hits)
-        fprintf(hits, "%lx\n", g_hits[k]);
-    } else {
-      say("  0x%lx: write failed\n", g_hits[k]);
+      }
     }
   }
+#ifndef RESTORE
   if (hits)
     fclose(hits);
+#endif
 
   char msg[256];
 #ifdef RESTORE
-  snprintf(msg, sizeof(msg), "vimod paint: Tulip colours restored (%d of %d)", done, g_nhits);
+  snprintf(msg, sizeof(msg), "vimod paint: Tulip colours restored (%d of %d palettes)", done, found);
 #else
-  snprintf(msg, sizeof(msg), done ? "vimod paint: Tulip palette black (%d copies)"
-                                  : "vimod paint: Tulip palette not found (%d partial)",
-           done ? done : g_nhits);
+  snprintf(msg, sizeof(msg), "vimod paint: %d of %d Tulip palettes black", done, NPAL);
 #endif
   say("%s\n", msg);
   notify(msg);
