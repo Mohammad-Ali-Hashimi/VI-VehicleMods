@@ -43,6 +43,26 @@ def group_of(obj_name, mat_name):
     return "trim", "plastic"
 
 
+def region_of(c, n):
+    """The opening panel a face belongs to, by its centre c and normal n in the target car's
+    frame (after the stretch and lift), cut on the target's own hinge lines (Tulip: front doors
+    y 0.631 .. -0.366, rear doors -0.366 .. -1.17; bonnet behind y 0.686; boot hinge y -1.868)."""
+    x, y, z = c
+    side = "d" if x < 0 else "p"
+    if abs(x) > 0.62 and 0.0 < z < 1.10:
+        if -0.366 < y < 0.631:
+            return "door_" + side + "f"
+        if -1.05 < y <= -0.366:  # stops short of the rear wheel arch
+            return "door_" + side + "r"
+    if y > 0.75 and z > 0.62 and abs(x) < 0.80 and n[2] > 0.3:
+        return "bonnet"
+    if y < -1.9 and 0.35 < z < 0.80 and n[1] < -0.3 and abs(x) < 0.75:
+        return "boot"
+    return None
+
+
+REGIONS = os.environ.get("VIMOD_REGIONS", "1") == "1"
+
 # One mesh object per group, built from the faces of every part whose material maps to it.
 parts = {}
 deps = bpy.context.evaluated_depsgraph_get()
@@ -52,9 +72,17 @@ for obj in [o for o in bpy.data.objects if o.type == "MESH"]:
     bm = bmesh.new()
     bm.from_mesh(me)
     bm.transform(obj.matrix_world)
+    bm.normal_update()
     for f in bm.faces:
         mat = obj.material_slots[f.material_index].material if obj.material_slots else None
         grp, tag = group_of(obj.name, mat.name if mat else "")
+        if grp and REGIONS and not tag.startswith(("head", "tail")):
+            c = f.calc_center_median()
+            part = region_of((c.x, c.y * scale_y, c.z + dz), (f.normal.x, f.normal.y, f.normal.z))
+            if part in ("bonnet", "boot") and grp == "glass":
+                part = None  # the windscreen and rear window stay with the body
+            if part:
+                tag = tag + "@" + part
         if grp:
             parts.setdefault(grp, []).append((obj.name, f.index, tag))
     bm.free()

@@ -13,6 +13,8 @@ style: style=<mesh>.<prim>:<src_mesh>.<src_prim>:<z> (z as "<0.5" or ">0.95") gi
 tag:   tag=<tag>:<src_mesh>.<src_prim>:<selector>[:<bone>] gives the vertices of one finish tag
        (tools/suzuki_groups.py writes one per vertex) the UVs and colours of the selected source
        vertices, and optionally binds them to another bone. Selectors: "<z", ">z", "bone:NAME".
+partbone: partbone=<part>:<bone> binds the vertices tagged "<finish>@<part>" (an opening panel
+       cut by tools/suzuki_groups.py: door_df, door_pf, door_dr, door_pr, bonnet, boot) to a bone.
 empty: the primitive keeps only one tiny triangle (its first three vertices, 1 mm apart at the
        bone's origin), so the part disappears.
 The geometry must stay within the old vertex and triangle counts to be patched in place.
@@ -25,7 +27,7 @@ from pathlib import Path
 import numpy as np
 
 src_dir, stem, groups_dir, out_dir, bone = sys.argv[1:6]
-puts, empties, styles, tag_rules = {}, set(), {}, {}
+puts, empties, styles, tag_rules, part_bones = {}, set(), {}, {}, {}
 for a in sys.argv[6:]:
     if a.startswith("put="):
         where, grp = a[4:].split(":")
@@ -43,6 +45,10 @@ for a in sys.argv[6:]:
         selector = parts[2] if parts[2] != "bone" else parts[2] + ":" + parts[3]
         rest = parts[4:] if parts[2] == "bone" else parts[3:]
         tag_rules[parts[0]] = (sm, sp, selector, rest[0] if rest else None)
+    elif a.startswith("partbone="):
+        # partbone=<part>:<bone> binds every vertex tagged "<finish>@<part>" to that bone
+        part, b = a[9:].split(":")
+        part_bones[part] = b
     elif a.startswith("empty="):
         for w in a[6:].split(","):
             m, p = map(int, w.split("."))
@@ -152,15 +158,19 @@ for mi, mesh in enumerate(g["meshes"]):
             overrides, bones = [], np.full(n, bone_index)
             if "tag" in grp.files:
                 for ti, tname in enumerate(grp["tags"]):
-                    rule = tag_rules.get(str(tname))
-                    if not rule:
-                        continue
+                    tname = str(tname)
+                    finish, _, part = tname.partition("@")
+                    rule = tag_rules.get(tname) or tag_rules.get(finish)
+                    bone_name = (rule[3] if rule and rule[3] else None) or part_bones.get(part)
                     mask = grp["tag"] == ti
-                    overrides.append((mask, style_values(*rule[:3])))
-                    if rule[3]:
-                        bones[mask] = joints.index(rule[3])
-                    print(f"      {tname}: {int(mask.sum())} verts <- {rule[0]}.{rule[1]} {rule[2]}"
-                          + (f", bone {rule[3]}" if rule[3] else ""))
+                    if rule:
+                        overrides.append((mask, style_values(*rule[:3])))
+                    if bone_name:
+                        bones[mask] = joints.index(bone_name)
+                    if rule or bone_name:
+                        print(f"      {tname}: {int(mask.sum())} verts"
+                              + (f" <- {rule[0]}.{rule[1]} {rule[2]}" if rule else "")
+                              + (f", bone {bone_name}" if bone_name else ""))
             for name, ai in attrs.items():
                 if name in style:
                     arr = np.tile(style[name], (n, 1))
