@@ -1,0 +1,1485 @@
+diff --git a/Makefile b/Makefile
+index 4473dc8..3c7116d 100644
+--- a/Makefile
++++ b/Makefile
+@@ -25,7 +25,8 @@ SRCS := src/main.c src/http_server.c src/config.c src/log_server.c \
+         src/payload_mgr.c src/process_mgr.c \
+         src/ps5_launcher.c src/notification.c src/utils.c src/autoload.c \
+         src/app_installer.c src/history_mgr.c src/slot.c src/http_probe.c \
+-        src/shell_ui.c src/payload_api.c src/payload_api_errors.c src/update_rules.c
++        src/shell_ui.c src/payload_api.c src/payload_api_errors.c src/update_rules.c \
++        src/autoload_profiles.c
+ OBJS := $(SRCS:.c=.o)
+ ELF  := pldmgr.elf
+ 
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index bd6e8a5..6007564 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -101,6 +101,10 @@ function App() {
+     localStorage.setItem('sidebarExpanded', JSON.stringify(sidebarExpanded))
+   }, [sidebarExpanded])
+   const [autoloadStatus, setAutoloadStatus] = useState(null)
++  // Bumped to poll autoload status again after a profile is run by hand.
++  const [autoloadPollKick, setAutoloadPollKick] = useState(0)
++  // Bumped after a profile switch so the Autoload editor reloads its list.
++  const [profileRevision, setProfileRevision] = useState(0)
+   const [logs, setLogs] = useState([])
+   const [payloads, setPayloads] = useState([])
+   const [config, setConfig] = useState({})
+@@ -678,7 +682,13 @@ function App() {
+     }
+     poll()
+     return () => { controller.abort(); clearTimeout(statusTimeout) }
+-  }, [])
++  }, [autoloadPollKick])
++
++  const handleProfileChanged = useCallback(async () => {
++    await refreshConfig()
++    setProfileRevision(value => value + 1)
++  }, [refreshConfig])
++  const handleAutoloadRun = useCallback(() => setAutoloadPollKick(value => value + 1), [])
+ 
+ 
+ 
+@@ -700,7 +710,7 @@ function App() {
+   const isAutoloadActive = autoloadStatus && Number.isFinite(autoloadStatus.remaining) && autoloadStatus.remaining >= 0;
+ 
+   if (isAutoloadActive) {
+-    return <AutoloadOverlay autoReturn={config.AUTOLOAD_RETURN_TO_DASHBOARD === true && !(isPS5 && config.AUTOLOAD_RETURN_HOME === true)} status={autoloadStatus} items={items} itemsLoading={loadingPayloads} onCancel={handleAbort} onFinish={handleFinish} isPS5={isPS5} />;
++    return <AutoloadOverlay autoReturn={config.AUTOLOAD_RETURN_TO_DASHBOARD === true && !(isPS5 && config.AUTOLOAD_RETURN_HOME === true)} status={autoloadStatus} items={items} itemsLoading={loadingPayloads} onCancel={handleAbort} onFinish={handleFinish} isPS5={isPS5} onToast={addToast} onRan={handleAutoloadRun} />;
+   }
+ 
+   return (
+@@ -1096,6 +1106,9 @@ function App() {
+ 
+           {view === 'autoload' && (
+             <AutoloadView
++              key={`autoload-${profileRevision}`}
++              onProfileChanged={handleProfileChanged}
++              onAutoloadRun={handleAutoloadRun}
+               items={items}
+               payloads={payloads}
+               config={config}
+diff --git a/frontend/src/components/ui/AutoloadProfiles.jsx b/frontend/src/components/ui/AutoloadProfiles.jsx
+new file mode 100644
+index 0000000..948a87d
+--- /dev/null
++++ b/frontend/src/components/ui/AutoloadProfiles.jsx
+@@ -0,0 +1,193 @@
++import React, { useCallback, useEffect, useState } from 'react'
++import { Layers, Play, Plus, Trash2, Check } from 'lucide-react'
++import { useTranslation } from 'react-i18next'
++import { cn } from '../../utils/helpers'
++import { apiFetch, mutationFetch } from '../../utils/mutationRequest'
++import Modal from './Modal'
++
++// Same rule as autoload_profile_name_valid() in src/autoload_profiles.c.
++const validProfileName = name =>
++  /^[A-Za-z0-9_-][A-Za-z0-9 _.-]{0,31}$/.test(name) && !name.endsWith(' ')
++
++const countItems = list => (list ? list.split(',').filter(x => x && !x.startsWith('!')).length : 0)
++
++/* Named autoload sequences.
++ * mode "editor": choose which profile the Autoload tab edits, save the current
++ *   sequence as a new profile, delete one, or run the chosen one now.
++ * mode "overlay": during the start-up countdown (or after a run), run another
++ *   profile at once. */
++const AutoloadProfiles = ({ mode = 'editor', disabled = false, onChanged, onRan, onToast }) => {
++  const { t } = useTranslation()
++  const [data, setData] = useState({ active: '', profiles: [] })
++  const [busy, setBusy] = useState(false)
++  const [showSave, setShowSave] = useState(false)
++  const [name, setName] = useState('')
++  const [confirmDelete, setConfirmDelete] = useState(false)
++
++  const load = useCallback(async () => {
++    try {
++      const res = await apiFetch('/autoload_profiles', { cache: 'no-store' })
++      if (res.ok) setData(await res.json())
++    } catch { /* keep the last list */ }
++  }, [])
++  // Loads from the server; setState happens after the request, not in the effect body.
++  // eslint-disable-next-line react-hooks/set-state-in-effect
++  useEffect(() => { void load() }, [load])
++
++  const act = async (route, profile, run = false) => {
++    setBusy(true)
++    try {
++      const res = await mutationFetch(`${route}?name=${encodeURIComponent(profile)}${run ? '&run=1' : ''}`)
++      const body = await res.json().catch(() => ({ ok: res.ok, message: '' }))
++      if (!body.ok) onToast?.(body.message || t('autoload_profiles.failed', 'Profile action failed'), 'error')
++      await load()
++      return body.ok === true
++    } catch {
++      onToast?.(t('autoload_profiles.failed', 'Profile action failed'), 'error')
++      return false
++    } finally {
++      setBusy(false)
++    }
++  }
++
++  const select = async profile => {
++    if (profile === data.active) return
++    setConfirmDelete(false)
++    if (await act('/autoload_profile_select', profile)) onChanged?.()
++  }
++  const run = async profile => {
++    if (await act('/autoload_profile_select', profile, true)) {
++      onToast?.(t('autoload_profiles.running', 'Running "{{name}}"', { name: profile }), 'success')
++      onRan?.()
++    }
++  }
++  const save = async () => {
++    const trimmed = name.trim()
++    if (!validProfileName(trimmed)) {
++      onToast?.(t('autoload_profiles.bad_name', 'Use up to 32 letters, digits, spaces, _ - .'), 'error')
++      return
++    }
++    if (await act('/autoload_profile_save', trimmed)) {
++      setShowSave(false); setName('')
++      onToast?.(t('autoload_profiles.saved', 'Saved as "{{name}}"', { name: trimmed }), 'success')
++      onChanged?.()
++    }
++  }
++  const remove = async () => {
++    if (!confirmDelete) { setConfirmDelete(true); return }
++    setConfirmDelete(false)
++    if (await act('/autoload_profile_delete', data.active)) onChanged?.()
++  }
++
++  const locked = busy || disabled
++
++  if (mode === 'overlay') {
++    const others = data.profiles.filter(p => p.name !== data.active)
++    if (!data.profiles.length) return null
++    return (
++      <div className="w-full space-y-3">
++        {data.active && (
++          <p className="text-center text-sm md:text-base text-zinc-400">
++            {t('autoload_profiles.profile', 'Profile')}: <span className="text-white font-bold">{data.active}</span>
++          </p>
++        )}
++        {others.length > 0 && (
++          <div className="space-y-2">
++            <p className="text-center text-xs uppercase tracking-wider text-zinc-500">
++              {t('autoload_profiles.run_instead', 'Run another profile now')}
++            </p>
++            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
++              {others.map(p => (
++                <button key={p.name} disabled={locked} onClick={() => run(p.name)}
++                  className="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl border border-ps-blue/30 bg-ps-blue/10 text-white font-bold hover:bg-ps-blue focus:bg-ps-blue focus:outline-none transition-colors disabled:opacity-40">
++                  <Play className="w-4 h-4 shrink-0" />
++                  <span className="truncate">{p.name}</span>
++                  <span className="text-xs text-zinc-300 font-medium shrink-0">({countItems(p.list)})</span>
++                </button>
++              ))}
++            </div>
++          </div>
++        )}
++      </div>
++    )
++  }
++
++  return (
++    <div className="shrink-0 mb-4 glass-panel px-4 py-3 rounded-ps-2xl border border-white/10 flex flex-wrap items-center gap-2">
++      <div className="flex items-center gap-2 mr-1 text-zinc-300">
++        <Layers className="w-5 h-5 text-ps-blue" />
++        <span className="font-bold uppercase tracking-tight text-sm">{t('autoload_profiles.title', 'Profiles')}</span>
++      </div>
++      {data.profiles.length === 0 && (
++        <span className="text-sm text-zinc-500">
++          {t('autoload_profiles.none', 'None yet: save this sequence as a profile to keep several.')}
++        </span>
++      )}
++      {data.profiles.map(p => {
++        const active = p.name === data.active
++        return (
++          <button key={p.name} disabled={locked} onClick={() => select(p.name)}
++            title={`${t('autoload_profiles.payloads', 'Payloads')}: ${countItems(p.list)}`}
++            className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-sm font-bold transition-colors focus:outline-none disabled:opacity-40',
++              active ? 'bg-ps-blue border-ps-blue text-white' : 'bg-white/5 border-white/10 text-zinc-300 hover:border-ps-blue focus:border-ps-blue')}>
++            {active && <Check className="w-4 h-4" />}
++            <span>{p.name}</span>
++          </button>
++        )
++      })}
++      <div className="flex-1" />
++      {data.active && (
++        <button disabled={locked} onClick={() => run(data.active)}
++          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 text-sm font-bold hover:bg-emerald-600 hover:text-white focus:bg-emerald-600 focus:text-white focus:outline-none transition-colors disabled:opacity-40">
++          <Play className="w-4 h-4" /> {t('autoload_profiles.run_now', 'Run now')}
++        </button>
++      )}
++      <button disabled={locked} onClick={() => { setName(''); setShowSave(true) }}
++        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-white/10 bg-white/5 text-zinc-200 text-sm font-bold hover:border-ps-blue focus:border-ps-blue focus:outline-none transition-colors disabled:opacity-40">
++        <Plus className="w-4 h-4" /> {t('autoload_profiles.save_as', 'Save as profile')}
++      </button>
++      {data.active && (
++        <button disabled={locked} onClick={remove} onBlur={() => setConfirmDelete(false)}
++          className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-sm font-bold transition-colors focus:outline-none disabled:opacity-40',
++            confirmDelete ? 'bg-red-600 border-red-600 text-white' : 'bg-white/5 border-white/10 text-zinc-400 hover:bg-red-600 hover:text-white focus:border-red-500')}>
++          <Trash2 className="w-4 h-4" />
++          {confirmDelete ? t('autoload_profiles.confirm_delete', 'Delete "{{name}}"?', { name: data.active }) : t('autoload_profiles.delete', 'Delete')}
++        </button>
++      )}
++
++      <Modal show={showSave} title={t('autoload_profiles.save_title', 'Save sequence as profile')} onClose={() => setShowSave(false)}
++        footer={
++          <button onClick={() => setShowSave(false)}
++            className="w-full py-4 bg-white/5 hover:bg-white/10 text-white rounded-2xl font-bold uppercase tracking-tight transition-all">
++            {t('autoload.delay_modal.cancel', 'Cancel')}
++          </button>
++        }>
++        <div className="space-y-4">
++          <p className="text-zinc-400 text-sm">
++            {t('autoload_profiles.save_desc', 'The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.')}
++          </p>
++          <div className="flex flex-wrap gap-2">
++            {['Linux', 'Evo', 'GTA 6'].filter(s => !data.profiles.some(p => p.name === s)).map(s => (
++              <button key={s} onClick={() => setName(s)}
++                className="px-3 py-1.5 rounded-xl border border-white/10 bg-white/5 text-zinc-300 text-sm font-bold hover:border-ps-blue focus:border-ps-blue focus:outline-none">
++                {s}
++              </button>
++            ))}
++          </div>
++          <div className="flex flex-col sm:flex-row gap-3">
++            <input type="text" maxLength={32} value={name} onChange={e => setName(e.target.value)}
++              onKeyDown={e => { if (e.key === 'Enter') void save() }}
++              placeholder={t('autoload_profiles.name_placeholder', 'Profile name')}
++              className="flex-1 bg-white/5 border border-white/10 rounded-2xl p-4 text-white text-xl focus:border-ps-blue outline-none transition-all" />
++            <button onClick={save} disabled={busy}
++              className="py-4 sm:py-0 px-8 bg-ps-blue text-white rounded-2xl font-black uppercase italic tracking-tighter text-lg shadow-2xl hover:bg-ps-blue/80 transition-all shrink-0 disabled:opacity-40">
++              {t('autoload_profiles.save_btn', 'Save')}
++            </button>
++          </div>
++        </div>
++      </Modal>
++    </div>
++  )
++}
++
++export default AutoloadProfiles
+diff --git a/frontend/src/components/views/AutoloadOverlay.jsx b/frontend/src/components/views/AutoloadOverlay.jsx
+index 0aa30f9..789b64a 100644
+--- a/frontend/src/components/views/AutoloadOverlay.jsx
++++ b/frontend/src/components/views/AutoloadOverlay.jsx
+@@ -6,6 +6,7 @@ import { useRepository } from '../../contexts/RepositoryContext'
+ import PayloadName from '../ui/PayloadName'
+ import PayloadIcon from '../ui/PayloadIcon'
+ import { autoloadPhase, autoloadSequenceItems, autoloadDisplay, autoloadDelayDisplay } from '../../utils/autoloadProgress'
++import AutoloadProfiles from '../ui/AutoloadProfiles'
+ 
+ function useRemainingTime(sampleMs, key, running) {
+   const [clock, setClock] = useState({ key, ms: sampleMs })
+@@ -27,7 +28,7 @@ function useRemainingTime(sampleMs, key, running) {
+   return remaining
+ }
+ 
+-const AutoloadOverlay = ({ status, items = [], itemsLoading = false, onCancel, onFinish, isPS5, autoReturn = false }) => {
++const AutoloadOverlay = ({ status, items = [], itemsLoading = false, onCancel, onFinish, isPS5, autoReturn = false, onToast, onRan }) => {
+   const { t } = useTranslation()
+   const repository = useRepository()
+   const metadataLoading = itemsLoading || repository?.repoData === null || repository?.loading
+@@ -123,6 +124,7 @@ const AutoloadOverlay = ({ status, items = [], itemsLoading = false, onCancel, o
+               className={cn('w-full py-4 md:py-5 px-4 rounded-2xl text-lg md:text-xl font-bold border transition-colors', isDone ? 'bg-ps-blue border-ps-blue text-white hover:bg-[#007acc]' : 'bg-white/5 border-white/10 text-white hover:bg-red-600 hover:border-red-600')}>
+               {isDone ? t('autoload_overlay.return_btn', 'Return to Dashboard') : t('autoload_overlay.abort_btn', 'Abort Autoload')}
+             </button>
++            {(isCountdown || isDone) && <AutoloadProfiles key={status.list} mode="overlay" onToast={onToast} onRan={onRan} />}
+           </div>
+ 
+           <div className="min-w-0 w-full glass-panel px-4 md:px-5 py-3 rounded-ps-3xl border border-white/10">
+diff --git a/frontend/src/components/views/AutoloadView.jsx b/frontend/src/components/views/AutoloadView.jsx
+index 93d5ab0..e1185a3 100644
+--- a/frontend/src/components/views/AutoloadView.jsx
++++ b/frontend/src/components/views/AutoloadView.jsx
+@@ -9,6 +9,7 @@ import Modal from '../ui/Modal'
+ import { createAutoloadEditorSession } from '../../utils/autoloadEditorSession'
+ import { useRepository } from '../../contexts/RepositoryContext'
+ import { isOfficialSource } from '../../utils/payloadStatus'
++import AutoloadProfiles from '../ui/AutoloadProfiles'
+ 
+ const AutoloadView = ({
+   items = [],
+@@ -18,6 +19,8 @@ const AutoloadView = ({
+   onToast,
+   delayModal: delayModalProp,
+   setDelayModal: setDelayModalProp,
++  onProfileChanged,
++  onAutoloadRun,
+ }) => {
+   const { t } = useTranslation()
+   const repoContext = useRepository()
+@@ -29,7 +32,7 @@ const AutoloadView = ({
+   const setShowDelayModal = setDelayModalProp || setLocalDelayModal
+   const [customDelay, setCustomDelay] = useState('')
+   const [session] = useState(createAutoloadEditorSession)
+-  const { initialized: isInitialized, enabled, list: autoloadList, error: saveError } =
++  const { initialized: isInitialized, enabled, list: autoloadList, error: saveError, saving } =
+     useSyncExternalStore(session.subscribe, session.getSnapshot)
+ 
+   useEffect(() => { session.setSave(onSaveConfig) }, [session, onSaveConfig])
+@@ -463,6 +466,8 @@ const AutoloadView = ({
+   return (
+     <div className="h-full flex flex-col min-h-0">
+       {saveNotice}
++      {/* Switching waits for the sequence to be saved, so no edit is lost. */}
++      <AutoloadProfiles mode="editor" disabled={saving || saveError} onChanged={onProfileChanged} onRan={onAutoloadRun} onToast={onToast} />
+       <div className="flex-1 flex flex-col min-h-0">
+         <div className={cn(
+           "gap-8 h-full min-h-0",
+diff --git a/frontend/src/locales/ar-SA.json b/frontend/src/locales/ar-SA.json
+index 6eefcb4..4cd1214 100644
+--- a/frontend/src/locales/ar-SA.json
++++ b/frontend/src/locales/ar-SA.json
+@@ -269,5 +269,22 @@
+   "settings.autoload_return_title": "العودة بعد التحميل التلقائي",
+   "settings.autoload_return_desc": "العودة تلقائيًا إلى لوحة التحكم بعد 3 ثوانٍ من تحميل جميع الحمولات بنجاح.",
+   "settings.autoload_home_title": "الشاشة الرئيسية بعد التحميل التلقائي",
+-  "settings.autoload_home_desc": "الانتقال إلى الشاشة الرئيسية لجهاز PS5 بعد 3 ثوانٍ من تحميل جميع الحمولات بنجاح، مع إغلاق المتصفح. يعمل فقط عندما يكون Payload Manager هو من فتح المتصفح."
++  "settings.autoload_home_desc": "الانتقال إلى الشاشة الرئيسية لجهاز PS5 بعد 3 ثوانٍ من تحميل جميع الحمولات بنجاح، مع إغلاق المتصفح. يعمل فقط عندما يكون Payload Manager هو من فتح المتصفح.",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/de-DE.json b/frontend/src/locales/de-DE.json
+index 42a0ba1..e4d7b6f 100644
+--- a/frontend/src/locales/de-DE.json
++++ b/frontend/src/locales/de-DE.json
+@@ -261,5 +261,22 @@
+   "settings.autoload_return_title": "Rückkehr nach Autoload",
+   "settings.autoload_return_desc": "3 Sekunden nach dem erfolgreichen Laden aller Payloads automatisch zum Dashboard zurückkehren.",
+   "settings.autoload_home_title": "Startbildschirm nach Autoload",
+-  "settings.autoload_home_desc": "3 Sekunden nach dem erfolgreichen Laden aller Payloads zum PS5-Startbildschirm wechseln und den Browser schließen. Gilt nur, wenn Payload Manager den Browser selbst geöffnet hat."
++  "settings.autoload_home_desc": "3 Sekunden nach dem erfolgreichen Laden aller Payloads zum PS5-Startbildschirm wechseln und den Browser schließen. Gilt nur, wenn Payload Manager den Browser selbst geöffnet hat.",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/en-US.json b/frontend/src/locales/en-US.json
+index e3ec6e2..97919c1 100644
+--- a/frontend/src/locales/en-US.json
++++ b/frontend/src/locales/en-US.json
+@@ -261,5 +261,22 @@
+   "settings.autoload_return_title": "Return After Autoload",
+   "settings.autoload_return_desc": "Automatically return to the dashboard 3 seconds after all payloads load successfully.",
+   "settings.autoload_home_title": "Go Home After Autoload",
+-  "settings.autoload_home_desc": "Go to the PS5 home screen 3 seconds after all payloads load successfully, closing the browser. Only applies when Payload Manager opened the browser itself."
++  "settings.autoload_home_desc": "Go to the PS5 home screen 3 seconds after all payloads load successfully, closing the browser. Only applies when Payload Manager opened the browser itself.",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/es-ES.json b/frontend/src/locales/es-ES.json
+index 34b6896..aeb9fd0 100644
+--- a/frontend/src/locales/es-ES.json
++++ b/frontend/src/locales/es-ES.json
+@@ -263,5 +263,22 @@
+   "settings.autoload_return_title": "Volver tras la carga automática",
+   "settings.autoload_return_desc": "Volver automáticamente al panel 3 segundos después de cargar todos los payloads correctamente.",
+   "settings.autoload_home_title": "Ir al inicio tras la carga automática",
+-  "settings.autoload_home_desc": "Ir a la pantalla de inicio de la PS5 3 segundos después de cargar todos los payloads correctamente, cerrando el navegador. Solo se aplica si Payload Manager abrió el navegador."
++  "settings.autoload_home_desc": "Ir a la pantalla de inicio de la PS5 3 segundos después de cargar todos los payloads correctamente, cerrando el navegador. Solo se aplica si Payload Manager abrió el navegador.",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/fa-IR.json b/frontend/src/locales/fa-IR.json
+index b693d08..c1f84cf 100644
+--- a/frontend/src/locales/fa-IR.json
++++ b/frontend/src/locales/fa-IR.json
+@@ -261,5 +261,22 @@
+   "settings.autoload_return_title": "بازگشت پس از بارگیری خودکار",
+   "settings.autoload_return_desc": "۳ ثانیه پس از بارگیری موفق همه پیلودها، به‌طور خودکار به داشبورد بازگردید.",
+   "settings.autoload_home_title": "رفتن به صفحه اصلی پس از بارگیری خودکار",
+-  "settings.autoload_home_desc": "۳ ثانیه پس از بارگیری موفق همه پیلودها، به صفحه اصلی PS5 بروید و مرورگر بسته شود. فقط زمانی اعمال می‌شود که Payload Manager خودش مرورگر را باز کرده باشد."
++  "settings.autoload_home_desc": "۳ ثانیه پس از بارگیری موفق همه پیلودها، به صفحه اصلی PS5 بروید و مرورگر بسته شود. فقط زمانی اعمال می‌شود که Payload Manager خودش مرورگر را باز کرده باشد.",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/fr-FR.json b/frontend/src/locales/fr-FR.json
+index 515aedf..d99648e 100644
+--- a/frontend/src/locales/fr-FR.json
++++ b/frontend/src/locales/fr-FR.json
+@@ -263,5 +263,22 @@
+   "settings.autoload_return_title": "Retour après le chargement automatique",
+   "settings.autoload_return_desc": "Revenir automatiquement au tableau de bord 3 secondes après le chargement réussi de tous les payloads.",
+   "settings.autoload_home_title": "Accueil après le chargement automatique",
+-  "settings.autoload_home_desc": "Aller à l'écran d'accueil de la PS5 3 secondes après le chargement réussi de tous les payloads, en fermant le navigateur. S'applique uniquement si Payload Manager a ouvert le navigateur lui-même."
++  "settings.autoload_home_desc": "Aller à l'écran d'accueil de la PS5 3 secondes après le chargement réussi de tous les payloads, en fermant le navigateur. S'applique uniquement si Payload Manager a ouvert le navigateur lui-même.",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/hu-HU.json b/frontend/src/locales/hu-HU.json
+index fffeb83..e4cf59a 100644
+--- a/frontend/src/locales/hu-HU.json
++++ b/frontend/src/locales/hu-HU.json
+@@ -261,5 +261,22 @@
+   "settings.autoload_return_title": "Visszatérés autoload után",
+   "settings.autoload_return_desc": "Automatikus visszatérés a dashboardra 3 másodperccel az összes payload sikeres betöltése után.",
+   "settings.autoload_home_title": "Kezdőképernyő autoload után",
+-  "settings.autoload_home_desc": "Ugrás a PS5 kezdőképernyőjére 3 másodperccel az összes payload sikeres betöltése után, a böngésző bezárásával. Csak akkor működik, ha a böngészőt a Payload Manager nyitotta meg."
++  "settings.autoload_home_desc": "Ugrás a PS5 kezdőképernyőjére 3 másodperccel az összes payload sikeres betöltése után, a böngésző bezárásával. Csak akkor működik, ha a böngészőt a Payload Manager nyitotta meg.",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/it-IT.json b/frontend/src/locales/it-IT.json
+index 6830f1b..4ea9958 100644
+--- a/frontend/src/locales/it-IT.json
++++ b/frontend/src/locales/it-IT.json
+@@ -263,5 +263,22 @@
+   "settings.autoload_return_title": "Ritorno dopo il caricamento automatico",
+   "settings.autoload_return_desc": "Torna automaticamente alla dashboard 3 secondi dopo il caricamento riuscito di tutti i payload.",
+   "settings.autoload_home_title": "Home dopo il caricamento automatico",
+-  "settings.autoload_home_desc": "Vai alla schermata Home della PS5 3 secondi dopo il caricamento riuscito di tutti i payload, chiudendo il browser. Si applica solo se il browser è stato aperto da Payload Manager."
++  "settings.autoload_home_desc": "Vai alla schermata Home della PS5 3 secondi dopo il caricamento riuscito di tutti i payload, chiudendo il browser. Si applica solo se il browser è stato aperto da Payload Manager.",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/ja-JP.json b/frontend/src/locales/ja-JP.json
+index 8424fcf..507d37c 100644
+--- a/frontend/src/locales/ja-JP.json
++++ b/frontend/src/locales/ja-JP.json
+@@ -259,5 +259,22 @@
+   "settings.autoload_return_title": "自動読み込み後に戻る",
+   "settings.autoload_return_desc": "すべてのペイロードの読み込みに成功したら、3秒後にダッシュボードに自動的に戻ります。",
+   "settings.autoload_home_title": "自動読み込み後にホームへ",
+-  "settings.autoload_home_desc": "すべてのペイロードの読み込みに成功したら、3秒後にPS5のホーム画面に移動し、ブラウザを閉じます。Payload Managerがブラウザを開いた場合のみ有効です。"
++  "settings.autoload_home_desc": "すべてのペイロードの読み込みに成功したら、3秒後にPS5のホーム画面に移動し、ブラウザを閉じます。Payload Managerがブラウザを開いた場合のみ有効です。",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/ko-KR.json b/frontend/src/locales/ko-KR.json
+index 100cc20..c22e275 100644
+--- a/frontend/src/locales/ko-KR.json
++++ b/frontend/src/locales/ko-KR.json
+@@ -259,5 +259,22 @@
+   "settings.autoload_return_title": "자동 로딩 후 돌아가기",
+   "settings.autoload_return_desc": "모든 페이로드가 성공적으로 로드되면 3초 후 대시보드로 자동으로 돌아갑니다.",
+   "settings.autoload_home_title": "자동 로딩 후 홈으로",
+-  "settings.autoload_home_desc": "모든 페이로드가 성공적으로 로드되면 3초 후 PS5 홈 화면으로 이동하고 브라우저를 닫습니다. Payload Manager가 직접 브라우저를 연 경우에만 적용됩니다."
++  "settings.autoload_home_desc": "모든 페이로드가 성공적으로 로드되면 3초 후 PS5 홈 화면으로 이동하고 브라우저를 닫습니다. Payload Manager가 직접 브라우저를 연 경우에만 적용됩니다.",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/nl-NL.json b/frontend/src/locales/nl-NL.json
+index 65b04c5..8f57744 100644
+--- a/frontend/src/locales/nl-NL.json
++++ b/frontend/src/locales/nl-NL.json
+@@ -261,5 +261,22 @@
+   "settings.autoload_return_title": "Terugkeren na autoload",
+   "settings.autoload_return_desc": "Keer automatisch terug naar het dashboard 3 seconden nadat alle payloads met succes zijn geladen.",
+   "settings.autoload_home_title": "Naar startscherm na autoload",
+-  "settings.autoload_home_desc": "Ga 3 seconden nadat alle payloads met succes zijn geladen naar het PS5-startscherm en sluit de browser. Geldt alleen als Payload Manager de browser zelf heeft geopend."
++  "settings.autoload_home_desc": "Ga 3 seconden nadat alle payloads met succes zijn geladen naar het PS5-startscherm en sluit de browser. Geldt alleen als Payload Manager de browser zelf heeft geopend.",
++  "autoload_profiles.bad_name": "Gebruik maximaal 32 letters, cijfers, spaties, _ - .",
++  "autoload_profiles.confirm_delete": "\"{{name}}\" verwijderen?",
++  "autoload_profiles.delete": "Verwijderen",
++  "autoload_profiles.failed": "Profielactie mislukt",
++  "autoload_profiles.name_placeholder": "Profielnaam",
++  "autoload_profiles.none": "Nog geen: sla deze reeks op als profiel om er meerdere te bewaren.",
++  "autoload_profiles.profile": "Profiel",
++  "autoload_profiles.run_instead": "Nu een ander profiel uitvoeren",
++  "autoload_profiles.run_now": "Nu uitvoeren",
++  "autoload_profiles.running": "\"{{name}}\" wordt uitgevoerd",
++  "autoload_profiles.save_as": "Opslaan als profiel",
++  "autoload_profiles.save_btn": "Opslaan",
++  "autoload_profiles.save_desc": "De huidige reeks wordt onder deze naam opgeslagen en wordt het actieve profiel. Een profiel met dezelfde naam wordt vervangen.",
++  "autoload_profiles.save_title": "Reeks opslaan als profiel",
++  "autoload_profiles.saved": "Opgeslagen als \"{{name}}\"",
++  "autoload_profiles.title": "Profielen",
++  "autoload_profiles.payloads": "Aantal payloads"
+ }
+diff --git a/frontend/src/locales/pl-PL.json b/frontend/src/locales/pl-PL.json
+index 0530a0e..fb4376e 100644
+--- a/frontend/src/locales/pl-PL.json
++++ b/frontend/src/locales/pl-PL.json
+@@ -265,5 +265,22 @@
+   "settings.autoload_return_title": "Powrót po autoloadzie",
+   "settings.autoload_return_desc": "Automatycznie wróć do pulpitu 3 sekundy po pomyślnym załadowaniu wszystkich payloadów.",
+   "settings.autoload_home_title": "Ekran główny po autoloadzie",
+-  "settings.autoload_home_desc": "Przejdź do ekranu głównego PS5 3 sekundy po pomyślnym załadowaniu wszystkich payloadów, zamykając przeglądarkę. Działa tylko, gdy przeglądarkę otworzył Payload Manager."
++  "settings.autoload_home_desc": "Przejdź do ekranu głównego PS5 3 sekundy po pomyślnym załadowaniu wszystkich payloadów, zamykając przeglądarkę. Działa tylko, gdy przeglądarkę otworzył Payload Manager.",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/pt-BR.json b/frontend/src/locales/pt-BR.json
+index 668adcc..7d6a6a2 100644
+--- a/frontend/src/locales/pt-BR.json
++++ b/frontend/src/locales/pt-BR.json
+@@ -263,5 +263,22 @@
+   "settings.autoload_return_title": "Retornar após carregamento automático",
+   "settings.autoload_return_desc": "Retornar automaticamente ao painel 3 segundos após todos os payloads serem carregados com sucesso.",
+   "settings.autoload_home_title": "Ir para o início após carregamento automático",
+-  "settings.autoload_home_desc": "Ir para a tela inicial do PS5 3 segundos após todos os payloads serem carregados com sucesso, fechando o navegador. Só se aplica quando o próprio Payload Manager abriu o navegador."
++  "settings.autoload_home_desc": "Ir para a tela inicial do PS5 3 segundos após todos os payloads serem carregados com sucesso, fechando o navegador. Só se aplica quando o próprio Payload Manager abriu o navegador.",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/ro-RO.json b/frontend/src/locales/ro-RO.json
+index ffebbd7..1c0c0a7 100644
+--- a/frontend/src/locales/ro-RO.json
++++ b/frontend/src/locales/ro-RO.json
+@@ -263,5 +263,22 @@
+   "settings.autoload_return_title": "Revenire după încărcarea automată",
+   "settings.autoload_return_desc": "Revino automat la panoul principal la 3 secunde după încărcarea cu succes a tuturor payload-urilor.",
+   "settings.autoload_home_title": "Ecranul principal după încărcarea automată",
+-  "settings.autoload_home_desc": "Mergi la ecranul principal al PS5 la 3 secunde după încărcarea cu succes a tuturor payload-urilor, închizând browserul. Se aplică doar dacă Payload Manager a deschis browserul."
++  "settings.autoload_home_desc": "Mergi la ecranul principal al PS5 la 3 secunde după încărcarea cu succes a tuturor payload-urilor, închizând browserul. Se aplică doar dacă Payload Manager a deschis browserul.",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/ru-RU.json b/frontend/src/locales/ru-RU.json
+index 689439f..538b521 100644
+--- a/frontend/src/locales/ru-RU.json
++++ b/frontend/src/locales/ru-RU.json
+@@ -265,5 +265,22 @@
+   "settings.autoload_return_title": "Возврат после автозагрузки",
+   "settings.autoload_return_desc": "Автоматически возвращаться на главную через 3 секунды после успешной загрузки всех пейлоадов.",
+   "settings.autoload_home_title": "Домой после автозагрузки",
+-  "settings.autoload_home_desc": "Переходить на главный экран PS5 через 3 секунды после успешной загрузки всех пейлоадов, закрывая браузер. Работает, только если браузер открыл сам Payload Manager."
++  "settings.autoload_home_desc": "Переходить на главный экран PS5 через 3 секунды после успешной загрузки всех пейлоадов, закрывая браузер. Работает, только если браузер открыл сам Payload Manager.",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/th-TH.json b/frontend/src/locales/th-TH.json
+index 4976a29..c4481db 100644
+--- a/frontend/src/locales/th-TH.json
++++ b/frontend/src/locales/th-TH.json
+@@ -259,5 +259,22 @@
+   "settings.autoload_return_title": "กลับหลังโหลดอัตโนมัติ",
+   "settings.autoload_return_desc": "กลับไปยังแดชบอร์ดโดยอัตโนมัติ 3 วินาทีหลังจากโหลดเพย์โหลดทั้งหมดสำเร็จ",
+   "settings.autoload_home_title": "ไปหน้าหลักหลังโหลดอัตโนมัติ",
+-  "settings.autoload_home_desc": "ไปยังหน้าหลักของ PS5 3 วินาทีหลังจากโหลดเพย์โหลดทั้งหมดสำเร็จ และปิดเบราว์เซอร์ ใช้ได้เฉพาะเมื่อ Payload Manager เป็นผู้เปิดเบราว์เซอร์เอง"
++  "settings.autoload_home_desc": "ไปยังหน้าหลักของ PS5 3 วินาทีหลังจากโหลดเพย์โหลดทั้งหมดสำเร็จ และปิดเบราว์เซอร์ ใช้ได้เฉพาะเมื่อ Payload Manager เป็นผู้เปิดเบราว์เซอร์เอง",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/tr-TR.json b/frontend/src/locales/tr-TR.json
+index d4bcb12..162cc55 100644
+--- a/frontend/src/locales/tr-TR.json
++++ b/frontend/src/locales/tr-TR.json
+@@ -261,5 +261,22 @@
+   "settings.autoload_return_title": "Otomatik Yükleme Sonrası Dönüş",
+   "settings.autoload_return_desc": "Tüm payloadlar başarıyla yüklendikten 3 saniye sonra otomatik olarak panele dön.",
+   "settings.autoload_home_title": "Otomatik Yükleme Sonrası Ana Ekran",
+-  "settings.autoload_home_desc": "Tüm payloadlar başarıyla yüklendikten 3 saniye sonra PS5 ana ekranına git ve tarayıcıyı kapat. Yalnızca tarayıcıyı Payload Manager açtıysa geçerlidir."
++  "settings.autoload_home_desc": "Tüm payloadlar başarıyla yüklendikten 3 saniye sonra PS5 ana ekranına git ve tarayıcıyı kapat. Yalnızca tarayıcıyı Payload Manager açtıysa geçerlidir.",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/uk-UA.json b/frontend/src/locales/uk-UA.json
+index 40daa24..0eedaf4 100644
+--- a/frontend/src/locales/uk-UA.json
++++ b/frontend/src/locales/uk-UA.json
+@@ -265,5 +265,22 @@
+   "settings.autoload_return_title": "Повернення після автозавантаження",
+   "settings.autoload_return_desc": "Автоматично повертатися на головну через 3 секунди після успішного завантаження всіх пейлоадів.",
+   "settings.autoload_home_title": "Додому після автозавантаження",
+-  "settings.autoload_home_desc": "Переходити на головний екран PS5 через 3 секунди після успішного завантаження всіх пейлоадів, закриваючи браузер. Працює, лише якщо браузер відкрив сам Payload Manager."
++  "settings.autoload_home_desc": "Переходити на головний екран PS5 через 3 секунди після успішного завантаження всіх пейлоадів, закриваючи браузер. Працює, лише якщо браузер відкрив сам Payload Manager.",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/zh-CN.json b/frontend/src/locales/zh-CN.json
+index b611f1a..a3d4433 100644
+--- a/frontend/src/locales/zh-CN.json
++++ b/frontend/src/locales/zh-CN.json
+@@ -259,5 +259,22 @@
+   "settings.autoload_return_title": "自动加载后返回",
+   "settings.autoload_return_desc": "所有载荷成功加载后，等待 3 秒自动返回主页。",
+   "settings.autoload_home_title": "自动加载后回到主屏幕",
+-  "settings.autoload_home_desc": "所有载荷成功加载 3 秒后返回 PS5 主屏幕并关闭浏览器。仅在浏览器由 Payload Manager 自动打开时生效。"
++  "settings.autoload_home_desc": "所有载荷成功加载 3 秒后返回 PS5 主屏幕并关闭浏览器。仅在浏览器由 Payload Manager 自动打开时生效。",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/frontend/src/locales/zh-TW.json b/frontend/src/locales/zh-TW.json
+index 9eb9f1b..a435c6a 100644
+--- a/frontend/src/locales/zh-TW.json
++++ b/frontend/src/locales/zh-TW.json
+@@ -259,5 +259,22 @@
+   "settings.autoload_return_title": "自動載入後返回",
+   "settings.autoload_return_desc": "所有 Payload 成功載入後，等待 3 秒自動返回主頁。",
+   "settings.autoload_home_title": "自動載入後回到主畫面",
+-  "settings.autoload_home_desc": "所有 Payload 成功載入 3 秒後返回 PS5 主畫面並關閉瀏覽器。僅在瀏覽器由 Payload Manager 自動開啟時生效。"
++  "settings.autoload_home_desc": "所有 Payload 成功載入 3 秒後返回 PS5 主畫面並關閉瀏覽器。僅在瀏覽器由 Payload Manager 自動開啟時生效。",
++  "autoload_profiles.bad_name": "Use up to 32 letters, digits, spaces, _ - .",
++  "autoload_profiles.confirm_delete": "Delete \"{{name}}\"?",
++  "autoload_profiles.delete": "Delete",
++  "autoload_profiles.failed": "Profile action failed",
++  "autoload_profiles.name_placeholder": "Profile name",
++  "autoload_profiles.none": "None yet: save this sequence as a profile to keep several.",
++  "autoload_profiles.profile": "Profile",
++  "autoload_profiles.run_instead": "Run another profile now",
++  "autoload_profiles.run_now": "Run now",
++  "autoload_profiles.running": "Running \"{{name}}\"",
++  "autoload_profiles.save_as": "Save as profile",
++  "autoload_profiles.save_btn": "Save",
++  "autoload_profiles.save_desc": "The current sequence is saved under this name and becomes the active profile. A profile with the same name is replaced.",
++  "autoload_profiles.save_title": "Save sequence as profile",
++  "autoload_profiles.saved": "Saved as \"{{name}}\"",
++  "autoload_profiles.title": "Profiles",
++  "autoload_profiles.payloads": "Payloads"
+ }
+diff --git a/include/autoload.h b/include/autoload.h
+index 331ba3e..cc1d9b2 100644
+--- a/include/autoload.h
++++ b/include/autoload.h
+@@ -24,6 +24,9 @@ typedef struct {
+ int pldmgr_autoload_start(void);
+ void pldmgr_autoload_stop(void);
+ void pldmgr_autoload_abort(void);
++/* Stop any countdown/finished run and run autoload.txt again now (no countdown).
++ * Returns -1 while payloads are being launched. */
++int pldmgr_autoload_restart(void);
+ /* Ignore reset while waiting/counting/executing; clear terminal display only. */
+ void pldmgr_autoload_reset(void);
+ /* Pure readers. Signal readiness separately after authorizing frontend access. */
+diff --git a/include/autoload_profiles.h b/include/autoload_profiles.h
+new file mode 100644
+index 0000000..a7975ba
+--- /dev/null
++++ b/include/autoload_profiles.h
+@@ -0,0 +1,45 @@
++#pragma once
++#include <stddef.h>
++
++/* Named autoload sequences ("profiles").
++ *
++ * autoload.txt stays the one active sequence that autoload runs and the editor
++ * edits, so everything that reads or rewrites it keeps working. Each profile is
++ * a copy of such a list in AUTOLOAD_PROFILES_DIR/<name>.txt; the name of the
++ * profile autoload.txt currently belongs to is in AUTOLOAD_PROFILE_ACTIVE_PATH.
++ * Saving the autoload list also saves it into the active profile, and selecting
++ * a profile copies it into autoload.txt. */
++
++#define AUTOLOAD_PROFILES_DIR "/data/pldmgr/autoload_profiles"
++#define AUTOLOAD_PROFILE_ACTIVE_PATH "/data/pldmgr/autoload_profile.txt"
++#define AUTOLOAD_PROFILE_NAME_MAX 32
++#define AUTOLOAD_PROFILES_MAX 16
++
++/* 1..32 characters of letters, digits, space, '_', '-', '.'; not starting with
++ * '.' or space, not ending with space. */
++int autoload_profile_name_valid(const char *name);
++
++/* Active profile name, or "" when none. */
++void autoload_profile_active(char *out, size_t size);
++
++/* {"active":"..","profiles":[{"name":"..","list":"a,!5000,b"},..]}.
++ * Returns length, or 0 on failure (out then empty). */
++size_t autoload_profiles_json(char *out, size_t size);
++
++/* Save the current autoload.txt as profile `name` (created or replaced) and make
++ * it the active profile. */
++int autoload_profile_save_current(const char *name);
++
++/* Store the current list into the active profile, then copy profile `name` into
++ * autoload.txt and make it active. */
++int autoload_profile_select(const char *name);
++
++/* Delete profile `name`; when it was active, no profile is active afterwards
++ * (autoload.txt itself is kept). */
++int autoload_profile_delete(const char *name);
++
++/* After autoload.txt was saved: copy it into the active profile, if any. */
++void autoload_profile_sync_active(void);
++
++/* Apply a payload rename (new_key) or removal (NULL) to every stored profile. */
++void autoload_profiles_update_entry(const char *old_key, const char *new_key);
+diff --git a/include/pldmgr.h b/include/pldmgr.h
+index 156b251..d439b58 100644
+--- a/include/pldmgr.h
++++ b/include/pldmgr.h
+@@ -38,8 +38,12 @@
+ #define ROUTE_PROCESSES_LIST "/processes_list"
+ #define ROUTE_PROCESS_KILL "/process_kill"
+ #define ROUTE_HISTORY_LIST "/history_list"
++#define ROUTE_AUTOLOAD_PROFILES "/autoload_profiles"
++#define ROUTE_AUTOLOAD_PROFILE_SELECT "/autoload_profile_select"
++#define ROUTE_AUTOLOAD_PROFILE_SAVE "/autoload_profile_save"
++#define ROUTE_AUTOLOAD_PROFILE_DELETE "/autoload_profile_delete"
+ 
+-#define MENU_VERSION "0.6.5"
++#define MENU_VERSION "0.6.5.1"
+ #define AUTOLOAD_CONFIG_PATH "/data/pldmgr/autoload.txt"
+ #define FAVORITES_CONFIG_PATH "/data/pldmgr/favorites.txt"
+ #define PLDMGR_CONFIG_PATH "/data/pldmgr/pldmgr_config.txt"
+diff --git a/src/autoload.c b/src/autoload.c
+index 127e9f9..7dc8783 100644
+--- a/src/autoload.c
++++ b/src/autoload.c
+@@ -15,6 +15,7 @@
+ #include "slot.h"
+ #include "ps5_launcher.h"
+ #include "shell_ui.h"
++#include "autoload_profiles.h"
+ 
+ #ifndef PLDMGR_RETURN_HOME_DELAY_MS
+ #define PLDMGR_RETURN_HOME_DELAY_MS 3000
+@@ -32,7 +33,7 @@ static pthread_mutex_t lifecycle_mutex = PTHREAD_MUTEX_INITIALIZER;
+ static pthread_mutex_t state_mutex = PTHREAD_MUTEX_INITIALIZER;
+ static pthread_cond_t state_cond = PTHREAD_COND_INITIALIZER;
+ static pthread_t worker_thread;
+-static int owned, running, cancel_requested, frontend_ready, home_cancelled;
++static int owned, running, cancel_requested, frontend_ready, home_cancelled, skip_countdown;
+ static long long countdown_end, entry_delay_end;
+ static AutoloadSnapshot status = {.state=AUTOLOAD_DISABLED, .remaining=-1, .remaining_ms=-1000,.entry_index=-1};
+ 
+@@ -210,6 +211,12 @@ static void *autoload_worker(void *argument) {
+     char list[4096]={0};
+     PldmgrConfig cfg; config_read(&cfg);
+     if (!cfg.autoload_enabled) { finish(AUTOLOAD_DISABLED); return NULL; }
++    pthread_mutex_lock(&state_mutex);
++    if (skip_countdown) cfg.autoload_delay=0; /* a profile chosen by hand runs at once */
++    pthread_mutex_unlock(&state_mutex);
++    char profile[AUTOLOAD_PROFILE_NAME_MAX+1];
++    autoload_profile_active(profile,sizeof(profile));
++    if (profile[0]) pldmgr_log("[Autoload] Profile: %s\n",profile);
+     int parsed=read_sequence(&entries,&count,list);
+     if (parsed) {
+         if (parsed<0) pldmgr_log("[Autoload] Invalid or unreadable sequence; no payloads launched.\n");
+@@ -243,7 +250,8 @@ static void *autoload_worker(void *argument) {
+             char ip[64];
+             if (pldmgr_get_local_ip(ip,sizeof(ip))!=0) strcpy(ip,"0.0.0.0");
+             pldmgr_notify("Payload Manager Running\nhttp://%s:%d",ip,MENU_PORT);
+-            pldmgr_notify("Autoloading in %ds\nPress PS Button to Abort",cfg.autoload_delay);
++            if (profile[0]) pldmgr_notify("Autoloading \"%s\" in %ds\nPress PS Button to Abort",profile,cfg.autoload_delay);
++            else pldmgr_notify("Autoloading in %ds\nPress PS Button to Abort",cfg.autoload_delay);
+         }
+         klog_fd=open("/dev/klog",O_RDONLY|O_NONBLOCK);
+         if (klog_fd>=0) {
+@@ -338,6 +346,7 @@ int pldmgr_autoload_start(void) {
+     pthread_mutex_lock(&state_mutex);
+     status=(AutoloadSnapshot){.state=AUTOLOAD_WAITING,.remaining=-1,.remaining_ms=-1000,.entry_index=-1};
+     cancel_requested=0; frontend_ready=0; home_cancelled=0; countdown_end=0; entry_delay_end=0; running=1;
++    skip_countdown=0;
+     int result=pthread_create(&worker_thread,NULL,autoload_worker,NULL);
+     if (result) { running=0;status.state=AUTOLOAD_FAILED; }
+     else owned=1;
+@@ -346,6 +355,35 @@ int pldmgr_autoload_start(void) {
+     if (result) pldmgr_log("[Autoload] Failed to create worker: %s\n",strerror(result));
+     return result ? -1 : 0;
+ }
++/* Run the (newly selected) sequence again now, without the start-up countdown.
++ * Refused while a sequence is launching payloads. Call from request threads only. */
++int pldmgr_autoload_restart(void) {
++    pthread_mutex_lock(&lifecycle_mutex);
++    pthread_mutex_lock(&state_mutex);
++    int busy=running && status.state==AUTOLOAD_EXECUTING;
++    pthread_mutex_unlock(&state_mutex);
++    if (busy) { pthread_mutex_unlock(&lifecycle_mutex); return -1; }
++    if (owned) {
++        pldmgr_autoload_abort();
++        pthread_mutex_lock(&state_mutex);
++        home_cancelled=1; pthread_cond_broadcast(&state_cond);
++        pthread_mutex_unlock(&state_mutex);
++        pthread_join(worker_thread,NULL);
++        owned=0;
++    }
++    pthread_mutex_lock(&state_mutex);
++    /* remaining 0 (not -1): the page keeps polling and shows the run from its start. */
++    status=(AutoloadSnapshot){.state=AUTOLOAD_WAITING,.remaining=0,.remaining_ms=0,.entry_index=-1};
++    cancel_requested=0; frontend_ready=1; home_cancelled=0; countdown_end=0; entry_delay_end=0; running=1;
++    skip_countdown=1;
++    int result=pthread_create(&worker_thread,NULL,autoload_worker,NULL);
++    if (result) { running=0; status.state=AUTOLOAD_FAILED; }
++    else owned=1;
++    pthread_mutex_unlock(&state_mutex);
++    pthread_mutex_unlock(&lifecycle_mutex);
++    if (result) pldmgr_log("[Autoload] Failed to create worker: %s\n",strerror(result));
++    return result ? -1 : 0;
++}
+ void pldmgr_autoload_abort(void) {
+     pthread_mutex_lock(&state_mutex);
+     if (running) { cancel_requested=1; pthread_cond_broadcast(&state_cond); }
+@@ -374,6 +412,7 @@ void pldmgr_autoload_reset(void) {
+ }
+ int pldmgr_autoload_update_config_entry(const char *old_key,const char *new_key) {
+     int result=config_update_list_entry(AUTOLOAD_CONFIG_PATH,old_key,new_key);
++    autoload_profiles_update_entry(old_key,new_key);
+     if (result) pldmgr_log("[Autoload] Failed to update entry: %s\n",old_key ? old_key : "");
+     return result;
+ }
+diff --git a/src/autoload_profiles.c b/src/autoload_profiles.c
+new file mode 100644
+index 0000000..a0cdbb5
+--- /dev/null
++++ b/src/autoload_profiles.c
+@@ -0,0 +1,236 @@
++#include <dirent.h>
++#include <errno.h>
++#include <pthread.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <strings.h>
++#include <unistd.h>
++#include "pldmgr.h"
++#include "autoload_profiles.h"
++#include "config.h"
++#include "json_helpers.h"
++#include "utils.h"
++
++#define PROFILE_TEXT_MAX 4095
++
++/* Serializes profile file changes. Never held while calling into config_* that
++ * takes config_mutex from a path that already holds config_mutex. */
++static pthread_mutex_t profiles_mutex = PTHREAD_MUTEX_INITIALIZER;
++
++int autoload_profile_name_valid(const char *name) {
++    if (!name) return 0;
++    size_t n = strlen(name);
++    if (!n || n > AUTOLOAD_PROFILE_NAME_MAX || name[0] == '.' || name[0] == ' ' || name[n - 1] == ' ') return 0;
++    for (size_t i = 0; i < n; i++) {
++        char c = name[i];
++        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
++              c == ' ' || c == '_' || c == '-' || c == '.')) return 0;
++    }
++    return 1;
++}
++
++static void profile_path(const char *name, char *out, size_t size) {
++    snprintf(out, size, "%s/%s.txt", AUTOLOAD_PROFILES_DIR, name);
++}
++
++/* Read a whole list file. Missing file reads as empty. */
++static int read_list(const char *path, char **text, size_t *size) {
++    if (read_file_text(path, text, size)) {
++        if (errno != ENOENT) return -1;
++        *text = calloc(1, 1); *size = 0;
++        return *text ? 0 : -1;
++    }
++    if (*size > PROFILE_TEXT_MAX || memchr(*text, 0, *size)) { free(*text); *text = NULL; return -1; }
++    return 0;
++}
++
++static int copy_list(const char *from, const char *to) {
++    char *text; size_t size;
++    if (read_list(from, &text, &size)) return -1;
++    int result = write_file_text(to, text, size);
++    free(text);
++    return result;
++}
++
++static void read_active(char *out, size_t size) {
++    out[0] = 0;
++    char *text; size_t n;
++    if (read_file_text(AUTOLOAD_PROFILE_ACTIVE_PATH, &text, &n)) return;
++    text[strcspn(text, "\r\n")] = 0;
++    if (autoload_profile_name_valid(text)) snprintf(out, size, "%s", text);
++    free(text);
++}
++
++static int write_active(const char *name) {
++    if (!name || !name[0]) {
++        if (unlink(AUTOLOAD_PROFILE_ACTIVE_PATH) && errno != ENOENT) return -1;
++        return 0;
++    }
++    return write_file_text(AUTOLOAD_PROFILE_ACTIVE_PATH, name, strlen(name));
++}
++
++static int profile_exists(const char *name) {
++    char path[256]; profile_path(name, path, sizeof(path));
++    return access(path, F_OK) == 0;
++}
++
++static int count_profiles(void) {
++    DIR *d = opendir(AUTOLOAD_PROFILES_DIR);
++    if (!d) return 0;
++    int count = 0; struct dirent *e;
++    while ((e = readdir(d))) {
++        size_t n = strlen(e->d_name);
++        if (n > 4 && !strcasecmp(e->d_name + n - 4, ".txt")) count++;
++    }
++    closedir(d);
++    return count;
++}
++
++void autoload_profile_active(char *out, size_t size) {
++    if (!out || !size) return;
++    pthread_mutex_lock(&profiles_mutex);
++    read_active(out, size);
++    pthread_mutex_unlock(&profiles_mutex);
++}
++
++/* Lines -> "a,!5000,b" (the same form /get_config gives AUTOLOAD_LIST). */
++static void lines_to_csv(const char *text, char *out, size_t size) {
++    size_t pos = 0; out[0] = 0;
++    const char *p = text;
++    while (*p) {
++        const char *end = p + strcspn(p, "\r\n");
++        const char *a = p, *b = end;
++        while (a < b && (*a == ' ' || *a == '\t')) a++;
++        while (b > a && (b[-1] == ' ' || b[-1] == '\t')) b--;
++        size_t n = (size_t)(b - a);
++        if (n && pos + n + 2 < size) {
++            if (pos) out[pos++] = ',';
++            memcpy(out + pos, a, n); pos += n; out[pos] = 0;
++        }
++        p = end;
++        while (*p == '\r' || *p == '\n') p++;
++    }
++}
++
++typedef struct { char name[AUTOLOAD_PROFILE_NAME_MAX + 1]; } ProfileName;
++
++static int name_compare(const void *a, const void *b) {
++    return strcasecmp(((const ProfileName *)a)->name, ((const ProfileName *)b)->name);
++}
++
++size_t autoload_profiles_json(char *out, size_t size) {
++    if (!out || !size) return 0;
++    out[0] = 0;
++    ProfileName names[AUTOLOAD_PROFILES_MAX]; int count = 0;
++    char active[AUTOLOAD_PROFILE_NAME_MAX + 1];
++    pthread_mutex_lock(&profiles_mutex);
++    read_active(active, sizeof(active));
++    DIR *d = opendir(AUTOLOAD_PROFILES_DIR);
++    struct dirent *e;
++    while (d && count < AUTOLOAD_PROFILES_MAX && (e = readdir(d))) {
++        size_t n = strlen(e->d_name);
++        if (n <= 4 || strcasecmp(e->d_name + n - 4, ".txt") || n - 4 > AUTOLOAD_PROFILE_NAME_MAX) continue;
++        memcpy(names[count].name, e->d_name, n - 4); names[count].name[n - 4] = 0;
++        if (autoload_profile_name_valid(names[count].name)) count++;
++    }
++    if (d) closedir(d);
++    qsort(names, (size_t)count, sizeof(names[0]), name_compare);
++
++    JsonListBuilder jb = {out, size, 0, 1, 0};
++    char escaped[6 * 4096];
++    pldmgr_json_escape(active, escaped, sizeof(escaped));
++    json_append(&jb, "{\"active\":\"%s\",\"profiles\":[", escaped);
++    for (int i = 0; i < count && !jb.error; i++) {
++        char path[256], csv[4096]; char *text; size_t n;
++        profile_path(names[i].name, path, sizeof(path));
++        if (read_list(path, &text, &n)) continue;
++        lines_to_csv(text, csv, sizeof(csv));
++        free(text);
++        char name_escaped[6 * (AUTOLOAD_PROFILE_NAME_MAX + 1)];
++        pldmgr_json_escape(names[i].name, name_escaped, sizeof(name_escaped));
++        pldmgr_json_escape(csv, escaped, sizeof(escaped));
++        json_append(&jb, "%s{\"name\":\"%s\",\"list\":\"%s\"}", jb.first ? "" : ",", name_escaped, escaped);
++        jb.first = 0;
++    }
++    json_append(&jb, "]}");
++    pthread_mutex_unlock(&profiles_mutex);
++    return jb.error ? 0 : jb.pos;
++}
++
++int autoload_profile_save_current(const char *name) {
++    if (!autoload_profile_name_valid(name)) return -1;
++    pthread_mutex_lock(&profiles_mutex);
++    int result = -1;
++    if (ensure_dir_recursive(AUTOLOAD_PROFILES_DIR)) goto done;
++    if (!profile_exists(name) && count_profiles() >= AUTOLOAD_PROFILES_MAX) goto done;
++    char path[256]; profile_path(name, path, sizeof(path));
++    if (copy_list(AUTOLOAD_CONFIG_PATH, path) || write_active(name)) goto done;
++    result = 0;
++    pldmgr_log("[Autoload] Saved the sequence as profile \"%s\".\n", name);
++done:
++    pthread_mutex_unlock(&profiles_mutex);
++    return result;
++}
++
++int autoload_profile_select(const char *name) {
++    if (!autoload_profile_name_valid(name)) return -1;
++    pthread_mutex_lock(&profiles_mutex);
++    int result = -1;
++    char path[256], active[AUTOLOAD_PROFILE_NAME_MAX + 1];
++    profile_path(name, path, sizeof(path));
++    if (!profile_exists(name)) goto done;
++    read_active(active, sizeof(active));
++    /* Keep edits made to the current list since it was selected. */
++    if (active[0] && strcmp(active, name) && profile_exists(active)) {
++        char current[256]; profile_path(active, current, sizeof(current));
++        if (copy_list(AUTOLOAD_CONFIG_PATH, current)) goto done;
++    }
++    if (ensure_dir_recursive(BASE_DATA_DIR) || copy_list(path, AUTOLOAD_CONFIG_PATH) || write_active(name)) goto done;
++    result = 0;
++    pldmgr_log("[Autoload] Profile \"%s\" selected.\n", name);
++done:
++    pthread_mutex_unlock(&profiles_mutex);
++    return result;
++}
++
++int autoload_profile_delete(const char *name) {
++    if (!autoload_profile_name_valid(name)) return -1;
++    pthread_mutex_lock(&profiles_mutex);
++    char path[256], active[AUTOLOAD_PROFILE_NAME_MAX + 1];
++    profile_path(name, path, sizeof(path));
++    int result = unlink(path) ? -1 : 0;
++    read_active(active, sizeof(active));
++    if (!result && !strcmp(active, name)) result = write_active(NULL);
++    if (!result) pldmgr_log("[Autoload] Profile \"%s\" deleted.\n", name);
++    pthread_mutex_unlock(&profiles_mutex);
++    return result;
++}
++
++void autoload_profile_sync_active(void) {
++    pthread_mutex_lock(&profiles_mutex);
++    char active[AUTOLOAD_PROFILE_NAME_MAX + 1];
++    read_active(active, sizeof(active));
++    if (active[0] && profile_exists(active)) {
++        char path[256]; profile_path(active, path, sizeof(path));
++        if (copy_list(AUTOLOAD_CONFIG_PATH, path))
++            pldmgr_log("[Autoload] Could not save the sequence into profile \"%s\".\n", active);
++    }
++    pthread_mutex_unlock(&profiles_mutex);
++}
++
++void autoload_profiles_update_entry(const char *old_key, const char *new_key) {
++    pthread_mutex_lock(&profiles_mutex);
++    DIR *d = opendir(AUTOLOAD_PROFILES_DIR);
++    struct dirent *e;
++    while (d && (e = readdir(d))) {
++        size_t n = strlen(e->d_name);
++        if (n <= 4 || strcasecmp(e->d_name + n - 4, ".txt")) continue;
++        char path[512];
++        snprintf(path, sizeof(path), "%s/%s", AUTOLOAD_PROFILES_DIR, e->d_name);
++        if (config_update_list_entry(path, old_key, new_key))
++            pldmgr_log("[Autoload] Could not update profile file %s\n", e->d_name);
++    }
++    if (d) closedir(d);
++    pthread_mutex_unlock(&profiles_mutex);
++}
+diff --git a/src/config.c b/src/config.c
+index 900f294..fb5ce22 100644
+--- a/src/config.c
++++ b/src/config.c
+@@ -6,6 +6,7 @@
+ #include <limits.h>
+ #include <pthread.h>
+ #include "config.h"
++#include "autoload_profiles.h"
+ #include "pldmgr.h"
+ #include "json_helpers.h"
+ 
+@@ -224,6 +225,7 @@ int config_handle_set_json(const char *json) {
+     if (!result && (update.seen & (1u << FAVORITES_INDEX))) result = save_csv(FAVORITES_CONFIG_PATH, update.favorites);
+     if (!result && (update.seen & ((1u << SETTING_COUNT) - 1))) result = write_config(&cfg);
+     pthread_mutex_unlock(&config_mutex);
++    if (!result && (update.seen & (1u << AUTOLOAD_LIST_INDEX))) autoload_profile_sync_active();
+     if (!result && (update.seen & 1) && !update.values[0]) pldmgr_autoload_abort();
+     return result;
+ }
+diff --git a/src/http_server.c b/src/http_server.c
+index bdbbd27..2d79f74 100644
+--- a/src/http_server.c
++++ b/src/http_server.c
+@@ -29,6 +29,7 @@
+ #include "slot.h"
+ #include "json_helpers.h"
+ #include "payload_api.h"
++#include "autoload_profiles.h"
+ 
+ #include "assets_index_html.h"
+ #include "assets_cache_appcache.h"
+@@ -80,7 +81,8 @@ static int is_mutation_route(const char *url) {
+     const char *routes[] = { ROUTE_UPLOAD, ROUTE_DELETE, ROUTE_SHUTDOWN,
+         ROUTE_SET_CONFIG, ROUTE_ABORT, ROUTE_AUTOLOAD_CLEAR, ROUTE_REPO_REFRESH,
+         ROUTE_REPO_INSTALL, ROUTE_SOURCES_SET, ROUTE_SOURCES_ADD,
+-        ROUTE_SOURCES_REMOVE, ROUTE_REPO_CACHE_CLEAR, ROUTE_USB_MOVE_PERFORM, ROUTE_PROCESS_KILL };
++        ROUTE_SOURCES_REMOVE, ROUTE_REPO_CACHE_CLEAR, ROUTE_USB_MOVE_PERFORM, ROUTE_PROCESS_KILL,
++        ROUTE_AUTOLOAD_PROFILE_SELECT, ROUTE_AUTOLOAD_PROFILE_SAVE, ROUTE_AUTOLOAD_PROFILE_DELETE };
+     for (size_t i = 0; i < sizeof(routes)/sizeof(routes[0]); i++)
+         if (!strcmp(url, routes[i])) return 1;
+     return !strncmp(url, ROUTE_LOAD_PAYLOAD, strlen(ROUTE_LOAD_PAYLOAD));
+@@ -471,6 +473,7 @@ static int is_noisy_route(const char *url) {
+     if (strcmp(url, ROUTE_REPO_LIST) == 0) return 1;
+     if (strcmp(url, ROUTE_PROCESSES_LIST) == 0) return 1;
+     if (strcmp(url, ROUTE_HISTORY_LIST) == 0) return 1;
++    if (strcmp(url, ROUTE_AUTOLOAD_PROFILES) == 0) return 1;
+     if (strcmp(url, ROUTE_UPDATE_CHECK) == 0) return 1;
+     if (strcmp(url, "/events") == 0) return 1;
+     return 0;
+@@ -795,6 +798,44 @@ enum MHD_Result http_on_request(void *cls, struct MHD_Connection *conn,
+         } else {
+             return send_out_of_memory(conn);
+         }
++    } else if (strcmp(url, ROUTE_AUTOLOAD_PROFILES) == 0) {
++        char *buffer;
++        if (!alloc_response_buffer(&buffer)) return send_out_of_memory(conn);
++        size_t len = autoload_profiles_json(buffer, RESPONSE_BUFFER_SIZE);
++        if (!len) return send_serialization_error(conn, buffer);
++        resp = create_buffer_response(len, (void *)buffer, MHD_RESPMEM_MUST_FREE);
++        add_response_header(resp, "Content-Type", "application/json");
++        return send_response(conn, MHD_HTTP_OK, resp);
++    } else if (strcmp(url, ROUTE_AUTOLOAD_PROFILE_SELECT) == 0 ||
++               strcmp(url, ROUTE_AUTOLOAD_PROFILE_SAVE) == 0 ||
++               strcmp(url, ROUTE_AUTOLOAD_PROFILE_DELETE) == 0) {
++        /* ?name=<profile>; select also takes &run=1 to run it at once. */
++        const char *name = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "name");
++        const char *run = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "run");
++        const char *message;
++        int rc;
++        if (!autoload_profile_name_valid(name)) {
++            rc = -1; message = "Invalid profile name";
++        } else if (strcmp(url, ROUTE_AUTOLOAD_PROFILE_SAVE) == 0) {
++            rc = autoload_profile_save_current(name);
++            message = rc ? "Could not save the profile" : "Saved";
++        } else if (strcmp(url, ROUTE_AUTOLOAD_PROFILE_DELETE) == 0) {
++            rc = autoload_profile_delete(name);
++            message = rc ? "Could not delete the profile" : "Deleted";
++        } else {
++            rc = autoload_profile_select(name);
++            message = rc ? "Could not select the profile" : "Selected";
++            if (!rc && run && !strcmp(run, "1")) {
++                rc = pldmgr_autoload_restart();
++                message = rc ? "Selected, but payloads are being launched right now; it runs at the next start" : "Running";
++            }
++        }
++        char json_resp[256];
++        json_format(json_resp, sizeof(json_resp), "{\"ok\":%s,\"message\":\"%s\"}",
++                    rc == 0 ? "true" : "false", message);
++        resp = create_buffer_response(strlen(json_resp), (void *)json_resp, MHD_RESPMEM_MUST_COPY);
++        add_response_header(resp, "Content-Type", "application/json");
++        return send_response(conn, rc == 0 ? MHD_HTTP_OK : MHD_HTTP_BAD_REQUEST, resp);
+     } else if (strcmp(url, ROUTE_PROCESS_KILL) == 0) {
+         const char *pid_str = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "pid");
+         if (!pid_str) {
+diff --git a/tests_local/profiles_test.c b/tests_local/profiles_test.c
+new file mode 100644
+index 0000000..1352f0a
+--- /dev/null
++++ b/tests_local/profiles_test.c
+@@ -0,0 +1,73 @@
++#include <assert.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <stdarg.h>
++#include "pldmgr.h"
++#include "autoload_profiles.h"
++#include "json_helpers.h"
++#include "config.h"
++void pldmgr_log(const char *fmt, ...) { va_list a; va_start(a, fmt); vprintf(fmt, a); va_end(a); }
++int pldmgr_server_is_active() { return 0; }
++void pldmgr_autoload_abort(void) {}
++static char *slurp(const char *p) { char *t; size_t n; if (read_file_text(p, &t, &n)) return strdup("<missing>"); return t; }
++static void put(const char *p, const char *s) { assert(!write_file_text(p, s, strlen(s))); }
++int main(void) {
++    char buf[65536], active[64];
++    system("rm -rf /data/pldmgr && mkdir -p /data/pldmgr");
++    assert(autoload_profile_name_valid("GTA 6") && autoload_profile_name_valid("Linux") && autoload_profile_name_valid("a.b-c_d"));
++    assert(!autoload_profile_name_valid("") && !autoload_profile_name_valid("../x") && !autoload_profile_name_valid(".x") &&
++           !autoload_profile_name_valid(" x") && !autoload_profile_name_valid("x ") && !autoload_profile_name_valid("a/b") &&
++           !autoload_profile_name_valid("123456789012345678901234567890123"));
++    assert(autoload_profiles_json(buf, sizeof buf)); printf("empty: %s\n", buf);
++    assert(!strcmp(buf, "{\"active\":\"\",\"profiles\":[]}"));
++    /* current list -> "GTA 6" */
++    put(AUTOLOAD_CONFIG_PATH, "local/kstuff-2\n!5000\nrepo/elfldr@e8cce5d1\nlocal/auto-mvfg120\n");
++    assert(!autoload_profile_save_current("GTA 6"));
++    put(AUTOLOAD_CONFIG_PATH, "local/kstuff-2\nlocal/ps5-linux-loader\n");
++    assert(!autoload_profile_save_current("Linux"));
++    put(AUTOLOAD_CONFIG_PATH, "local/kstuff-2\nlocal/evo\n");
++    assert(!autoload_profile_save_current("Evo"));
++    autoload_profile_active(active, sizeof active); assert(!strcmp(active, "Evo"));
++    assert(autoload_profiles_json(buf, sizeof buf)); printf("three: %s\n", buf);
++    assert(strstr(buf, "{\"name\":\"Evo\",\"list\":\"local/kstuff-2,local/evo\"}"));
++    assert(strstr(buf, "\"GTA 6\",\"list\":\"local/kstuff-2,!5000,repo/elfldr@e8cce5d1,local/auto-mvfg120\""));
++    /* edit Evo's list in the editor, then switch: the edit must be kept in Evo */
++    put(AUTOLOAD_CONFIG_PATH, "local/kstuff-2\nlocal/evo\n!1000\n");
++    assert(!autoload_profile_select("GTA 6"));
++    assert(!strcmp(slurp(AUTOLOAD_CONFIG_PATH), "local/kstuff-2\n!5000\nrepo/elfldr@e8cce5d1\nlocal/auto-mvfg120\n"));
++    assert(!strcmp(slurp(AUTOLOAD_PROFILES_DIR "/Evo.txt"), "local/kstuff-2\nlocal/evo\n!1000\n"));
++    autoload_profile_active(active, sizeof active); assert(!strcmp(active, "GTA 6"));
++    /* set_config path: sync into active profile */
++    put(AUTOLOAD_CONFIG_PATH, "local/kstuff-2\nlocal/auto-mvfg120\n");
++    autoload_profile_sync_active();
++    assert(!strcmp(slurp(AUTOLOAD_PROFILES_DIR "/GTA 6.txt"), "local/kstuff-2\nlocal/auto-mvfg120\n"));
++    /* payload rename/removal reaches every profile */
++    autoload_profiles_update_entry("local/kstuff-2", "local/kstuff-3");
++    assert(strstr(slurp(AUTOLOAD_PROFILES_DIR "/Linux.txt"), "local/kstuff-3") && !strstr(slurp(AUTOLOAD_PROFILES_DIR "/Evo.txt"), "kstuff-2"));
++    autoload_profiles_update_entry("local/evo", NULL);
++    assert(!strcmp(slurp(AUTOLOAD_PROFILES_DIR "/Evo.txt"), "local/kstuff-3\n!1000\n"));
++    /* unknown / invalid selects fail and change nothing */
++    assert(autoload_profile_select("Nope") && autoload_profile_select("../etc"));
++    autoload_profile_active(active, sizeof active); assert(!strcmp(active, "GTA 6"));
++    /* delete the active one: no active, autoload.txt kept */
++    assert(!autoload_profile_delete("GTA 6"));
++    autoload_profile_active(active, sizeof active); assert(!active[0]);
++    assert(!strcmp(slurp(AUTOLOAD_CONFIG_PATH), "local/kstuff-2\nlocal/auto-mvfg120\n"));
++    autoload_profile_sync_active(); /* no active: nothing written, no crash */
++    assert(autoload_profile_delete("GTA 6"));
++    /* selecting with no active profile does not write a stale profile */
++    assert(!autoload_profile_select("Linux"));
++    assert(!strcmp(slurp(AUTOLOAD_CONFIG_PATH), "local/kstuff-3\nlocal/ps5-linux-loader\n"));
++    /* a missing autoload.txt saves as an empty profile */
++    system("rm -f " AUTOLOAD_CONFIG_PATH);
++    assert(!autoload_profile_save_current("Empty"));
++    assert(!strcmp(slurp(AUTOLOAD_PROFILES_DIR "/Empty.txt"), ""));
++    /* profile cap */
++    char n[16]; int made = 0;
++    for (int i = 0; i < 20; i++) { snprintf(n, sizeof n, "p%02d", i); if (!autoload_profile_save_current(n)) made++; }
++    assert(made == AUTOLOAD_PROFILES_MAX - 3); /* Linux, Evo, Empty already there */
++    assert(autoload_profiles_json(buf, sizeof buf));
++    puts("ALL PROFILE TESTS PASSED");
++    return 0;
++}
