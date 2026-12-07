@@ -121,6 +121,36 @@
 - Guess (untested): the game needs `data.rpf` to sit on a PFS mount (e.g. it maps archive files
   in a way only PFS supports). A redirect from a PFS image instead of `/data` would test that.
 
+## AMPR emulator with an index: the game boots (2026-12-07)
+
+- Setup: our ampr_emu 0.4.2.1 build in `/data/shadowmount/fakelib/libSceAmpr.sprx`, plus `ampr_emu.index` (AMPRIDX3 format, 182 files, built over FTP by `tools/build_ampr_index_ftp.py`) as a ShadowMount+ backport in `/data/homebrew/backports/PPSA38500/`. ShadowMount+ 1.7beta12 is running, with no frame gen. VI-Patch was running.
+- Result: GTA VI gets past the old startup assert and reaches the game. This is the first time the game has started with the emulator in place.
+- Run 1 sat on a black screen, at about 1 lookup per second. Cause: debug-log critical lines wait up to 500 ms (`AMPR_EMU_DEBUG_LOG_CRITICAL_SYNC_WAIT_US`) for a flush to `/app0/ampr_emu.log`, which is read-only. Our earlier path change in `ampr_debug_log.cpp` had no effect, because `ampr_emu_config.h` defines the path first.
+- Fix (run 2): build in `evo-player/ps5-dev:llvm18-sdk-v0.42-radv` with `make -B AMPR_DEBUG_LOG=1 'LOG_DEFINES=-DAMPR_EMU_DEBUG_LOG=1 -DAMPR_EMU_COMMAND_LOG=0 -DAMPR_EMU_DEBUG_LOG_CRITICAL_SYNC_FSYNC=0'`. The `ps5-payload-sdk-pldmgr` image has no C++ headers. With this build, startup took about 70 s while klog printed every miss. The old build is kept as `game/ampr/libSceAmpr.debugwait.sprx`.
+- **Key observation:** before using each archive, the game asks APR (`sceKernelAprResolveFilepathsWithPrefixToIdsAndFileSizes`) for a *loose* copy at `/app0/./<path>`: 2,493 probes by the time the save loads. Examples are `data/models/models.rpf`, `data/levels/americas/map/...`, `pack/story000/data/...`, and `pack/core_restofworld/data/content.xml.meta`. All of them return ENOENT, and the game falls back to its packed data. If the emulator answers one of these with our file, that is a file override without rebuilding any archive.
+- Logs: `game/ampr/klog_20261207_run1.txt` (slow build), `game/ampr/klog_20261207_run2.txt` (boots).
+- Next: serve one loose file through the emulator's pack/loose support (`ampr_emu_pack`, `apr.pack.index`) and see whether the game takes it.
+
+### Serving a changed car archive (2026-12-07)
+
+- The loose probes are the nested archives of `levels_concat.rpf`. A nested entry's hash is `hash64(path without "data/" and without ".rpf")`, and 2,045 of its 2,049 entries match a probed path. The Ganado's archive (nested `0x0e0300ff2423460c`) is `data/levels/americas/vehicles/vehicles_cars_pickup.rpf`. The others: `_muscle` = `0x02cfaa745d57428e`, `_sedan` = `0x53d561442fb2f882`, `_suv` = `0x2b265ea9ca3170d7`, `vehicles_vans` = `0x1e29914d5535f94c`.
+- Downloaded it (1,475,341,072 bytes) from `levels_concat.rpf` at offset 193,735,701,456, with the game at the menu and the emulator off, in 32 MB FTP pieces. One long `RETR` while the emulator was running stalled at 443 MB. It hung ftpsrv and then the whole console (a power-button restart was needed).
+- Patched with `rpf9 import <orig> --from game/ampr/serve/from --out game/ampr/patched --exe game/eboot.self.bin`. `--out` must be outside the archive's folder, and the key snapshot needs `eboot.self.bin`. One chunk changed (7,731,888 bytes).
+- Served it as a ShadowMount+ backport at `/data/homebrew/backports/PPSA38500/data/levels/americas/vehicles/vehicles_cars_pickup.rpf`, with `ampr_emu.index` extended by `tools/add_ampr_index_entry.py` (183 entries).
+- Result: in that launch the emulator logged 2,492 misses instead of 2,493. The pickup archive was resolved, and the game ran without a crash. Whether the changed model shows is not confirmed yet: the screenshot showed a muscle car, not a Ganado.
+- Model variants (`game/ampr/serve/from/...`): roof +0.25 m, +1.5 m, and now flattened (z > 0.70 m scaled to 10%, roof top 0.971 -> 0.727 m), all on the same 6,045 vertices.
+
+### First changed car model seen in game on PS5 (2026-12-07 23:08)
+
+- **It works.** A Declasse Tulip with a chopped roof showed in game, on a retail-firmware-13.60 jailbroken PS5 running GTA VI 01.002.001.
+- Before: [img/tulip_stock.png](img/tulip_stock.png). After: [img/tulip_flat_roof_ingame.png](img/tulip_flat_roof_ingame.png).
+- Archive: `data/levels/americas/vehicles/vehicles_cars_muscle.rpf` (nested `0x02cfaa745d57428e` in `levels_concat.rpf` at offset 192,625,288,592, 825,162,848 bytes). The Tulip's models are `tulip` (low LOD) and `tulip_hi` = `hash_c414b4a1b312090f`.
+- Edit: every vertex above z 0.68 m scaled toward 0.68 m to 10% (`tulip_hi` 8,599 vertices, `tulip` 298), roof top 0.989 -> 0.711 m. `rpf9 import` fit both rows in place (one chunk of 8,021,536 bytes for `_hi`).
+- Chain: ampr_emu 0.4.2.1 (our build, critical log flush off) as the ShadowMount+ global fakelib; `ampr_emu.index` extended with the archive's `/app0` path and size; the patched archive as a ShadowMount+ backport under `/data/homebrew/backports/PPSA38500/data/levels/americas/vehicles/`. The game's loose-file probe finds it, and the game reads it in place of the nested copy.
+- Not changed: collision, which still has the stock roof, so the player can't sit lower. Textures and UVs are kept as they are, so the stretched textures squash.
+- Local files: `game/ampr/muscle/` (original), `game/ampr/muscle_from/` (edited glTF), `game/ampr/muscle_patched/` (served copy). All are git-ignored.
+- Next: the Suzuki. The open limits from openrage still apply: vertex moves only, with the same vertex and triangle counts (see "Edited car model goes back into the archive"), unless the new-triangle writer from commit 0a1efe6 covers the body.
+
 ## Why the redirect crashes (reverse engineering, 2026-12-02)
 
 - eboot load base is `0x400000` (crash addresses only fit at that base: the caller `0x45eba9a`
@@ -341,3 +371,34 @@
   `ganado_hi` encode. The result does not fit in place (physical 7.36 MB -> 15.4 MB) because a
   buffer that grows is appended at the end; one that fits is written in its old slot. So a new car
   must keep each geometry's buffers within the old ones (the Suzuki: 86k vertices vs 119k).
+
+## Public state of GTA VI vehicle modding (checked 2026-12-04)
+
+Nobody has published a way to put a custom (or edited) vehicle model into GTA VI, on PS5 or anywhere else.
+
+- **PS5 mod menus** (Americas menu v0.1.272, Leonida menu) spawn and tune the game's own vehicles and swap character models. None replaces a vehicle model with a new one.
+- **VI-Patch** "Mandy/Vicky replaces Lucia" is a model swap between two models already in the game (code patch), not new assets.
+- **forge9** ([nineforge0/forge9](https://github.com/nineforge0/forge9)) repacks RPF9 archives with a re-encrypted TOC, but fragment resources (vehicles) are on its to-do list, and its own mod repo says "nobody has shown yet that the game loads a repacked archive". Its static read of the Xbox executable found no RPF9 signature check on the load path (not a live test).
+- The reverse-engineering list [awesome-gta6-reverse-engineering](https://github.com/Ahmet-Dedeler/awesome-gta6-reverse-engineering) has many exporters (SixNG, OpenVI, vice-lens, rpf9-explorer, ttpf-studio, 6to5m GTA VI to FiveM) and texture replacement (ttpf-studio), but no model importer and no console loading route.
+- So our two pieces are ahead of what is public: writing a changed fragment back (openrage patch) and the Suzuki made game-ready. The open problem is the same for everyone: getting the PS5 build to read a changed file (APR reads only the game's own PFS files, see "The blockers").
+
+Update later on 2026-12-04:
+
+- **vicerpf** ([0x000NULL/vicerpf](https://github.com/0x000NULL/vicerpf)) is the first tool that claims the game loads a rebuilt RPF9 archive. This is on Xbox 1.0.2.1 under the VIctory mod loader, which turns the signature check off. Its README logs, dated 2026-12-01/02: a rebuilt common.rpf changed the build string in memory, and a rebuilt pause-menu texture dictionary showed new icons (the map icons did not change). This is self-reported, with no video. Models are export only, vehicle metadata does not convert yet, and the README says the PS5 build is not supported. For us this means a signature check exists on Xbox (forge9's static read missed it), so expect one on PS5 too.
+- **OpenSix** ([cyberpulse2077/OpenSix](https://github.com/cyberpulse2077/OpenSix)) can write unsigned RPF9 archives, but does not show the game loading them. It covers Xbox only and has no model import.
+- Also in the news: the ps5-mvfg frame gen and 60 fps patches, an "unofficial PC port" with its first mods, and DLSS via PS5 Remote Play on a PC. The videocardz articles on the last two could not be read (403).
+
+Check on 2026-12-05: still nothing public for vehicle or model import. Releases since yesterday:
+
+- VI-Patch v1.9.3 (custom radio folders) and v1.9.4 (gore and dismemberment). The console has 1.9.2.
+- ViceTuner v2.0.0 (was ps5-fpsunlocker-gta6): web UI on port 6160, ReShade, camera/FOV, and its own frame gen. Do not run it alongside ps5-mvfg.
+- ps5-mvfg v0.9 final: one ELF for PS5 and Pro. Test builds since then add VI-Patch's weather fix.
+- vicerpf now links gta6mods.sh, a list of the Xbox mods that use it.
+- forge9 has had no change since 2026-11-28.
+
+Check on 2026-12-07: still no tool that imports a vehicle model, on any platform. New since the last check:
+
+- **scripthook-vi** ([modpapi/scripthook-vi](https://github.com/modpapi/scripthook-vi)) is a ScriptHookV-style SDK with a working PS5 runtime for 01.002.001, our version. `shvi_run.elf` starts it in the game, and mods are built with ps5-payload-sdk as `<mod>.elf` plus `shvi_loader.elf`. It provides a native invoker, async vehicle spawning, a pool walk, and a trainer whose vehicle page has 34 features (handling included). On PS5, 177 of 182 trainer features worked. This gives us a script route for handling and spawn mods without any file changes. It does not cover new models.
+- **ViceViewerVI** ([rpfexplorer/ViceViewerVI](https://github.com/rpfexplorer/ViceViewerVI)) is a read-only PS5 RPF9 explorer that uses keys from your own eboot. openrage already does this.
+- The awesome list now has vicehook and gta6master (Xbox/PC script loaders), plus PC runtimes (larp CNF, ReVIctory at about 47 fps). None of these are PS5 file-loading routes.
+- SixNG had many releases (0.39–0.40.1), all for ped/clothing export.
