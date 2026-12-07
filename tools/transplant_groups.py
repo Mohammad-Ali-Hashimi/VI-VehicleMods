@@ -8,6 +8,11 @@ put:   the primitive's vertices and triangles become the group's (groups_dir/<gr
        tools/suzuki_groups.py: pos, nrm, uv, idx), every vertex bound wholly to <bone>. Each
        attribute keeps its accessor's format; tangents are made from the normals, every UV set
        takes the group's UVs, and each colour set takes the primitive's most common colour.
+style: style=<mesh>.<prim>:<src_mesh>.<src_prim>:<z> (z as "<0.5" or ">0.95") gives a put primitive's every vertex
+       the UVs and colours most common among the source primitive's vertices below zmax.
+tag:   tag=<tag>:<src_mesh>.<src_prim>:<selector>[:<bone>] gives the vertices of one finish tag
+       (tools/suzuki_groups.py writes one per vertex) the UVs and colours of the selected source
+       vertices, and optionally binds them to another bone. Selectors: "<z", ">z", "bone:NAME".
 empty: the primitive keeps only one tiny triangle (its first three vertices, 1 mm apart at the
        bone's origin), so the part disappears.
 The geometry must stay within the old vertex and triangle counts to be patched in place.
@@ -20,12 +25,24 @@ from pathlib import Path
 import numpy as np
 
 src_dir, stem, groups_dir, out_dir, bone = sys.argv[1:6]
-puts, empties = {}, set()
+puts, empties, styles, tag_rules = {}, set(), {}, {}
 for a in sys.argv[6:]:
     if a.startswith("put="):
         where, grp = a[4:].split(":")
         m, p = map(int, where.split("."))
         puts[(m, p)] = grp
+    elif a.startswith("style="):
+        where, src, selector = a[6:].split(":", 2)
+        m, p = map(int, where.split("."))
+        sm, sp = map(int, src.split("."))
+        styles[(m, p)] = (sm, sp, selector)
+    elif a.startswith("tag="):
+        # tag=<tag>:<src_mesh>.<src_prim>:<selector>[:<bone>] for vertices of that finish tag
+        parts = a[4:].split(":")
+        sm, sp = map(int, parts[1].split("."))
+        selector = parts[2] if parts[2] != "bone" else parts[2] + ":" + parts[3]
+        rest = parts[4:] if parts[2] == "bone" else parts[3:]
+        tag_rules[parts[0]] = (sm, sp, selector, rest[0] if rest else None)
     elif a.startswith("empty="):
         for w in a[6:].split(","):
             m, p = map(int, w.split("."))
@@ -73,6 +90,35 @@ def write(ai_template, arr, target="ARRAY_BUFFER"):
     return len(g["accessors"]) - 1
 
 
+def select(src, selector):
+    """Vertices of a source primitive: "<z" below a height, ">z" above it, "bone:NAME" bound
+    mostly to that bone."""
+    if selector.startswith("bone:"):
+        j = joints.index(selector[5:])
+        return read(src["JOINTS_0"])[:, 0] == j
+    z = read(src["POSITION"])[:, 2]
+    return z < float(selector[1:]) if selector[0] == "<" else z > float(selector[1:])
+
+
+def style_values(sm, sp, selector):
+    """Every TEXCOORD_n and COLOR_n of the most common such tuple among the selected vertices of a
+    source primitive: a part of that look (e.g. the matte underbody of a shader that is chrome
+    elsewhere)."""
+    src = g["meshes"][sm]["primitives"][sp]["attributes"]
+    keys = sorted(k for k in src if k.startswith(("TEXCOORD_", "COLOR_")))
+    sel = select(src, selector)
+    if not sel.any():
+        sys.exit(f"style {sm}.{sp} {selector}: no vertex selected")
+    cols = [read(src[k])[sel] for k in keys]
+    rows = Counter(tuple(np.round(np.concatenate([c[i] for c in cols]), 4)) for i in range(int(sel.sum())))
+    best = np.array(rows.most_common(1)[0][0])
+    out, at = {}, 0
+    for k, c in zip(keys, cols):
+        out[k] = best[at:at + c.shape[1]]
+        at += c.shape[1]
+    return out
+
+
 def tangents(n):
     up = np.where(np.abs(n[:, 2:3]) < 0.9, [[0, 0, 1]], [[1, 0, 0]])
     t = np.cross(up, n)
@@ -80,9 +126,9 @@ def tangents(n):
     return np.hstack([t, np.ones((len(n), 1))])
 
 
-def joints_weights(a_j, a_w, n):
+def joints_weights(a_j, a_w, n, bones=None):
     jt = np.zeros((n, NC[g["accessors"][a_j]["type"]]))
-    jt[:, 0] = bone_index
+    jt[:, 0] = bone_index if bones is None else bones
     w = np.zeros((n, NC[g["accessors"][a_w]["type"]]))
     w[:, 0] = 255 if g["accessors"][a_w]["componentType"] == 5121 else (65535 if g["accessors"][a_w]["componentType"] == 5123 else 1.0)
     return jt, w
@@ -101,8 +147,24 @@ for mi, mesh in enumerate(g["meshes"]):
             if n > old_n or len(idx) > old_t:
                 sys.exit(f"{mi}.{pi} {puts[key]}: {n} verts / {len(idx)} tris > {old_n} / {old_t}")
             new = {}
+            style = style_values(*styles[key]) if key in styles else {}
+            # per-finish overrides: (vertex mask, style values, bone index)
+            overrides, bones = [], np.full(n, bone_index)
+            if "tag" in grp.files:
+                for ti, tname in enumerate(grp["tags"]):
+                    rule = tag_rules.get(str(tname))
+                    if not rule:
+                        continue
+                    mask = grp["tag"] == ti
+                    overrides.append((mask, style_values(*rule[:3])))
+                    if rule[3]:
+                        bones[mask] = joints.index(rule[3])
+                    print(f"      {tname}: {int(mask.sum())} verts <- {rule[0]}.{rule[1]} {rule[2]}"
+                          + (f", bone {rule[3]}" if rule[3] else ""))
             for name, ai in attrs.items():
-                if name == "POSITION":
+                if name in style:
+                    arr = np.tile(style[name], (n, 1))
+                elif name == "POSITION":
                     arr = pos
                 elif name == "NORMAL":
                     arr = nrm / (np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-9)
@@ -116,12 +178,16 @@ for mi, mesh in enumerate(g["meshes"]):
                     common = Counter(map(tuple, old.tolist())).most_common(1)[0][0]
                     arr = np.tile(np.array(common), (n, 1))
                 elif name == "JOINTS_0":
-                    arr = joints_weights(ai, attrs["WEIGHTS_0"], n)[0]
+                    arr = joints_weights(ai, attrs["WEIGHTS_0"], n, bones)[0]
                 elif name == "WEIGHTS_0":
                     arr = joints_weights(attrs["JOINTS_0"], ai, n)[1]
                 else:
                     sys.exit(f"{mi}.{pi}: no rule for attribute {name}")
-                new[name] = write(ai, np.asarray(arr))
+                arr = np.array(arr, dtype=np.float64)
+                for mask, values in overrides:
+                    if name in values:
+                        arr[mask] = values[name]
+                new[name] = write(ai, arr)
             prim["attributes"] = new
             prim["indices"] = write(prim["indices"], idx.reshape(-1, 1))
             print(f"put   {mi}.{pi:<2} {puts[key]:<6} {n:6d} verts {len(idx):6d} tris (was {old_n} / {old_t})")

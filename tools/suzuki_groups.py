@@ -14,25 +14,33 @@ out_dir, scale_y, dz = args[0], float(args[1]), float(args[2])
 budgets = {k: tuple(int(x) for x in v.split(":")) for k, v in (a.split("=") for a in args[3:])}
 os.makedirs(out_dir, exist_ok=True)
 
-PAINT = ("car paint", "metallicwhite", "metallicred", "blue")
-TRIM = ("metallicblack", "mirror", "numberplate")
 
 
 def group_of(obj_name, mat_name):
+    """(group, tag): the geometry a face goes into, and its finish inside that geometry."""
     o, m = obj_name.lower(), (mat_name or "").lower()
     if o.startswith("wheel"):
-        return None  # the target car keeps its own wheels
+        return None, None  # the target car keeps its own wheels
     if o == "glass":
-        return "glass"
-    if o.startswith(("headlight", "taillight")):
-        return "lights"
+        return "glass", "glass"
+    for side in ("_l", "_r"):
+        if o.startswith("headlight") and o.endswith(side):
+            return "lights", "head" + side
+        if o.startswith("taillight") and o.endswith(side):
+            return "lights", "tail" + side
     if o.startswith("plate"):
-        return "trim"
-    if any(m.startswith(p) for p in PAINT):
-        return "paint"
-    if any(m.startswith(p) for p in TRIM):
-        return "trim"
-    return "trim"
+        return "trim", "plate"
+    if m.startswith("car paint"):
+        return "paint", "paint"
+    if any(m.startswith(p) for p in ("metallicwhite", "metallicred", "blue")):
+        return "trim", "accent"  # badges, strips, reflectors
+    if m.startswith("mirror"):
+        return "trim", "chrome"
+    if m.startswith("metallicblack02_pl"):
+        return "trim", "plastic"  # cladding, bumpers' lower parts
+    if m.startswith("metallicblack"):
+        return "trim", "gloss"
+    return "trim", "plastic"
 
 
 # One mesh object per group, built from the faces of every part whose material maps to it.
@@ -46,18 +54,28 @@ for obj in [o for o in bpy.data.objects if o.type == "MESH"]:
     bm.transform(obj.matrix_world)
     for f in bm.faces:
         mat = obj.material_slots[f.material_index].material if obj.material_slots else None
-        grp = group_of(obj.name, mat.name if mat else "")
+        grp, tag = group_of(obj.name, mat.name if mat else "")
         if grp:
-            parts.setdefault(grp, []).append((obj.name, f.index))
+            parts.setdefault(grp, []).append((obj.name, f.index, tag))
     bm.free()
     ev.to_mesh_clear()
 
 
+TAGS = []
+
+
+def tag_index(tag):
+    if tag not in TAGS:
+        TAGS.append(tag)
+    return TAGS.index(tag)
+
+
 def build_group(grp):
+    TAGS.clear()
     bm_all = bmesh.new()
     uv_all = bm_all.loops.layers.uv.new("UVMap")
     for obj in [o for o in bpy.data.objects if o.type == "MESH"]:
-        keep = {fi for (on, fi) in parts.get(grp, []) if on == obj.name}
+        keep = {fi: tag for (on, fi, tag) in parts.get(grp, []) if on == obj.name}
         if not keep:
             continue
         bm = bmesh.new()
@@ -77,11 +95,14 @@ def build_group(grp):
                 nf = bm_all.faces.new(vs)
             except ValueError:
                 continue
+            nf.material_index = tag_index(keep[f.index])
             for l_new, l_old in zip(nf.loops, f.loops):
                 l_new[uv_all].uv = l_old[uv].uv if uv else (0.0, 0.0)
         bm.free()
     me = bpy.data.meshes.new(grp)
     bm_all.to_mesh(me)
+    for t in TAGS:  # one slot per tag, so the decimation keeps each face's tag
+        me.materials.append(bpy.data.materials.get("tag_" + t) or bpy.data.materials.new("tag_" + t))
     bm_all.free()
     ob = bpy.data.objects.new(grp, me)
     bpy.context.scene.collection.objects.link(ob)
@@ -92,31 +113,36 @@ def corners(ob):
     """Triangulated corner data of the evaluated object, welded on (position, normal, uv)."""
     ev = ob.evaluated_get(bpy.context.evaluated_depsgraph_get())
     me = ev.to_mesh()
+    me.set_sharp_from_angle(angle=__import__("math").radians(35.0))  # again after decimation
     me.calc_loop_triangles()
     uvl = me.uv_layers.active.data if me.uv_layers.active else None
     cn = me.corner_normals
-    key_index, pos, nrm, uv, tris = {}, [], [], [], []
+    key_index, pos, nrm, uv, tag, tris = {}, [], [], [], [], []
     for lt in me.loop_triangles:
         tri = []
+        ti = lt.material_index
         for li in lt.loops:
             v = me.vertices[me.loops[li].vertex_index].co
             n = cn[li].vector
             t = uvl[li].uv if uvl else (0.0, 0.0)
-            k = (round(v.x, 5), round(v.y, 5), round(v.z, 5), round(n.x, 3), round(n.y, 3), round(n.z, 3), round(t[0], 4), round(t[1], 4))
+            k = (round(v.x, 5), round(v.y, 5), round(v.z, 5), round(n.x, 3), round(n.y, 3), round(n.z, 3), round(t[0], 4), round(t[1], 4), ti)
             i = key_index.get(k)
             if i is None:
                 i = key_index[k] = len(pos)
-                pos.append((v.x, v.y, v.z)); nrm.append((n.x, n.y, n.z)); uv.append((t[0], t[1]))
+                pos.append((v.x, v.y, v.z)); nrm.append((n.x, n.y, n.z)); uv.append((t[0], t[1])); tag.append(ti)
             tri.append(i)
         tris.append(tri)
     ev.to_mesh_clear()
-    return np.array(pos, np.float32), np.array(nrm, np.float32), np.array(uv, np.float32), np.array(tris, np.uint32)
+    return np.array(pos, np.float32), np.array(nrm, np.float32), np.array(uv, np.float32), np.array(tris, np.uint32), np.array(tag, np.uint8)
 
 
 for grp, (budget, tri_budget) in budgets.items():
     ob = build_group(grp)
     ob.data.transform(__import__("mathutils").Matrix.Diagonal((1.0, scale_y, 1.0, 1.0)))
     ob.data.transform(__import__("mathutils").Matrix.Translation((0.0, 0.0, dz)))
+    # Smooth shading, but edges sharper than 35 degrees stay sharp (panel gaps, creases, lamp
+    # edges): all-smooth made flat panels with hard edges shade as dark gradients.
+    ob.data.set_sharp_from_angle(angle=__import__("math").radians(35.0))
     for poly in ob.data.polygons:
         poly.use_smooth = True
     mod = ob.modifiers.new("dec", "DECIMATE")
@@ -127,7 +153,8 @@ for grp, (budget, tri_budget) in budgets.items():
         if len(result[0]) <= budget and len(result[3]) <= tri_budget:
             break
         ratio *= max(0.3, min(0.95, min(budget / len(result[0]), tri_budget / len(result[3])) * 0.97))
-    pos, nrm, uv, tris = result
-    np.savez(os.path.join(out_dir, grp + ".npz"), pos=pos, nrm=nrm, uv=uv, idx=tris)
+    pos, nrm, uv, tris, tag = result
+    np.savez(os.path.join(out_dir, grp + ".npz"), pos=pos, nrm=nrm, uv=uv, idx=tris, tag=tag, tags=np.array(TAGS))
+    print("  tags", {t: int((tag == i).sum()) for i, t in enumerate(TAGS)})
     print(f"group {grp}: ratio {ratio:.3f} verts {len(pos)} (budget {budget}) tris {len(tris)} (budget {tri_budget}) "
           f"x[{pos[:,0].min():.2f} {pos[:,0].max():.2f}] y[{pos[:,1].min():.2f} {pos[:,1].max():.2f}] z[{pos[:,2].min():.2f} {pos[:,2].max():.2f}]")
