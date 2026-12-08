@@ -422,3 +422,35 @@ Check on 2026-12-07: still no tool that imports a vehicle model, on any platform
 - Each tint entry's packed indices (8 or 9 bits, LSB first) address the entry's own palette and the shared palette together (largest index 351 = 222 + 130 - 1). The payload now blackens all 5 palettes (bit 15, a flag, is kept); every palette has one copy in memory.
 - `paint-watch.elf` (`-DWATCH`) is sent before the game starts. It waits for `eboot.bin` and rescans until the palettes are in memory: all 5 were there on its third scan, before the world loaded. All were made black.
 - Result: the player's own Tulip stays blue, both when the palettes are blackened after it loaded and before it loaded. Either the saved car keeps a colour stored in the save, or these recipe tints are not the body paint. Not tested yet: a Tulip spawned fresh in traffic. scripthook-vi's author found no native that sets vehicle colours (docs/TRAINER.md: "no colour or mod setter found").
+
+## BMW i8 on the Tulip (2026-12-08)
+
+- Source: a GTA V add-on car (`dac1ea-2015_BMW_I8.rar`, YCA-MODS, 2016). Its readme says the model comes from turbosquid.com, so this copy is very likely not licensed. Fine for a private test; check the licence before publishing it.
+- It is an RPF7 `dlc.rpf` with OPEN encryption, so openrage reads it without GTA V keys: `rpf extract dlc.rpf <dir>`, then `rpf extract x64/vehicles.rpf <dir>` gives `i8.yft`, `i8_hi.yft`, `i8.ytd`. `mesh export i8_hi.yft i8_hi.glb`: 277k vertices, 352k triangles, 37 materials, one skinned mesh on a 63-bone GTA V vehicle rig (doors, windows, boot, every lamp, steering wheel, seats).
+- Positions are in the GTA frame (X right, Y forward, Z up). Wheel bones come from the skin's inverse bind matrices: wheelbase 2.786 m (Tulip 2.946), track 0.788 (Tulip 0.832). One uniform scale of 1.0574 fits both, so the body sits over the Tulip's wheels without stretching.
+- Shader names are joaat hashes (`openrage-cli hash`): E029BF8E vehicle_paint3, F9FB7331 vehicle_paint1, D963B58B vehicle_mesh, 1FA3ECEE vehicle_detail2, E515A6E7 vehicle_lightsemissive, 7C98D207 vehicle_vehglass, FFE6FBEA vehicle_badges, 1D5F09CE vehicle_tire, 2A92AEE4 vehicle_interior2, 0F8BD089 vehicle_dash_emissive, 8A7A2BEF vehicle_licenseplate.
+- Vertex colours are ambient occlusion only. The colour of trim parts comes from `clr`, a 256x256 swatch atlas (greys, white, red, dark red, black, blue): a face's colour is the swatch its UVs sit on. `openrage-cli deflate` gives the raw `.ytd`; the texture headers (name pointer at +0x28, size at +0x50, format at +0x58, data at +0x70) give `clr` as A8R8G8B8, written out as a PNG.
+- **More room than the Suzuki used.** Each Tulip geometry keeps its own buffers, so a slot that is emptied is room lost. The i8 fills every big slot by shader: paint 1.0 (body) and 0.0 (doors); trim 2.1, 1.1 and 0.1 (the underside slot alone held 36k vertices); glass 0.10; lamps 0.3; lamp lenses 0.8 (rear) and 0.9 (front); interior 2.3 and 0.5. About 98k triangles in all (Suzuki: about 38k), and it fits in place (one chunk of 8,021,536 bytes).
+- `tools/gta5_car_groups.py` (headless Blender) reads the .glb itself and gives each triangle a group, a finish and a Tulip bone:
+  - group from the shader and the source bone: paint on door bones goes to the door paint slot; lamp faces that look out of the car go to the lamp slot, and their housings go to trim on the same bone; glass on a lamp bone goes to the lens slots; interior bones and textures inside a cabin box (seats to steering wheel) go to the interior;
+  - finish of `clr` trim from its swatch: white -> chrome, blue or red -> accent, the rest black;
+  - bone: the source bone's Tulip namesake (`door_dside_f`, `window_lf`, `handle_*`, `boot`, `steeringwheel`, `headlight_l`, `indicator_lf`, `taillight_*`, `brakelight_*`, `reversinglight_*`, lens `*_glass`), else `bodyshell`. Tags are `<finish>@b.<bone>`.
+  - Wheels, tyres and the plate are dropped (the Tulip's wheels stay).
+- `tools/transplant_groups.py` now binds a tag's `b.<bone>` part to that bone. `bonestyle=<finish>:<m.p>` gives it the look of the Tulip vertices on the same bone (each lamp gets its own lamp's look). Styles are read from the car as it was, so a slot can be styled from one that this run has already replaced.
+- Commands:
+  ```
+  VIMOD_TULIP_GLTF=<tulip export>/hash_c414b4a1b312090f.gltf blender -b --factory-startup --disable-autoexec \
+    --python tools/gta5_car_groups.py -- game/custom/i8/i8_hi.glb game/custom/i8/clr.png game/custom/i8/groups \
+    paint=12500:19000 paintdoor=2400:3900 trim_a=23000:24000 trim_b=12500:14500 trimdoor=8400:9400 glass=950:1100 \
+    lamps=2300:2300 lens_r=1250:1500 lens_f=400:490 int_a=5000:6000 int_b=5200:7400
+  python tools/transplant_groups.py $SRC hash_c414b4a1b312090f game/custom/i8/groups $OUT bodyshell \
+    put=1.0:paint 'style=1.0:1.0:>0.95' put=0.0:paintdoor 'style=0.0:1.0:>0.95' \
+    put=2.1:trim_a 'style=2.1:2.1:<-0.15' put=1.1:trim_b 'style=1.1:2.1:<-0.15' put=0.1:trimdoor 'style=0.1:2.1:<-0.15' \
+    'tag=chrome:1.1:bone:grill' 'tag=accent:1.1:bone:grill' put=0.10:glass 'style=0.10:0.10:>-5' bonestyle=glass:0.10 \
+    put=0.3:lamps 'style=0.3:0.3:>-5' bonestyle=lamp:0.3 put=0.8:lens_r 'style=0.8:0.8:>-5' put=0.9:lens_f 'style=0.9:0.9:>-5' \
+    bonestyle=lens:0.8 put=2.3:int_a 'style=2.3:2.3:>-5' put=0.5:int_b 'style=0.5:0.5:>-5' \
+    empty=0.2,0.4,0.6,0.7,0.11,1.2,1.3,2.0,2.2,2.4,2.5,2.6,2.7,2.8,2.9,2.10
+  ```
+  ($OUT = `game/ampr/i8_from/vehicles_cars_muscle.rpf/hash_c414b4a1b312090f.fragment`), then `rpf9 import ... --from game/ampr/i8_from --out game/ampr/i8_patched`.
+- Render: [img/tulip_i8_render_side.png](img/tulip_i8_render_side.png), [img/tulip_i8_render_rear34.png](img/tulip_i8_render_rear34.png). Not yet in game (console offline).
+- Still thin: paint 58k -> 16k triangles, lamps 27k -> 1.3k. Most of the trim budget goes on the underside and engine bay, which could be dropped to give the visible parts more.
