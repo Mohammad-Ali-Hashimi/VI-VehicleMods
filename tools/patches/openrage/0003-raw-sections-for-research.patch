@@ -1,0 +1,51 @@
+--- a/crates/tools/or-cli/src/rpf9_export.rs	2026-12-09 23:57:26.310832900 +0530
++++ b/crates/tools/or-cli/src/rpf9_export.rs	2026-12-09 23:57:26.349066800 +0530
+@@ -1005,7 +1005,11 @@
+                 Some(packs),
+             )?;
+             staged(target, ask.overwrite, true, |folder| {
+-                write_gltf(folder, stem, &scene)
++                write_gltf(folder, stem, &scene)?;
++                if std::env::var_os("VIMOD_RAW").is_some() {
++                    raw_sections_out(folder, stem, signature, virtual_section, physical)?;
++                }
++                Ok(())
+             })?;
+             Ok(true)
+         }
+@@ -1075,6 +1079,35 @@
+ }
+ 
+ /// `scene` as `<stem>.gltf` in `folder`, its buffer and pictures beside it.
++/// Research output (VIMOD_RAW): the two sections as they are, and the fragment and skeleton as
++/// openrage reads them, for measuring scripts.
++fn raw_sections_out(
++    folder: &Path,
++    stem: &str,
++    signature: or_io::container::rpf::Rpf9Signature,
++    virtual_section: &[u8],
++    physical: &[u8],
++) -> Result<(), String> {
++    write(&folder.join(format!("{stem}.virtual")), virtual_section)?;
++    write(&folder.join(format!("{stem}.physical")), physical)?;
++    let mut text = String::new();
++    if signature.role() == Some(Rpf9Role::DrawableWithBound) {
++        match or_io::gta6::headerless::read_drawable_with_bound(virtual_section, Some(physical)) {
++            Ok(d) => {
++                text += &format!("{:#?}\n", d.fragment);
++                text += &format!("LOD distances {:?}\n", d.drawable.lod_distances);
++            }
++            Err(e) => text += &format!("fragment: {e}\n"),
++        }
++        match or_io::gta6::headerless::read_skeleton(virtual_section, true) {
++            Ok(Some(s)) => text += &format!("{:#?}\n", s),
++            Ok(None) => text += "no skeleton\n",
++            Err(e) => text += &format!("skeleton: {e}\n"),
++        }
++    }
++    write(&folder.join(format!("{stem}.debug.txt")), text.as_bytes())
++}
++
+ fn write_gltf(folder: &Path, stem: &str, scene: &Scene) -> Result<(), String> {
+     let files = gltf::write(scene, stem, Container::Separate);
+     write(&folder.join(format!("{stem}.gltf")), &files.primary)?;

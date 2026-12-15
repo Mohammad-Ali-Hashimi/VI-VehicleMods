@@ -1,0 +1,77 @@
+diff --git a/crates/io/or-io/src/gta6/headerless/geometry_encode.rs b/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
+index a1d88e5..5aaa687 100644
+--- a/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
++++ b/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
+@@ -181,16 +181,34 @@ pub(super) struct Meshlet {
+ /// `triangles` cut in their order into meshlets: one closes before a triangle that would make it
+ /// hold more than 128 vertices or 128 triangles.
+ pub(super) fn meshlets(triangles: &[[u32; 3]]) -> Vec<Meshlet> {
++    meshlets_by(triangles, |_| None)
++}
++
++/// As `meshlets`, and a meshlet also closes before a triangle whose `part` differs from the
++/// meshlet's first triangle's (vimod: the bone a triangle is wholly bound to, so that a door's
++/// triangles never share a meshlet with the body's; mixed meshlets of new geometry showed parts
++/// left behind and triangles stretched between bones in game).
++pub(super) fn meshlets_by(
++    triangles: &[[u32; 3]],
++    part: impl Fn(&[u32; 3]) -> Option<u16>,
++) -> Vec<Meshlet> {
+     let mut out = Vec::new();
+     let mut current = Meshlet::default();
++    let mut current_part = None;
+     for t in triangles {
+         let new = (0..3)
+             .filter(|&c| !current.vertices.contains(&t[c]) && !t[..c].contains(&t[c]))
+             .count();
+-        if current.triangles.len() == MESHLET_LIMIT || current.vertices.len() + new > MESHLET_LIMIT
++        let this_part = part(t);
++        if current.triangles.len() == MESHLET_LIMIT
++            || current.vertices.len() + new > MESHLET_LIMIT
++            || (!current.triangles.is_empty() && this_part != current_part)
+         {
+             out.push(std::mem::take(&mut current));
+         }
++        if current.triangles.is_empty() {
++            current_part = this_part;
++        }
+         let local = t.map(|v| {
+             let at = match current.vertices.iter().position(|x| *x == v) {
+                 Some(at) => at,
+diff --git a/crates/io/or-io/src/gta6/headerless/write_geometry.rs b/crates/io/or-io/src/gta6/headerless/write_geometry.rs
+index 76d6c0c..8504b85 100644
+--- a/crates/io/or-io/src/gta6/headerless/write_geometry.rs
++++ b/crates/io/or-io/src/gta6/headerless/write_geometry.rs
+@@ -10,7 +10,7 @@ use super::bytes::{f32_at, sections, u32_at, u64_at};
+ use super::dictionary::entry_of;
+ use super::drawable::{drawable_at, Channel, Geometry};
+ use super::geometry_encode::{
+-    frame_word, index_words, meshlet_bones, meshlet_bounds, meshlets, pack_lanes, s16_pair,
++    frame_word, index_words, meshlet_bones, meshlet_bounds, meshlets, meshlets_by, pack_lanes, s16_pair,
+     unorm10_word,
+     unorm_bytes, Quantisation,
+ };
+@@ -343,14 +343,17 @@ pub fn write_geometry(
+     let old_index = (sections.physical.get(start..start + len))
+         .ok_or(Refused("its index data lies past the physical section"))?;
+     let triangles_same = edit.triangles == g.triangles;
+-    let cut = (!triangles_same).then(|| meshlets(&edit.triangles));
++    // Bit 30 of the first word adds per-meshlet words after the vertex list: each meshlet's one
++    // bone, or 0xFFFF where its vertices name more than one.
++    let per_meshlet_bones = old_index.get(3).is_some_and(|b| b & 0x40 != 0);
++    let cut = (!triangles_same).then(|| match per_meshlet_bones {
++        // vimod: cut where the bone changes, so a meshlet of new geometry is wholly one bone's
++        true => meshlets_by(&edit.triangles, |t| single_bone(g, edit, n == n_old, t[0])),
++        false => meshlets(&edit.triangles),
++    });
+     let index = match (&cut, positions_same) {
+         (Some(cut), _) => {
+-            // Bit 30 of the first word adds per-meshlet words after the vertex list: each
+-            // meshlet's one bone, or 0xFFFF where its vertices name more than one.
+-            let bones = old_index
+-                .get(3)
+-                .is_some_and(|b| b & 0x40 != 0)
++            let bones = per_meshlet_bones
+                 .then(|| meshlet_bones(cut, |v| single_bone(g, edit, n == n_old, v)));
+             let words = index_words(cut, &decoded, bones.as_deref()).map_err(Refused)?;
+             Some(

@@ -1,0 +1,69 @@
+{
+  "name": "Asterope GZ (Karin)",
+  "about": "Donor car: the Karin Asterope GZ (`asterope2_hi`). The imported car replaces its body; its wheels, handling and collision stay.",
+  "game": {
+    "title_id": "PPSA38500",
+    "version": "01.002.001"
+  },
+  "archive": {
+    "name": "vehicles_cars_sedan.rpf",
+    "app0_path": "data/levels/americas/vehicles/vehicles_cars_sedan.rpf",
+    "container": "levels_concat.rpf",
+    "offset": 195211042528,
+    "size": 879892080,
+    "sha256": "17ec41e75b1bec4b21fa940887c0c197e220ba46408a89b6f2d6d3f783550414"
+  },
+  "fragment": "hash_3c919a34a83711bc",
+  "bone": "bodyshell",
+  "budgets": {
+    "paint": "11070:18940",
+    "paintdoor": "8510:13470",
+    "trim_a": "27310:26960",
+    "trim_b": "11440:12580",
+    "trimdoor": "5740:5720",
+    "glass": "2110:2740",
+    "lamps": "5520:6180",
+    "lens_r": "2120:2660",
+    "lens_f": "410:590",
+    "int_a": "10460:12270",
+    "int_b": "7680:9420"
+  },
+  "transplant": [
+    "put=1.0:paint",
+    "style=1.0:1.0:>0.95",
+    "put=0.0:paintdoor",
+    "style=0.0:1.0:>0.95",
+    "put=2.1:trim_a",
+    "style=2.1:2.1:<-0.15",
+    "put=1.1:trim_b",
+    "style=1.1:2.1:<-0.15",
+    "put=0.1:trimdoor",
+    "style=0.1:2.1:<-0.15",
+    "put=0.10:glass",
+    "style=0.10:0.10:>-5",
+    "bonestyle=glass:0.10",
+    "put=0.4:lamps",
+    "style=0.4:0.4:>-5",
+    "bonestyle=lamp:0.4",
+    "put=0.8:lens_r",
+    "style=0.8:0.8:>-5",
+    "put=0.9:lens_f",
+    "style=0.9:0.9:>-5",
+    "bonestyle=lens:0.8",
+    "put=2.3:int_a",
+    "style=2.3:2.3:>-5",
+    "put=0.3:int_b",
+    "style=0.3:0.3:>-5",
+    "empty=0.2,0.5,0.6,0.7,0.11,1.2,1.3,1.4,1.5,2.0,2.2,2.4,2.5,2.6,2.7,2.8,2.9,2.10,2.11,2.12"
+  ],
+  "blank_parts": {
+    "regex": "^asterope2_",
+    "except": ["asterope2_hi", "asterope2", "asterope2_mid"]
+  },
+  "axles": [
+    1.4439,
+    -1.3265,
+    -0.1717
+  ],
+  "notes": "Slots mapped from the Tulip's by shader and part (2026-12-09). No grill bone, so chrome trim gets the trim look. Untested in game."
+}

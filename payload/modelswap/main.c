@@ -1,7 +1,7 @@
 /* vimod modelswap: an edited car model written over the one the running game has loaded.
  *
  * Start GTA VI, go near the car (its high-detail model must be loaded), then send this to the
- * ELF loader. The patch (patch.bin, from tools/make_model_patch.py) is a list of 64-byte windows
+ * ELF loader. The patch (patch.bin, from tools/research/make_model_patch.py) is a list of 64-byte windows
  * of the model's body: original bytes and edited bytes. The payload scans the game's readable
  * memory for each window's original bytes and writes the edited bytes where a window matches
  * exactly. A window the game changed while loading (a pointer, say) matches nowhere and is left

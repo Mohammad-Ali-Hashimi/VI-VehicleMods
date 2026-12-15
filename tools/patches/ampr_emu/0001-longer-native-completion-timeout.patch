@@ -1,0 +1,13 @@
+diff --git a/src/ampr_emu_apr_reactor.cpp b/src/ampr_emu_apr_reactor.cpp
+index 13c3fb9..6952ee2 100644
+--- a/src/ampr_emu_apr_reactor.cpp
++++ b/src/ampr_emu_apr_reactor.cpp
+@@ -1475,7 +1475,7 @@ private:
+     // Asset-streaming native work must make bounded progress. WaitOnCounter and
+     // intentionally deferred gates are not exempt: a missing checkpoint after
+     // this deadline is an unrecoverable lane failure.
+-    static constexpr uint64_t kNativeCompletionTimeoutNs = 10000000000ull;
++    static constexpr uint64_t kNativeCompletionTimeoutNs = 120000000000ull; // vimod: 10 s aborted when a payload paused the game to install (scripthook-vi)
+     static constexpr uint32_t kFdCacheMaintenanceBusyStride = 256u;
+ #if AMPR_EMU_FD_CACHE_IDLE_CLOSE_NS != 0
+     static constexpr uint64_t kFdCacheMaintenanceIntervalNs =

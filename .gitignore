@@ -12,3 +12,4 @@ payload/**/*.elf
 __pycache__/
 payload/modelswap/*.bin
 payload/modelswap/findstr.h
+vimod.env

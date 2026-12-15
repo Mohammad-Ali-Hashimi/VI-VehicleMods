@@ -1,0 +1,383 @@
+# Cut a detailed car model (.glb / .gltf / .blend) into a donor's geometry-slot groups, by part.
+#
+#   blender -b --factory-startup --disable-autoexec --python tools/import/model_car_groups.py -- \
+#       <model> <model map .json> <out dir> group=max_verts:max_tris ...
+#
+# The model map (tools/import/models/*.json) gives each material a role (paint, black, chrome, accent,
+# glass, lens, lamp, interior, engine, underside, drop) and boxes for the moving parts (doors, mirrors,
+# bonnet, boot). The model must be split by panel into loose pieces: a piece goes wholly to one part,
+# nothing is cut through. Each part (part + bone + finish) is welded and thinned on its own, slivers
+# made by the thinning are dropped, and each group is saved as <out>/<group>.npz (pos, nrm, uv, idx,
+# tag, tags) for tools/import/transplant_groups.py, tags "<finish>@b.<bone>".
+# Frame of the output: the donor's (X right, +Y front, Z up), wheel hubs on the donor's wheel bones
+# (VIMOD_DONOR_AXLES = front y, rear y, hub z; half track unused), scaled uniformly to the wheelbase.
+# Also writes <out>/hinges.json: where the doors' and the boot's hinges are on the new body.
+import json
+import math
+import os
+import sys
+
+import bmesh
+import bpy
+import mathutils
+import numpy as np
+from mathutils.bvhtree import BVHTree
+
+args = sys.argv[sys.argv.index("--") + 1:]
+src, map_path, out_dir = args[:3]
+budgets = {k: tuple(int(x) for x in v.split(":")) for k, v in (a.split("=") for a in args[3:])}
+CM = json.load(open(map_path))
+P = CM["parts"]
+AXLES = [float(x) for x in os.environ.get("VIMOD_DONOR_AXLES", "1.470,-1.476,-0.0525").split(",")]
+os.makedirs(out_dir, exist_ok=True)
+
+# ---- load and put in the model frame (metres, +Y front, Z up) --------------------------------------
+bpy.ops.wm.read_factory_settings(use_empty=True)
+if src.endswith(".blend"):
+    bpy.ops.wm.open_mainfile(filepath=src)
+else:
+    bpy.ops.import_scene.gltf(filepath=src)
+imp = CM.get("import", {})
+M0 = mathutils.Matrix.Rotation(math.radians(imp.get("turn_z_deg", 0)), 4, "Z") @ mathutils.Matrix.Scale(imp.get("scale", 1), 4)
+
+wheel_objs, hubs = set(), []
+for name in CM["wheels"]["empties"]:
+    e = bpy.data.objects[name]
+    hubs.append(M0 @ e.matrix_world.translation)
+    for c in e.children_recursive:
+        wheel_objs.add(c.name)
+front = [h for h in hubs if h.y > 0]
+rear = [h for h in hubs if h.y < 0]
+fy, ry = sum(h.y for h in front) / len(front), sum(h.y for h in rear) / len(rear)
+hz = sum(h.z for h in hubs) / len(hubs)
+SCALE = (AXLES[0] - AXLES[1]) / (fy - ry)
+# model frame -> donor frame
+FIT = (mathutils.Matrix.Translation((0, (AXLES[0] + AXLES[1]) / 2, AXLES[2])) @ mathutils.Matrix.Scale(SCALE, 4)
+       @ mathutils.Matrix.Translation((0, -(fy + ry) / 2, -hz)))
+print(f"wheelbase {fy - ry:.3f} m -> {AXLES[0] - AXLES[1]:.3f} m: scale {SCALE:.4f}; hub z {hz:.3f}")
+
+
+def role_of(key):
+    for pat, role in CM["materials"]:
+        if pat in key:
+            return role
+    return "black"
+
+
+# ---- loose pieces ----------------------------------------------------------------------------------
+pieces = []  # dict(obj, role, tris (n,3,3) model frame, bbox)
+for ob in [o for o in bpy.data.objects if o.type == "MESH"]:
+    if ob.name in imp.get("drop_objects", []) or ob.name in wheel_objs:
+        continue
+    mat = ob.data.materials[0].name if ob.data.materials else ""
+    key = ob.name + "|" + mat
+    role = role_of(key)
+    if role == "drop":
+        continue
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.transform(M0 @ ob.matrix_world)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    seen = set()
+    for f in bm.faces:
+        if f in seen:
+            continue
+        stack, comp = [f], []
+        seen.add(f)
+        while stack:
+            g = stack.pop()
+            comp.append(g)
+            for e in g.edges:
+                for h in e.link_faces:
+                    if h not in seen:
+                        seen.add(h)
+                        stack.append(h)
+        tris = np.array([[tuple(v.co) for v in g.verts] for g in comp], np.float64)
+        flat = tris.reshape(-1, 3)
+        pieces.append({"obj": ob.name, "role": role, "tris": tris, "lo": flat.min(0), "hi": flat.max(0)})
+    bm.free()
+print(f"{len(pieces)} pieces, {sum(len(p['tris']) for p in pieces)} triangles")
+
+
+def within(v, rng):
+    return rng[0] <= v <= rng[1]
+
+
+def part_of(pc):
+    lo, hi, role = pc["lo"], pc["hi"], pc["role"]
+    c = (lo + hi) / 2
+    one_side = lo[0] * hi[0] >= 0 or min(abs(lo[0]), abs(hi[0])) < 0.02
+    ax0, ax1 = sorted((abs(lo[0]), abs(hi[0])))
+    side = "d" if c[0] < 0 else "p"
+    m = P["mirror"]
+    if one_side and ax1 > m["abs_x_min"] and within(c[1], m["centre_y"]) and within(c[2], m["centre_z"]):
+        return "mirror_" + side
+    d = P["door"]
+    if (one_side and not any(s in pc["obj"] for s in d.get("not_objects", []))
+            and ax0 >= d["abs_x"][0] and ax1 <= d["abs_x"][1]
+            and (ax0 >= d["inner_x_or_long"][0] or hi[1] - lo[1] > d["inner_x_or_long"][1])
+            and lo[1] >= d["y"][0] and hi[1] <= d["y"][1] and lo[2] >= d["z"][0] and hi[2] <= d["z"][1]):
+        return "door_" + side
+    b = P["boot"]
+    if max(abs(lo[0]), abs(hi[0])) <= b["abs_x_max"] and lo[1] >= b["y"][0] and hi[1] <= b["y"][1] and lo[2] >= b["z_min"]:
+        return "boot"
+    n = P["bonnet"]
+    if (role in n["roles"] and lo[1] >= n["y_min"] and lo[2] >= n["z_min"] and hi[0] - lo[0] > n["min_width"]
+            and abs(c[0]) < n["abs_centre_x_max"]):
+        return "bonnet"
+    return "body"
+
+
+for pc in pieces:
+    pc["part"] = part_of(pc)
+
+# boot: only pieces near the hatch's top surface (the luggage tub under a glass hatch stays)
+cand = [pc for pc in pieces if pc["part"] == "boot"]
+if cand:
+    verts, polys = [], []
+    for pc in cand:
+        for t in pc["tris"]:
+            polys.append([len(verts), len(verts) + 1, len(verts) + 2])
+            verts += [mathutils.Vector(x) for x in t]
+    tree = BVHTree.FromPolygons(verts, polys)
+    for pc in cand:
+        pts = np.unique(pc["tris"].reshape(-1, 3), axis=0)
+        near = 0
+        for x in pts:
+            hit = tree.ray_cast(mathutils.Vector((x[0], x[1], 5.0)), mathutils.Vector((0, 0, -1)))
+            near += hit[0] is None or x[2] >= hit[0].z - P["boot"]["surface"]
+        if near < 0.7 * len(pts):
+            pc["part"] = "body"
+
+# ---- group, finish and bone of each piece ------------------------------------------------------------
+LR = lambda x: "l" if x < 0 else "r"          # noqa: E731
+DP = lambda x: "dside" if x < 0 else "pside"  # noqa: E731
+TRIM = ("black", "chrome", "accent")
+
+
+def place(pc):
+    """(group, finish, bone) of a piece, or None to drop it."""
+    role, part, lo, hi = pc["role"], pc["part"], pc["lo"], pc["hi"]
+    c = (lo + hi) / 2
+    if part.startswith(("door_", "mirror_")):
+        bone = ("door_%s_f" % DP(c[0])) if part.startswith("door_") else ("mirror_" + LR(c[0]))
+        if role == "paint":
+            return "paintdoor", "paint", bone
+        if role == "glass":
+            # door windows: dark trim on the door bone. Glass-shader vertices on a door or boot bone make the
+            # game's glass system throw fanned dark sheets when the part opens (2026-12-10). Mirror glass: chrome
+            return ("trimdoor", "black", bone) if part.startswith("door_") else ("trimdoor", "chrome", bone)
+        if role in ("lamp", "lens"):
+            return "trimdoor", "chrome", bone
+        return "trimdoor", role if role in TRIM else "black", bone
+    if part in ("bonnet", "boot"):
+        bone = part + "_mesh"
+        if role == "paint":
+            return "paint", "paint", bone
+        if role == "glass":
+            return "trim_b", "black", bone  # see the door windows above
+        return "trim_b", role if role in TRIM else "black", bone
+    if role == "paint":
+        return "paint", "paint", "bodyshell"
+    if role in TRIM:
+        return ("trim_a" if hi[2] <= P["underside_z_max"] else "trim_b"), role, "bodyshell"
+    if role == "underside":
+        return "trim_a", "black", "chassis"
+    if role == "engine":
+        return "trim_a", "black", "chassis"
+    if role == "lamp":
+        if c[1] > P["lamp_y"][0]:
+            return "lamps", "lamp", "headlight_" + LR(c[0])
+        if c[1] < P["lamp_y"][1]:
+            return "lamps", "lamp", "taillight_" + LR(c[0])
+        return "int_a", "int", "Interior"   # cabin displays and lights
+    if role in ("glass", "lens"):
+        if c[1] > P["lens_front_y_min"]:
+            return "lens_f", "lens", f"headlight_{LR(c[0])}_glass"
+        if c[1] < P["lens_rear_y_max"]:
+            return "lens_r", "lens", f"taillight_{LR(c[0])}_glass"
+        return "glass", "glass", "bodyshell"
+    if role == "interior":
+        s = P["seats"]
+        ax0, ax1 = sorted((abs(lo[0]), abs(hi[0])))
+        in_seat = (lo[0] * hi[0] >= 0 and ax0 >= s["abs_x"][0] and ax1 <= s["abs_x"][1] and lo[1] >= s["y"][0]
+                   and hi[1] <= s["y"][1] and lo[2] >= s["z"][0] and hi[2] <= s["z"][1])
+        if in_seat:
+            return "int_b", "int", "Interior"
+        return ("int_c" if hi[2] <= P.get("floor_z_max", -1) else "int_a"), "int", "Interior"
+    return "trim_b", "black", "bodyshell"
+
+
+# a donor without a slot for a group takes it into the next one (tags keep each part on its own bone)
+FALLBACK = {"int_c": "int_a", "int_b": "int_a", "paintdoor": "paint", "trimdoor": "trim_b", "lens_f": "lens_r",
+            "lens_r": "lens_f", "trim_a": "trim_b"}
+parts = {}  # group -> tag -> list of triangle arrays (donor frame)
+FITN = np.array(FIT, np.float64)
+for pc in pieces:
+    pl = place(pc)
+    if pl is None:
+        continue
+    grp, finish, bone = pl
+    seen = set()
+    while grp not in budgets and grp in FALLBACK and grp not in seen:
+        seen.add(grp)
+        grp = FALLBACK[grp]
+    t = pc["tris"].reshape(-1, 3)
+    t = (np.c_[t, np.ones(len(t))] @ FITN.T)[:, :3].reshape(-1, 3, 3)
+    parts.setdefault(grp, {}).setdefault(f"{finish}@b.{bone}", []).append(t)
+
+# hinges on the new body (donor frame): the doors' front edge, the boot's front top edge
+hinges = {}
+for grp in ("paintdoor",):
+    for tag, ts in parts.get(grp, {}).items():
+        bone = tag.split("@b.")[1]
+        if bone.startswith("door_"):
+            a = np.concatenate(ts).reshape(-1, 3)
+            mid = a[(a[:, 2] > np.percentile(a[:, 2], 30)) & (a[:, 2] < np.percentile(a[:, 2], 70))]
+            front = mid[mid[:, 1] > mid[:, 1].max() - 0.05]
+            hinges[bone] = [float(front[:, 0].mean()), float(mid[:, 1].max()), None]
+boot = [np.concatenate(ts).reshape(-1, 3) for g in parts.values() for tag, ts in g.items() if tag.endswith("@b.boot_mesh")]
+if boot:
+    a = np.concatenate(boot)
+    fr = a[a[:, 1] > a[:, 1].max() - 0.05]
+    hinges["boot"] = [0.0, float(a[:, 1].max()), float(fr[:, 2].max())]
+bonnet = [np.concatenate(ts).reshape(-1, 3) for g in parts.values() for tag, ts in g.items() if tag.endswith("@b.bonnet_mesh")]
+if bonnet:
+    a = np.concatenate(bonnet)
+    rear = a[a[:, 1] < a[:, 1].min() + 0.05]
+    hinges["bonnet"] = [0.0, float(a[:, 1].min()), float(rear[:, 2].max())]
+json.dump({"scale": SCALE, "hinges": hinges}, open(os.path.join(out_dir, "hinges.json"), "w"), indent=1)
+print("hinges", hinges)
+
+# ---- thin each part on its own ------------------------------------------------------------------------
+
+
+def part_mesh(ts, name):
+    bm = bmesh.new()
+    for t in np.concatenate(ts):
+        vs = [bm.verts.new(p) for p in t]
+        try:
+            bm.faces.new(vs)
+        except ValueError:
+            pass
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)   # weld inside this part only
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    me.set_sharp_from_angle(angle=math.radians(35.0))
+    for poly in me.polygons:
+        poly.use_smooth = True
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def corners(ob):
+    ev = ob.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    me = ev.to_mesh()
+    me.set_sharp_from_angle(angle=math.radians(35.0))
+    me.calc_loop_triangles()
+    cn = me.corner_normals
+    key_index, pos, nrm, out = {}, [], [], []
+    for lt in me.loop_triangles:
+        tri = []
+        for li in lt.loops:
+            v = me.vertices[me.loops[li].vertex_index].co
+            nn = cn[li].vector
+            k = (round(v.x, 5), round(v.y, 5), round(v.z, 5), round(nn.x, 3), round(nn.y, 3), round(nn.z, 3))
+            i = key_index.get(k)
+            if i is None:
+                i = key_index[k] = len(pos)
+                pos.append((v.x, v.y, v.z))
+                nrm.append((nn.x, nn.y, nn.z))
+            tri.append(i)
+        out.append(tri)
+    ev.to_mesh_clear()
+    return np.array(pos, np.float64).reshape(-1, 3), np.array(nrm, np.float64).reshape(-1, 3), np.array(out, np.int64).reshape(-1, 3)
+
+
+SLIVER_EDGE = 0.8
+
+
+def slivers(pos, idx):
+    e = np.stack([np.linalg.norm(pos[idx[:, a]] - pos[idx[:, b]], axis=1) for a, b in ((0, 1), (1, 2), (2, 0))], 1)
+    longest = e.max(1)
+    area = 0.5 * np.linalg.norm(np.cross(pos[idx[:, 1]] - pos[idx[:, 0]], pos[idx[:, 2]] - pos[idx[:, 0]]), axis=1)
+    return (longest > SLIVER_EDGE) & (2 * area / np.maximum(longest, 1e-9) < longest / 15)
+
+
+def split_long(pos, nrm, idx):
+    """Halve every triangle with an edge over SLIVER_EDGE at its longest edge's midpoint until none is
+    left (wide flat panels: underbody, floor). Slivers are dropped before this, so only wide ones remain."""
+    pos, nrm, idx = list(map(tuple, pos)), list(map(tuple, nrm)), [tuple(t) for t in idx]
+    out, mids = [], {}
+    while idx:
+        t = idx.pop()
+        e = [np.linalg.norm(np.subtract(pos[t[k]], pos[t[(k + 1) % 3]])) for k in range(3)]
+        k = int(np.argmax(e))
+        if e[k] <= SLIVER_EDGE:
+            out.append(t)
+            continue
+        a, b, c = t[k], t[(k + 1) % 3], t[(k + 2) % 3]
+        key = (min(a, b), max(a, b))
+        if key not in mids:
+            mids[key] = len(pos)
+            pos.append(tuple((np.add(pos[a], pos[b])) / 2))
+            n = np.add(nrm[a], nrm[b])
+            nrm.append(tuple(n / (np.linalg.norm(n) + 1e-9)))
+        m = mids[key]
+        idx += [(a, m, c), (m, b, c)]
+    return np.array(pos).reshape(-1, 3), np.array(nrm).reshape(-1, 3), np.array(out, np.int64).reshape(-1, 3)
+
+
+def thin(ob, vb, tb):
+    mod = ob.modifiers.new("dec", "DECIMATE")
+    ratio = 1.0
+    for _ in range(24):
+        mod.ratio = ratio
+        pos, nrm, idx = corners(ob)
+        if len(pos) <= vb and len(idx) <= tb:
+            break
+        ratio *= max(0.2, min(0.97, min(vb / max(len(pos), 1), tb / max(len(idx), 1)) * 0.98))
+    return pos, nrm, idx, ratio
+
+
+report = []
+for grp, (vb, tb) in budgets.items():
+    tags = list(parts.get(grp, {}))
+    if not tags:
+        print(f"group {grp}: empty")
+        continue
+    obs = {t: part_mesh(parts[grp][t], f"{grp}:{t}") for t in tags}
+    full = {t: corners(obs[t]) for t in tags}
+    nv = sum(len(f[0]) for f in full.values())
+    nt = sum(len(f[2]) for f in full.values())
+    # each part gets the share of the budget its size asks for; small parts are left whole when they can be
+    k = min(1.0, 0.98 * vb / nv, 0.98 * tb / nt)  # 2% left for splitting wide triangles
+    P_, N_, I_, T_ = [], [], [], []
+    at = 0
+    for ti, t in enumerate(tags):
+        fv, ft = len(full[t][0]), len(full[t][2])
+        pos, nrm, idx, ratio = thin(obs[t], max(3, int(fv * k)), max(1, int(ft * k)))
+        bad = slivers(pos, idx)
+        idx = idx[~bad]
+        n_before = len(idx)
+        pos, nrm, idx = split_long(pos, nrm, idx)
+        split = len(idx) - n_before
+        used = np.unique(idx)
+        remap = np.full(len(pos), -1)
+        remap[used] = np.arange(len(used))
+        P_.append(pos[used]); N_.append(nrm[used]); I_.append(remap[idx] + at); T_.append(np.full(len(used), ti))
+        at += len(used)
+        report.append(f"  {grp:9s} {t:34s} {ft:6d} -> {len(idx):6d} tris (ratio {ratio:.2f}, {int(bad.sum())} slivers dropped"
+                      + (f", {split} triangles added splitting wide ones" if split else "") + ")")
+    pos, nrm, idx, tag = np.concatenate(P_), np.concatenate(N_), np.concatenate(I_), np.concatenate(T_)
+    # the budget is shared out by rounding down, so this always fits; check anyway
+    assert len(pos) <= vb and len(idx) <= tb, (grp, len(pos), len(idx))
+    np.savez(os.path.join(out_dir, grp + ".npz"), pos=pos.astype(np.float32), nrm=nrm.astype(np.float32),
+             uv=np.zeros((len(pos), 2), np.float32), idx=idx.astype(np.uint32), tag=tag.astype(np.uint8), tags=np.array(tags))
+    print(f"group {grp}: {nt} -> {len(idx)} tris, {nv} -> {len(pos)} verts (budget {vb}:{tb})")
+print("\n".join(report))
+unbudgeted = set(parts) - set(budgets)
+if unbudgeted:
+    print("no budget (dropped):", {g: sum(len(np.concatenate(v)) for v in parts[g].values()) for g in unbudgeted})

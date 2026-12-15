@@ -6,10 +6,15 @@
 #     rust:1-bookworm sh /work/tools/build-openrage.sh
 # Output: bin/openrage-cli
 set -e
-[ -d /work/third_party/openrage ] || git clone --depth 1 https://github.com/ragetools/openrage /work/third_party/openrage
+# The commit our patches are made against
+OPENRAGE_COMMIT=37d357b954c128e85c2051c4828a5ed047779102
+if [ ! -d /work/third_party/openrage ]; then
+  git clone https://github.com/ragetools/openrage /work/third_party/openrage
+  git -C /work/third_party/openrage checkout -q $OPENRAGE_COMMIT
+fi
 cd /work/third_party/openrage
-# Our fixes on top of upstream (tools/openrage-patches); skipped when already applied
-for p in /work/tools/openrage-patches/*.patch; do
+# Our fixes on top of upstream (tools/patches/openrage); skipped when already applied
+for p in /work/tools/patches/openrage/*.patch; do
   if git apply --check "$p" 2>/dev/null; then git apply "$p"; echo "applied $(basename "$p")"; fi
 done
 apt-get update -qq >/dev/null && apt-get install -y -qq pkg-config libssl-dev cmake clang libasound2-dev libudev-dev >/dev/null 2>&1 || true

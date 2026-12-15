@@ -1,17 +1,18 @@
-# Findings (2026-12-02, updated 2026-12-03)
+# Findings (2026-12-02, updated 2026-12-09)
 
 ## Summary
 
-- **Works in game:** handling edits in the running game's memory (`payload/carmass`). The Ganado's
-  steering and brakes changed visibly. See "Memory edit in the running game".
-- **Works offline:** car models out of the archives as glTF, and an edited model (vertices moved)
-  back into a patched archive copy with every table byte-identical. Needs our openrage patch
-  (`tools/openrage-patches/`). See "Car models" and the two sections after it.
-- **Blocked:** the game reads its archives through kernel APR, which takes files only from its own
-  pkg. Every attempt to swap in an archive from outside crashed at startup, even with an unchanged
-  copy. See "Why the redirect crashes".
-- **Not possible yet:** models with new triangles (unknown meshlet words), and brand-new cars.
-- Step-by-step commands: [workflow.md](workflow.md).
+- **Works in game (2026-12-08):** a GTA V add-on car (a BMW i8) in place of the '72 Tulip's body.
+  The game loads a changed archive through the AMPR emulator (ampr_emu, our build) and a
+  ShadowMount+ backport. See "AMPR emulator with an index" and "BMW i8 on the Tulip".
+- **One command for it (2026-12-09):** `tools/import/import_car.py` runs the whole chain; it
+  rebuilt the i8 archive byte for byte. Guide: [importing-cars.md](importing-cars.md).
+- **Works in game:** handling edits in the running game's memory (`payload/carmass`).
+- **Not yet:** the car's own textures and collision, spawning a car on demand, a new car next to
+  the stock ones.
+- The sections below are in the order things were found. Early ones describe blockers that later
+  sections got past ("The blockers", "Why the redirect crashes").
+- Lower-level commands: [workflow.md](workflow.md).
 
 ## The game on the console
 
@@ -123,7 +124,7 @@
 
 ## AMPR emulator with an index: the game boots (2026-12-07)
 
-- Setup: our ampr_emu 0.4.2.1 build in `/data/shadowmount/fakelib/libSceAmpr.sprx`, plus `ampr_emu.index` (AMPRIDX3 format, 182 files, built over FTP by `tools/build_ampr_index_ftp.py`) as a ShadowMount+ backport in `/data/homebrew/backports/PPSA38500/`. ShadowMount+ 1.7beta12 is running, with no frame gen. VI-Patch was running.
+- Setup: our ampr_emu 0.4.2.1 build in `/data/shadowmount/fakelib/libSceAmpr.sprx`, plus `ampr_emu.index` (AMPRIDX3 format, 182 files, built over FTP by `tools/console/build_ampr_index_ftp.py`) as a ShadowMount+ backport in `/data/homebrew/backports/PPSA38500/`. ShadowMount+ 1.7beta12 is running, with no frame gen. VI-Patch was running.
 - Result: GTA VI gets past the old startup assert and reaches the game. This is the first time the game has started with the emulator in place.
 - Run 1 sat on a black screen, at about 1 lookup per second. Cause: debug-log critical lines wait up to 500 ms (`AMPR_EMU_DEBUG_LOG_CRITICAL_SYNC_WAIT_US`) for a flush to `/app0/ampr_emu.log`, which is read-only. Our earlier path change in `ampr_debug_log.cpp` had no effect, because `ampr_emu_config.h` defines the path first.
 - Fix (run 2): build in `evo-player/ps5-dev:llvm18-sdk-v0.42-radv` with `make -B AMPR_DEBUG_LOG=1 'LOG_DEFINES=-DAMPR_EMU_DEBUG_LOG=1 -DAMPR_EMU_COMMAND_LOG=0 -DAMPR_EMU_DEBUG_LOG_CRITICAL_SYNC_FSYNC=0'`. The `ps5-payload-sdk-pldmgr` image has no C++ headers. With this build, startup took about 70 s while klog printed every miss. The old build is kept as `game/ampr/libSceAmpr.debugwait.sprx`.
@@ -136,7 +137,7 @@
 - The loose probes are the nested archives of `levels_concat.rpf`. A nested entry's hash is `hash64(path without "data/" and without ".rpf")`, and 2,045 of its 2,049 entries match a probed path. The Ganado's archive (nested `0x0e0300ff2423460c`) is `data/levels/americas/vehicles/vehicles_cars_pickup.rpf`. The others: `_muscle` = `0x02cfaa745d57428e`, `_sedan` = `0x53d561442fb2f882`, `_suv` = `0x2b265ea9ca3170d7`, `vehicles_vans` = `0x1e29914d5535f94c`.
 - Downloaded it (1,475,341,072 bytes) from `levels_concat.rpf` at offset 193,735,701,456, with the game at the menu and the emulator off, in 32 MB FTP pieces. One long `RETR` while the emulator was running stalled at 443 MB. It hung ftpsrv and then the whole console (a power-button restart was needed).
 - Patched with `rpf9 import <orig> --from game/ampr/serve/from --out game/ampr/patched --exe game/eboot.self.bin`. `--out` must be outside the archive's folder, and the key snapshot needs `eboot.self.bin`. One chunk changed (7,731,888 bytes).
-- Served it as a ShadowMount+ backport at `/data/homebrew/backports/PPSA38500/data/levels/americas/vehicles/vehicles_cars_pickup.rpf`, with `ampr_emu.index` extended by `tools/add_ampr_index_entry.py` (183 entries).
+- Served it as a ShadowMount+ backport at `/data/homebrew/backports/PPSA38500/data/levels/americas/vehicles/vehicles_cars_pickup.rpf`, with `ampr_emu.index` extended by `tools/console/add_ampr_index_entry.py` (183 entries).
 - Result: in that launch the emulator logged 2,492 misses instead of 2,493. The pickup archive was resolved, and the game ran without a crash. Whether the changed model shows is not confirmed yet: the screenshot showed a muscle car, not a Ganado.
 - Model variants (`game/ampr/serve/from/...`): roof +0.25 m, +1.5 m, and now flattened (z > 0.70 m scaled to 10%, roof top 0.971 -> 0.727 m), all on the same 6,045 vertices.
 
@@ -179,7 +180,7 @@
 
 - Changing handling in the running game's memory avoids the archive and APR problem entirely:
   the game starts from its own untouched files, then a payload edits the loaded values.
-- `payload/carmass` (send with `python tools/ps5.py send payload/carmass/ganado.elf`; build
+- `payload/carmass` (send with `python tools/console/ps5.py send payload/carmass/ganado.elf`; build
   with `OUT=ganado sh payload/build.sh carmass`, `-DRESTORE` for the undo build):
   - finds the game process (`eboot.bin`; the console's `kinfo_proc` is larger than the SDK's,
     so step by `ki_structsize`), walks its vm map (entries: next +0x08, left +0x10, start +0x20,
@@ -196,7 +197,7 @@
 - Result: fMass 5000 was not noticeable to the player; fSteeringLock 0.12 plus fBrakeForce 0.02
   was clearly visible in game ("steering barely turns"). The change applies to a Ganado entered
   after the edit; restarting the game undoes it.
-- `tools/ps5.py`: send / klog / get / ports, standard-library Python (Git Bash has no `nc`),
+- `tools/console/ps5.py`: send / klog / get / ports, standard-library Python (Git Bash has no `nc`),
   adapted from the EVO Player tools.
 
 ## Car models (2026-12-03)
@@ -227,7 +228,7 @@
 
 ## Car models convert to glTF (2026-12-03)
 
-- Patch `tools/openrage-patches/0001-export-stored-fragments.patch` (applied by
+- Patch `tools/patches/openrage/0001-export-stored-fragments.patch` (applied by
   `tools/build-openrage.sh`): `rpf9 export --as open` now converts resources an archive stores as
   they are (car fragments). Their bytes state no end, so the scan refused them; the nested row
   states both sections (`virtual_size & ~0xF`, `flags & ~0xF`, checked against `stored_pages`),
@@ -247,7 +248,7 @@
   0.25 m: 6,045 vertices), imported with `rpf9 import --from <dir> --out <dir2>`, exported again
   from the patched copy: same 118,807 vertices, roof top 0.971 -> 1.221 m. Patched copy keeps
   every table byte-identical (same size, 1 chunk of 7,731,888 bytes changed).
-- openrage changes (all in `tools/openrage-patches/0001-export-stored-fragments.patch`):
+- openrage changes (all in `tools/patches/openrage/0001-export-stored-fragments.patch`):
   - export and import read raw-stored fragments through their nested row's section sizes;
   - import writes a raw-stored row back raw (virtual then physical section, padded to the row's
     sizes) instead of as zlib blocks;
@@ -266,7 +267,7 @@
 ## Model swap in memory: models are not visible (2026-12-03)
 
 - Idea: like the handling edit, write the edited Ganado model over the loaded one in memory.
-  `payload/modelswap` (with `tools/make_model_patch.py`: 17,607 changed 64-byte windows of the
+  `payload/modelswap` (with `tools/research/make_model_patch.py`: 17,607 changed 64-byte windows of the
   `ganado_hi` body, old and new bytes) scans the game's memory for each window's old bytes.
 - Result: no window found. Diagnostics (`-DPROBE`, unchanged samples of `ganado` and `ganado_hi`;
   `-DFINDTEXT`, text search), with the player sitting in Jason's Ganado:
@@ -299,7 +300,7 @@
 
 ## A downloaded car made game-ready in Blender (2026-12-03)
 
-- `tools/make_game_ready.py` (headless Blender, `--disable-autoexec`, so a file's embedded
+- `tools/blender/make_game_ready.py` (headless Blender, `--disable-autoexec`, so a file's embedded
   scripts never run; it also drops them from the output) turns a car `.blend` into GTA's layout:
   subdivision removed, transforms applied, facing +Y with Z up, origin between the axles at axle
   height, wheels split into `wheel_lf/rf/lr/rr` (left = -X) with their origin at the hub, the rest
@@ -313,13 +314,13 @@
 - Not in the game: GTA VI cars also need collision, a skeleton with door/bonnet/boot bones, LODs,
   GTA's shaders and textures, and vehicle metadata; and the archive loading and meshlet blockers
   above still apply.
-- `tools/add_vehicle_rig.py` (template: the Ganado `_hi` glTF) then gave the Suzuki:
+- `tools/blender/add_vehicle_rig.py` (template: the Ganado `_hi` glTF) then gave the Suzuki:
   - the Ganado's full skeleton, 314 bones with the same names and parents (chassis, bodyshell,
     door_dside_f/door_pside_f and their droop bones, bonnet, boot, wheel_* with their _drive and
     suspension bones, seats, steering wheel, lights, plates, windows, mod attach points ...),
     each placed by section (between the axles by wheelbase, overhangs by their own lengths, width
     and height by the body), the wheel bones exactly on the hubs. Checked visually
-    (`tools/render_rig.py`): doors hinge at the front door edge, steering wheel on the driver's
+    (`tools/blender/render_rig.py`): doors hinge at the front door edge, steering wheel on the driver's
     side (-X), lights and plates at the ends;
   - rigid skinning of each part to its bone;
   - LODs of 40,000 / 10,000 / 2,500 triangles (`evitara_lod1..3`);
@@ -329,7 +330,7 @@
   (the source model has them merged), so they cannot open; GTA's shaders and texture packs; the
   vehicle metadata (handling, vehicles meta, carcols); and the two blockers (writing new
   triangles, loading a changed archive).
-- Collision check (`tools/check_collision.py`): body vertices outside the hull 5.8%, by at most
+- Collision check (`tools/blender/check_collision.py`): body vertices outside the hull 5.8%, by at most
   9 mm; hull surface to body median 4 mm, 90% within 7.6 cm, 8% of the surface more than 10 cm
   off the body (wheel arches, which the hull spans over the wheels, and the panoramic roof glass,
   which is in `glass`, not `bodyshell`). The dark patches in the render are the hull lying on the
@@ -367,7 +368,7 @@
 - 0x8C blend indices (only Ganado geometry 10, 234 vertices): bits 12-31 of a new vertex copy the
   nearest kept vertex's; the index comes from the edit.
 - glTF reader takes three colour sets (`COLOR_0..2`, channels 24-26).
-- Test (`tools/plus_one_vertex.py`: one extra vertex in every geometry): all 33 geometries of
+- Test (`tools/research/plus_one_vertex.py`: one extra vertex in every geometry): all 33 geometries of
   `ganado_hi` encode. The result does not fit in place (physical 7.36 MB -> 15.4 MB) because a
   buffer that grows is appended at the end; one that fits is written in its old slot. So a new car
   must keep each geometry's buffers within the old ones (the Suzuki: 86k vertices vs 119k).
@@ -407,8 +408,8 @@ Check on 2026-12-07: still no tool that imports a vehicle model, on any platform
 
 - Target: Declasse Tulip `tulip_hi` (`hash_c414b4a1b312090f`, 3 models, 27 geometries). Its wheels are not in this model: they come from the wheel bones (`wheel_lf` (-0.832, 1.470, -0.063), `wheel_lr` (-0.812, -1.476, -0.042); wheelbase 2.946 m, front +Y). So a new body goes over the Tulip's own wheels.
 - Geometries by role (lod0): m1 g0 body paint (bodyshell, wings, bumpers), m1 g1 trim and grille, m0 g0/g1 doors, m0 g3 lamps, m0 g8/g9 tail- and headlight glass, m0 g10 windows, m0 g4/g5 door cards, seats and steering wheel, m2 g1 underside, engine and axles, m2 g3 dashboard and interior, m2 g4 floor.
-- `tools/suzuki_groups.py` (headless Blender) cuts `evitara.blend` into paint, trim, glass and lights. It stretches the length by 1.0952 to match the wheelbase (2.69 -> 2.946 m), moves the body to the axle height (-0.0525), and decimates each group to vertex and triangle budgets.
-- `tools/transplant_groups.py` writes the groups into geometries (every vertex bound to `bodyshell`, tangents from the normals, the old most common colour, UVs wrapped into -4..4) and empties the parts that would show through (one 1 mm triangle).
+- `tools/research/suzuki_groups.py` (headless Blender) cuts `evitara.blend` into paint, trim, glass and lights. It stretches the length by 1.0952 to match the wheelbase (2.69 -> 2.946 m), moves the body to the axle height (-0.0525), and decimates each group to vertex and triangle budgets.
+- `tools/import/transplant_groups.py` writes the groups into geometries (every vertex bound to `bodyshell`, tangents from the normals, the old most common colour, UVs wrapped into -4..4) and empties the parts that would show through (one 1 mm triangle).
 - Fit in place: counts below the old ones are not enough, because the meshlet data of the new triangles packs worse. The first try (paint 23.9k triangles, trim 19.8k) gave 8.13 MB against the row's 7.59 MB. Final: paint 10.5k vertices / 19.4k triangles, trim 10.1k / 14.5k, glass 667 / 1.2k, lights 1.4k / 2.5k. That fits in place: one chunk of 8,021,536 bytes.
 - Re-exported from the patched archive and rendered: the e Vitara body is intact ([img/tulip_suzuki_render_side.png](img/tulip_suzuki_render_side.png)).
 - Known limits: collision, physics and the low LOD `tulip` are still the Tulip's; the doors do not open (body bound to `bodyshell`); textures and shaders are the Tulip's (paint colour applies, the Suzuki's UVs only place the Tulip's maps); the interior is the Tulip's.
@@ -431,19 +432,19 @@ Check on 2026-12-07: still no tool that imports a vehicle model, on any platform
 - Shader names are joaat hashes (`openrage-cli hash`): E029BF8E vehicle_paint3, F9FB7331 vehicle_paint1, D963B58B vehicle_mesh, 1FA3ECEE vehicle_detail2, E515A6E7 vehicle_lightsemissive, 7C98D207 vehicle_vehglass, FFE6FBEA vehicle_badges, 1D5F09CE vehicle_tire, 2A92AEE4 vehicle_interior2, 0F8BD089 vehicle_dash_emissive, 8A7A2BEF vehicle_licenseplate.
 - Vertex colours are ambient occlusion only. The colour of trim parts comes from `clr`, a 256x256 swatch atlas (greys, white, red, dark red, black, blue): a face's colour is the swatch its UVs sit on. `openrage-cli deflate` gives the raw `.ytd`; the texture headers (name pointer at +0x28, size at +0x50, format at +0x58, data at +0x70) give `clr` as A8R8G8B8, written out as a PNG.
 - **More room than the Suzuki used.** Each Tulip geometry keeps its own buffers, so a slot that is emptied is room lost. The i8 fills every big slot by shader: paint 1.0 (body) and 0.0 (doors); trim 2.1, 1.1 and 0.1 (the underside slot alone held 36k vertices); glass 0.10; lamps 0.3; lamp lenses 0.8 (rear) and 0.9 (front); interior 2.3 and 0.5. About 98k triangles in all (Suzuki: about 38k), and it fits in place (one chunk of 8,021,536 bytes).
-- `tools/gta5_car_groups.py` (headless Blender) reads the .glb itself and gives each triangle a group, a finish and a Tulip bone:
+- `tools/import/gta5_car_groups.py` (headless Blender) reads the .glb itself and gives each triangle a group, a finish and a Tulip bone:
   - group from the shader and the source bone: paint on door bones goes to the door paint slot; lamp faces that look out of the car go to the lamp slot, and their housings go to trim on the same bone; glass on a lamp bone goes to the lens slots; interior bones and textures inside a cabin box (seats to steering wheel) go to the interior;
   - finish of `clr` trim from its swatch: white -> chrome, blue or red -> accent, the rest black;
   - bone: the source bone's Tulip namesake (`door_dside_f`, `window_lf`, `handle_*`, `boot`, `steeringwheel`, `headlight_l`, `indicator_lf`, `taillight_*`, `brakelight_*`, `reversinglight_*`, lens `*_glass`), else `bodyshell`. Tags are `<finish>@b.<bone>`.
   - Wheels, tyres and the plate are dropped (the Tulip's wheels stay).
-- `tools/transplant_groups.py` now binds a tag's `b.<bone>` part to that bone. `bonestyle=<finish>:<m.p>` gives it the look of the Tulip vertices on the same bone (each lamp gets its own lamp's look). Styles are read from the car as it was, so a slot can be styled from one that this run has already replaced.
+- `tools/import/transplant_groups.py` now binds a tag's `b.<bone>` part to that bone. `bonestyle=<finish>:<m.p>` gives it the look of the Tulip vertices on the same bone (each lamp gets its own lamp's look). Styles are read from the car as it was, so a slot can be styled from one that this run has already replaced.
 - Commands:
   ```
   VIMOD_TULIP_GLTF=<tulip export>/hash_c414b4a1b312090f.gltf blender -b --factory-startup --disable-autoexec \
-    --python tools/gta5_car_groups.py -- game/custom/i8/i8_hi.glb game/custom/i8/clr.png game/custom/i8/groups \
+    --python tools/import/gta5_car_groups.py -- game/custom/i8/i8_hi.glb game/custom/i8/clr.png game/custom/i8/groups \
     paint=12500:19000 paintdoor=2400:3900 trim_a=23000:24000 trim_b=12500:14500 trimdoor=8400:9400 glass=950:1100 \
     lamps=2300:2300 lens_r=1250:1500 lens_f=400:490 int_a=5000:6000 int_b=5200:7400
-  python tools/transplant_groups.py $SRC hash_c414b4a1b312090f game/custom/i8/groups $OUT bodyshell \
+  python tools/import/transplant_groups.py $SRC hash_c414b4a1b312090f game/custom/i8/groups $OUT bodyshell \
     put=1.0:paint 'style=1.0:1.0:>0.95' put=0.0:paintdoor 'style=0.0:1.0:>0.95' \
     put=2.1:trim_a 'style=2.1:2.1:<-0.15' put=1.1:trim_b 'style=1.1:2.1:<-0.15' put=0.1:trimdoor 'style=0.1:2.1:<-0.15' \
     'tag=chrome:1.1:bone:grill' 'tag=accent:1.1:bone:grill' put=0.10:glass 'style=0.10:0.10:>-5' bonestyle=glass:0.10 \
@@ -455,4 +456,495 @@ Check on 2026-12-07: still no tool that imports a vehicle model, on any platform
 - Render: [img/tulip_i8_render_side.png](img/tulip_i8_render_side.png), [img/tulip_i8_render_rear34.png](img/tulip_i8_render_rear34.png). Not yet in game (console offline).
 - Still thin: paint 58k -> 16k triangles, lamps 27k -> 1.3k. Most of the trim budget goes on the underside and engine bay, which could be dropped to give the visible parts more.
 - **In game (2026-12-08 19:52): the i8 shows on PS5** ([img/i8_ingame_first.jpg](img/i8_ingame_first.jpg)): body, grille, angel-eye headlights lit, and the Tulip's paint on the body. On top sat the saved car's mod-shop parts: a raised Tulip bonnet and a rear wing.
-- Mod-shop parts are separate fragments in the same archive. openrage keeps their real names in the node names (`tulip_bonnet_mu_01_hi.#ft`), so they can be found without the hash list: 337 `tulip_*` parts (spoilers, bonnets, intakes, blowers, bumpers, wings, exhausts, roof racks, and their `dmg_` versions; the `tulip2_*` parts are another car). `tools/blank_parts.py` leaves each with one 1 mm triangle. All 338 rows fit in place (49 MB written).
+- Mod-shop parts are separate fragments in the same archive. openrage keeps their real names in the node names (`tulip_bonnet_mu_01_hi.#ft`), so they can be found without the hash list: 337 `tulip_*` parts (spoilers, bonnets, intakes, blowers, bumpers, wings, exhausts, roof racks, and their `dmg_` versions; the `tulip2_*` parts are another car). `tools/import/blank_parts.py` leaves each with one 1 mm triangle. All 338 rows fit in place (49 MB written).
+
+## scripthook-vi and the emulator's 10 s timeout (2026-12-08)
+
+- scripthook-vi (CI build, run 47892008260; `shvi_run.elf` built locally) injects into the running
+  game. Mods go in `/data/shvi/mods/` (one `.elf`). Send `shvi_run.elf` only once per game session.
+- **First try crashed the game.** klog: ampr_emu aborted on a counter wait after 10 s
+  (`kNativeCompletionTimeoutNs`). The injection pauses the game, so streaming work did not finish
+  in time. Raised to 120 s (`tools/patches/ampr_emu/0001-longer-native-completion-timeout.patch`,
+  built by `tools/build-ampr-emu.sh`). The game then stayed up with scripthook in it.
+- ShadowMount+ keeps the fakelib unwrapped on the console (692,440 bytes for our 636,080-byte
+  SELF), so a size check after upload does not tell builds apart; the build date in klog does.
+- The trainer takes input (L1+R3) but its menu is not drawn on a 2560x1440 HDR output. Next test:
+  2160p or 1080p with HDR off.
+- The trainer's command file (`/data/shvi/trainer_cmd.txt`, `spawn.vehicle <name>`) is not read:
+  code in the game's process cannot open it (sandbox).
+
+## Repo cleanup and the import command (2026-12-09)
+
+- Tools sorted into `tools/import/`, `tools/console/`, `tools/blender/`, `tools/research/`; patches
+  into `tools/patches/<project>/`. Console address and ports come from `vimod.env` (git-ignored).
+- `tools/import/import_car.py`: `fetch` (executable with `SITE SELF`, then the Tulip's archive cut
+  out of `levels_concat.rpf` in 32 MB FTP pieces, sha256 checked), `setup` (index and emulator),
+  `build`, `install` (backport upload, index entry), `restore`. The donor is
+  `tools/import/profiles/tulip.json`.
+- `tools/import/ytd_texture.py` replaces the one-off swatch dump; its `clr.png` for the i8 is byte
+  for byte the earlier one.
+- Check: `build game/custom/i8/dlc.rpf` gave an archive with the same sha256 as the one tested in
+  game (`d21ab30b...`). `fetch`, `install` and `restore` were tested against a local FTP server
+  only; the console was off.
+
+
+## BMW M3 G80: black spikes, and the bone-list rule (2026-12-09)
+
+- Second add-on car through `import_car.py`: an M3 G80 download (`.zip` holding the car three times: Add-On `dlc.rpf`, FiveM, and a "Replace" copy named `sentinel`). New: body paint in `vehicle_paint4`, an inside copy of each window (`vehicle_vehglass_inner`, now dropped), `vehicle_emissive_opaque`. The shader table in `gta5_car_groups.py` is now built from GTA V shader names (joaat), all paint, glass and lamp variants.
+- In game the M3 showed its body and paint, but in a few frames of a 10 s recording huge black triangles fanned out from the rear of the car to the camera, pointing another way each frame (`game/screenshots/20261209_215104_m3.webm`, frames 125-126, 196-199, 303-304).
+- Cause (likely, not yet confirmed): vertices bound to bones their model did not have. The game skins a model's blend indices through that model's bone palette; `rpf9 import` adds a missing bone to the palette (`write_palette`), and openrage reads the result back consistently, but a vertex that reaches a zero matrix in game lands at the camera (rendering is camera-relative), which is what the frames show. The M3 was the first car to add a bone to model 0 (`bodyshell`, its glass) and `boot` to model 1's paint slot.
+- **Did not fix it** (tested in game the same evening): the spikes stayed. The bone-list rule is kept as an option (`modelbones` argument to `transplant_groups.py`), off by default.
+- Second guess, now on the console: **glass on a non-window bone.** 823 of the M3's glass vertices were on the body (`bodyshell`), since the M3 skins its windows to the chassis; the i8's glass was all on window bones. The spikes are dark and start at the rear window. `gta5_car_groups.py` now gives glass without a window bone of its own the Tulip window bone by the face's direction and place (`window_for`). The i8 is unchanged (same sha256). Waiting on a test in game.
+- Earlier attempt: `transplant_groups.py` bound each new vertex only to a bone its model's original vertices already use: `<bone>_mesh` (`boot` -> `boot_mesh`), then `bodyshell`, then `chassis`. No palette grows. For the M3: model 0 `bodyshell` -> `chassis`; model 1 `boot` -> `boot_mesh`, lamp bones -> `bodyshell`; model 2 `dials` -> `bodyshell`. Rebuilt and installed; waiting on a test in game.
+- The i8 builds differently from now on (its model 1 and 2 lamp-trim and interior vertices move to bones those models have).
+
+## Other donors, and glass on window bones (2026-12-09, evening)
+
+- New donor profiles: `asterope2.json` (Karin Asterope GZ, `asterope2_hi`) and `bogan.json` (Bravado Bogan, `bogan_hi`), both in `data/levels/americas/vehicles/vehicles_cars_sedan.rpf` (nested `0x53d561442fb2f882` at 195,211,042,528, 879,892,080 bytes, sha256 `17ec41e7...`). Vehicle archives found in `levels_concat.rpf` by `hash64("levels/americas/vehicles/vehicles_cars_<kind>")`: sedan, sport, compact, coupe, suv, muscle, pickup, super, luxury; `vehicles_vans`, `_trucks`, `_utility`, `_industrial`. A model is found in an archive's 16 MB head by `hash64("<name>_hi")`. Bravado models: buffalo, buffalo6, bogan (sedan), banshee (sport), gauntlet4/5 (muscle), bison (pickup), youga2, rumpo (vans).
+- Profiles now carry `axles` (front y, rear y, height, from the wheel bones' inverse bind matrices), passed to `gta5_car_groups.py` as `VIMOD_DONOR_AXLES`; the Tulip keeps its built-in values. A bone name the donor spells otherwise (`interior` / `Interior`) is matched without case.
+- The Bogan has no door slots: door paint and trim fall back into the body groups (`FALLBACK` in `gta5_car_groups.py`), still on the door bones. Its paint slot was found by the roof's look: `COLOR_1.w` 0.22, as on the Tulip's roof paint (trim 0.25).
+- **M3 on the Bogan, in game (23:00):** paint, grille, glass, wheels and interior right; spikes fewer, but black strips hung straight down from the mirrors ([screenshot](../game/screenshots/20261209_230000_bogan.jpg), git-ignored). Cause: the M3's mirror glass and lamp covers are on `misc_*` bones, and `window_for` had put them on side-window and windscreen bones. Side windows roll down in game, so the mirror glass slid down with them. Now `other_glass` sends glass outside the side-window line to chrome trim on the body, and glass below the windscreens to the lens slots (front or rear, that side's lamp-glass bone); only the rest goes to window bones. The window slot now holds only windows (decimation ratio 0.74, was 0.09). Installed; waiting on a test in game.
+- **Doors (23:05):** opening the M3-on-Bogan's front door swung only its black inner trim; the red outer panel stayed on the car, and dark glass triangles stretched from the body to the open door ([screenshot](../game/screenshots/20261209_230528_doors.jpg), git-ignored). The Bogan has no door slots, so door paint shares a slot with the body paint, and its meshlets mixed door and body vertices.
+- Reading (unconfirmed): a geometry with per-meshlet bone words (bit 30 of the index header) moves a one-bone meshlet by its bone, and our mixed meshlets (bone word 0xFFFF) are not skinned per vertex the way the triangles say. The i8 and the Suzuki had their door paint in a slot of its own, so their door meshlets were all door. This may also explain the earlier spikes.
+- Fix: `transplant_groups.py` sorts each slot's triangles by bone, and a second openrage patch (`tools/patches/openrage/0002-cut-meshlets-by-bone.patch`, `meshlets_by`) closes a meshlet where the bone changes, when the geometry has per-meshlet bone words. Every meshlet of new geometry is then wholly one bone's. Round trip unchanged; a clean openrage checkout plus 0001 and 0002 gives the built tree. Installed; waiting on a test in game. The openrage build before this patch is kept as `bin/openrage-cli.before-meshlet-cut`.
+- **That made it worse (23:15, [recording](../game/screenshots/20261209_231459_doors.webm), git-ignored):** glass looked shattered with the doors shut, and opening the boot threw long red streaks off the back. Cause: the bone sort scrambled the vertex order. Every stock GTA VI geometry (all slots of the Tulip and the Bogan) stores its vertices in the order its triangles first use them, and so did every group out of Blender (the i8's slots too). Stock meshlets do share vertices and reach back thousands of vertices, so the buffer is not simply the meshlet lists end to end; first-use order is the rule they all keep.
+- Now: `first_use_order` in `transplant_groups.py` groups triangles by tag (part and bone) and renumbers vertices by first use; every slot checks 1.00. Kept the 0002 meshlet cut. Installed; the door problem from 23:05 (outer panel left behind, glass stretched) is what this round tests.
+
+## How a vehicle is built, measured on 12 stock cars (2026-12-09, night)
+
+Research pass before more import code. Spec: [vehicle-format.md](vehicle-format.md).
+
+**Method.** Our openrage build now writes each fragment's raw sections next to its glTF when
+`VIMOD_RAW=1` is set (`tools/patches/openrage/0003-raw-sections-for-research.patch`: `<stem>.virtual`,
+`.physical`, and `.debug.txt` with the fragment and skeleton as openrage reads them). The build before
+this patch is `bin/openrage-cli.before-research`.
+```
+VIMOD_RAW=1 openrage-cli rpf9 export <archive> --out game/research/raw/<car> --kind fragment \
+  --under <archive name>/hash_<hash64("<car>_hi")>.fragment --exe game/eboot.self.bin
+```
+Cars: tulip, dominator, vamos, chino, phoenix, ruiner, stallion (`_muscle`); bogan, asterope2, buffalo,
+sultan, stanier (`_sedan`). Scripts in `tools/research/`: `vehfmt.py` (reader), `skin_census.py`,
+`meshlet_words.py`, `ch33_census.py`, `bounds_check.py`, `fragdebug.py`, `exp_tulip_parts.py`. Output of
+the census: `game/research/out/skin_census.txt`.
+
+**Skinning (Q1).** `python tools/research/skin_census.py`
+- A blend index is a **skeleton bone index**, the same number the meshlet bone word uses: 10,630 meshlets
+  name exactly their vertices' one bone.
+- The model "palette" is a bone mask that equals the bones of the model's **geometry 0** (+`chassis`)
+  on all 36 models. Vertices use many bones outside it (on the Tulip model 0: windows, lamps, seats,
+  steering wheel). So it is not a palette. Earlier reading "a vertex reaching a zero bone matrix
+  through the palette" (BMW M3 section) does not hold in this form.
+- Bone words: 10,630 one bone; 1,617 0xFFFF and mixed; 935 0xFFFF with one bone; 827 set but not the
+  vertices' only bone. 105 of 371 geometries have no blend indices at all and are bound by the word.
+- Stock 0xFFFF meshlets mix doors with other bones (Tulip `door_dside_f` + `door_dside_r`, Chino
+  `chassis` + `door_pside_f`, Stanier `chassis` + `door_dside_f`), and those doors open. So 0xFFFF means
+  "skin each vertex by its own index", and our meshlet words were not why the doors failed.
+
+**Doors and moving parts (Q2).** The door panels are in model 0 geometry 0 (door paint) and 1 (door
+trim and glass frames) on the Tulip, Vamos, Chino, Stanier and Sultan. The Bogan and Dominator put the
+door paint in model 1's body paint geometry. Each door is one bone (`door_dside_f`, ...) and one
+fragment group. Paint goes on `bonnet_mesh` and `boot_mesh`, not on `bonnet` and `boot`.
+
+**Channel 33 decides more than damage (Q3).** `python tools/research/ch33_census.py`
+- Cell form (bit 15 clear: cell, then trilinear parameters): **cells belong to parts**. On the Tulip,
+  `door_dside_f` uses only cells 179–182, `door_pside_f` 196–199, `door_dside_r` 188–191,
+  `bonnet_mesh` 150–165, `boot_mesh` 166–174, and the body and chassis 0–~60. The Bogan has the same
+  pattern (`door_dside_f` 150–153).
+- Bone form (bit 15 set): lane 0 is a bone index (97% the vertex's own bone), lanes 1–3 its model
+  position. Used by lamps, side windows, wipers, steering wheel, mirrors and suspension.
+- No car has a lattice record. The cell corners are not in the fragment.
+- **Our M3-on-Bogan build breaks the rule** (export of `game/custom/m3g80/out/vehicles_cars_sedan.rpf`
+  into `game/research/raw_built/m3_bogan`): of the front door vertices, 1,120 and 1,384 are in their own
+  door's cells, but 341 + 857 are in chassis cells and the rest in rear-door and interior cells. 9,146
+  `bodyshell` vertices are in door cells. `boot` vertices: 561 in chassis cells, 205 in `boot_mesh`
+  cells. openrage takes a new vertex's cell from the nearest kept vertex of the same geometry, whatever
+  its bone.
+- This matches what was seen: the outer door panel stayed on the body (door vertices in body cells), the
+  glass stretched to the open door (body vertices in door cells), and opening the boot threw streaks.
+  Not yet proven; test A below checks it on a stock car.
+- The game positions vertices by channel 0, not by the cell parameters. The flat-roof Tulip kept
+  channel 33 at the same vertex count and showed its new roof.
+
+**Glass (Q3).** Root +0xF0 (`HWGV`) has one window per glass piece, each tied to a child on a window
+bone. The first 64 bytes of a window are a matrix that maps that window's glass into its shattermap
+grid (u in 0..width) and onto its plane (stock d within ±0.06). The M3 glass on the Bogan is outside
+the maps: `window_lf` u 8..50 on a 34-wide map, `windscreen_r` v −34..40 on 37 rows, plane distance up
+to 0.44. The windows' headers are unchanged from stock. What the game draws for glass outside its map
+is not known. The newest screenshot (`game/screenshots/20261209_232208_doors.jpg`, the build with
+first-use order) shows all glass as shards and the near door's red outer panel left on the body.
+
+**Lamps (Q4).** The colour channels hold the same values on every lamp bone, so a lamp lights by its
+bone. The archive's registry resource (`hash_286d205ba75accb8`, `rpf9 export --kind resource` gives
+XML) has the coronas: `tulip_hi` has 19 `coronaPositions` at the Tulip's lamps and a `coronaLUT` from
+bone hash to corona index. A new body keeps the Tulip's glow points unless this is edited.
+
+**Bounds and LODs (Q5).** `python tools/research/bounds_check.py <raw folders>`: the drawable and
+geometry boxes hold their vertices in stock and in our builds. Meshlet spheres in stock hold their
+vertices to within the 1/16 m centre grid; ours hold them exactly. Word 3 bits 12–31 of a meshlet
+record are a normal cone (0 = none on 750 of 1,136 stock meshlets); openrage writes 0, which is safe.
+The registry lists each car's three LODs: `tulip_hi` (to 15 m), **`tulip_mid`**
+(`0x4d1922da7a173f69`, to 30 m) and `tulip`. Our pipeline changes only `_hi`, so past about 15 m the
+stock Tulip shows. Not yet checked in game.
+
+**Spawning (Q6).** scripthook-vi has no commits since 2026-12-07; its menu still draws on a virtual
+2560×1440 screen. **Vice Suite** (voidgrain/vice-suite v1.4.1, 2026-12-01) draws its own menu into the
+game's 4K HDR10 or SDR buffers and spawns any of 254 vehicles (a Tulip spawn shows our body). It and the
+Web Trainer (deFIATer, v1.2.1) both need **etaHEN with ps5debug-NG on port 744**. etaHEN is installed
+(`/data/etaHEN`) but was not running (port 744 closed). Not tried yet.
+
+**Adding a car (Q6).** The vehicle archive itself registers its cars (`CVehicleResourceData`: name,
+wheels; `CVehicleModResourceData` per renderable: LODs, box, coronas). There is no `vehicles.meta` by
+that name in `data.rpf` or `common.rpf`. A new car needs new rows in the archive and its registry, which
+the signed table blocks (see "The blockers"). For now, replacing is the route.
+
+**Prior art (Q7).** The awesome list (refreshed 2026-12-09) still has no vehicle or model importer. 6to5m
+converts GTA VI vehicles to FiveM (export only), and PercyStar reads "vehicle configurations". GTA V's
+vehicle glass windows (CodeWalker) have the same matrix-plus-shattermap layout (from memory, not checked).
+
+### Test A on the console: door cells only (2026-12-09)
+
+- `python tools/research/exp_tulip_parts.py door-cell <out>`: a copy of the **stock** muscle archive in
+  which only lane 0 of channel 33 changes. All 2,766 cell-form vertices of `door_dside_f` (model 0
+  geometries 0 and 1) go into body cell 16. Blend indices, meshlet words and positions are unchanged
+  (2,766 bytes; `verify-patch` passes).
+- Uploaded to the backport path (checked: the same sha1 over the row and over the patched range). The
+  previous file there was our `mgt` build, which is still at `game/custom/mgt/out/`.
+- **What to look at:** a stock Tulip (the car is the stock Tulip, nothing else changed). Open the
+  **driver's door** (get in, get out). If its outer panel stays on the body while the inner trim and frame
+  swing, cells decide which part a vertex follows. If the door opens normally, cells only carry damage,
+  and the door problem is elsewhere. A wrong draw can also show while driving (cells deforming in a
+  crash).
+- **Result (2026-12-10 00:08, `game/screenshots/20261210_000820_testA.webm`, frames in
+  `game/screenshots/testA/`):** the driver's door opened normally. Its blue outer panel and stripe swing
+  with the door, and nothing stretches. The car was a stock Tulip (not the `mgt` body that was there
+  before), so the test archive loaded. **So a vertex's damage cell does not decide which part it
+  follows.** The cell theory for the door bug is wrong, and fix 1 below is not supported. Cells still
+  belong to parts in stock data; what they do (damage only?) is open.
+- Also checked: in our M3-on-Bogan build most vertices in the driver-door area are on `door_dside_f`
+  (paint slot: 416 door, 107 body), so a wrong bone on the outer skin does not explain the bug either.
+  Our build writes one constant value in colour channels 24 and 25 on every vertex, where stock door
+  paint varies (ch24.w about 60 on doors, 0 on the body); what these channels mean is unknown.
+- Next, test B′ (`exp_tulip_parts.py door-word`, built in `game/research/exp/door-word/`): only the
+  27 meshlet words that name `door_dside_f` (model 0, geometries 0 and 1) are set to `bodyshell`.
+  If the driver's door panel then stays on the body, a set word overrides the vertices' own bone.
+- Test B, ready but not uploaded: `boot-index` moves only the boot's blend indices to `bodyshell` and its
+  meshlet words to 0xFFFF, and leaves channel 33 alone. If the boot lid still opens, blend indices do not
+  decide either.
+
+### Test B′ and the real door cause (2026-12-10)
+
+- **Test B′** (`exp_tulip_parts.py door-word`: only the 27 meshlet words naming `door_dside_f` set to
+  `bodyshell`; `game/screenshots/20261210_001505_testB2.webm`, frames in `game/screenshots/testB2/`):
+  the driver's door opened normally, outer panel included. So the meshlet word does not override the
+  vertices' own bone either. Together with test A: a vertex follows its blend index (channel 20), and
+  neither its damage cell nor its meshlet's word changes that.
+- **So what stayed behind on the M3 is other geometry.** Drawing the M3-on-Bogan build from the driver's
+  side (`python tools/research/side_by_bone.py <png> <raw>:1:0,1`, output in `game/research/out/`)
+  shows the front door skin is on `door_dside_f`. But body-bone triangles fill most of the front door
+  opening and all of the rear doors, where the stock Bogan's body has holes
+  (`game/research/out/body_only_side.png`). In the front door area 546 body-bone triangles sit at the
+  same depth as the door skin (x −0.83..−0.69 m): a second skin that stays when the door opens.
+- **They come from the source car.** `python tools/research/source_bones.py game/custom/m3g80/m3g80_hi.glb`
+  counts triangles per GTA V bone. In the driver-door area most are on **`mod_w`** (1,995) and
+  `misc_x` (304). Over the whole car: **30,674 triangles on `mod_*` bones** (`mod_w` 16,364, `mod_h`
+  11,540, `mod_g`, `mod_d`, `mod_c`, `mod_m`) and about 27,000 on `misc_*` bones. In GTA V these are
+  mod-kit parts, hidden until that mod is fitted. `gta5_car_groups.py` has no rule for them, so they
+  became `bodyshell` geometry drawn on top of the car. The i8 has no `mod_*` bones (only `misc_g`, 19k
+  triangles), which fits it looking right.
+- **Rear doors:** the M3's `door_dside_r` and `door_pside_r` (17,281 triangles) and `handle_*_r` are not
+  in the `DOORS` map, so they became body. The Bogan has rear door bones (`door_dside_r`, `door_pside_r`).
+- The mod-kit overlays may also explain the stretched glass and boot streaks; that is not checked.
+
+### Next fixes, ranked again (2026-12-10)
+
+1. **Drop `mod_*` triangles** in `gta5_car_groups.py` (GTA V hides them by default). Check `misc_*` part by
+   part: the M3 has mirror glass and lamp covers on some of them, and the i8's `misc_g` is 19k
+   triangles of real body.
+2. **Map rear doors:** `door_dside_r` -> `door_dside_r`, `door_pside_r` -> `door_pside_r`, `handle_*_r`
+   and `window_lr/rr/lm/rm` onto them, where the donor has rear doors (the Bogan and Asterope GZ do; the
+   Tulip's are `door_dside_r` and `door_pside_r` too).
+3. Glass inside its windows (window matrices), as before.
+4. Write `_mid` and the low LOD.
+5. Registry coronas and box.
+6. Channel 33 cells and meshlet words: no longer suspected for the doors.
+
+### Next fixes, ranked by the evidence (2026-12-09, superseded by the list above)
+
+1. ~~**Channel 33 by bone**~~ (test A: cells do not decide which part a vertex follows; keep for damage only, low priority): give each new vertex a cell its own bone
+   owns in stock (door vertices -> that door's cells, `boot_mesh` -> 166–174, ...), with parameters from
+   that cell's fitted corners. Use the bone form (bit 15 + bone + position) for bones stock uses it for
+   (lamps, side windows, mirrors, wipers, steering wheel). Map source bones to the donor's cell-owning
+   bones (`boot` -> `boot_mesh`, `bonnet` -> `bonnet_mesh`), and source rear doors to `door_*_r` (the M3's
+   rear door paint is now on `bodyshell`).
+2. **Glass inside its windows:** write each window header's matrix so the new glass maps into its
+   existing grid (same size), or keep the new glass on the donor's window planes. Measured mismatch; the
+   in-game effect is not tested.
+3. **Write `_mid` and the low LOD** too, from the same groups, decimated further. Today only `_hi` is
+   changed (drawn to 15 m).
+4. **Registry:** move `coronaPositions` to the new lamps, and set `boundingBox` to the new body
+   (registry XML, through `rpf9 import`).
+5. Meshlet words: write the one bone where a meshlet has one, as stock does; 0xFFFF elsewhere. The
+   current builds are equivalent to stock in meaning, so this is low priority. The model "palette"
+   mask: leave it as openrage writes it (it is not a palette).
+6. Spawning: start etaHEN + ps5debug-NG and try Vice Suite's spawner (needs the user: it changes what
+   runs on the console).
+
+### M3 on the Bogan, rebuilt without mod-kit parts (2026-12-10)
+
+- `gta5_car_groups.py`: triangles on `mod_*` bones are dropped (`VIMOD_KEEP_MOD=1` keeps them); the rear
+  doors and rear handles (`door_dside_r`, `door_pside_r`, `handle_*_r`) map to the donor's bones of the same
+  name, and a handle the donor lacks goes with its door.
+- Rebuilt with `import_car.py build <zip> --name m3g80 --donor bogan` (`game/custom/m3g80/out/bogan/`; the
+  build before is kept as `out/vehicles_cars_sedan.before-modfix.rpf`). Drawn from the driver's side
+  (`game/research/out/door_bones_side2.png`, `body_only_side2.png`): the rear door is now on its own bone,
+  and the body has open door holes like the stock Bogan.
+- Installed on the console while the game was running (checked over the changed range, 69.1–77.8 MB into
+  the archive). Not yet seen in game.
+- **In game (2026-12-10 00:22, `game/screenshots/20261210_002218_m3fix.webm`, frames in
+  `game/screenshots/m3fix/`):** the front door's outer skin now opens with the door; no body panel is left
+  in the opening. The car looked clean until Jason broke into it (a locked parked car: he smashes a
+  window). Then black shards spread over the windscreen and bonnet, and long thin streaks ran from the
+  car to the ground. No triangle of the build straddles two bones (0 of 56,765, as in stock), so the
+  streaks are not stretched mixed triangles. They start with the break-in, which points at the glass
+  breaking system.
+- **Window matrices refitted:** `tools/import/fit_glass_windows.py <archive> <row start> <raw export>`
+  rewrites each window's matrix from the new glass on its bone: the plane through the glass, the stock
+  axes projected onto it, the stock cells per metre shrunk where the glass would not fit, centred on the
+  map; map size and contents kept. For the M3 on the Bogan: windscreen v −17.6..28 -> 0.5..39.5 (map 40
+  rows), `window_lf` u 8..50 -> 0.5..33.5 (map 34 wide), plane distance 0.44 -> 0.18 m at most. openrage
+  still reads the glass block (it checks the block re-encodes byte for byte). 6 matrices = 384 bytes in
+  the archive. Before: `out/bogan/vehicles_cars_sedan.before-glassfit.rpf`. Uploaded live and checked.
+  Not yet seen in game.
+- **Still broken after the window refit (2026-12-10 00:26, `game/screenshots/20261210_002622_glassfit.webm`,
+  frames in `game/screenshots/glassfit/`):** the side glass was already gone before the door moved, red
+  streaks crossed the cabin, and as the driver's door opened a large dark, glass-coloured sheet grew from
+  the windscreen's lower corner to the front wheel and the ground. Later, black jagged patches covered the
+  bonnet and roof.
+- Checked offline: no triangle mixes bones by channel 20 (0 of 56,765), and only 9 vertices have a
+  channel-33 bone form that names another bone (tiny empty slots). Neither explains a moving sheet.
+- **Test C (live on the console):** the M3 build with only the glass geometry (model 0 geometry 9,
+  `vehicle_vehglass`, 1,200 vertices) collapsed to one point (channel 0 only), so the glass cannot be
+  seen. If the sheet and the patches go, they are the glass mesh; if they stay, another slot draws them.
+  `game/research/exp/m3-noglass/`.
+- **Test C result (2026-12-10 00:29, `game/screenshots/20261210_noglass.webm`, frames in
+  `game/screenshots/noglass/`):** with the glass collapsed, the dark sheets were mostly gone, so they were
+  the glass mesh. Still seen: a fan of thin red lines on the rear seat, and at one point the whole body
+  vanished, leaving the wheels and the driver.
+- **The vanishing body:** every donor profile blanked `<car>_mid` together with the mod-shop parts
+  (`blank_parts` regex `^bogan_`, except only `_hi` and the low model). `bogan_mid` is the model drawn
+  from about 15 to 30 m, so the car turned invisible there. The profiles now also except `<car>_mid`
+  (tulip, bogan, asterope2): the stock mid model shows instead, until we write our own.
+- **Slivers from thinning:** our groups had 178 triangles with an edge over 0.8 m (up to 2.2 m); the M3
+  source has 26, none of them thin (the source's thin strips, such as chrome trim, are all shorter than
+  0.8 m). Blender's decimation makes them. `gta5_car_groups.py` now drops triangles longer than 0.8 m that
+  are thin (height < length / 15): 56 in paint, 60 in trim_b. Likely the red fan and some streaks.
+- The BMW roundel does not show because the car's own textures are not used yet: badges take a Bogan
+  material (known limit, README "Next steps").
+- Rebuilt and uploaded (glass kept, windows refitted, `bogan_mid` stock again, slivers dropped).
+
+### Live skeletons in memory (2026-12-10)
+
+- `payload/bonescan` (read only; `sh payload/build.sh bonescan`) searches the game's read/write memory
+  (7.1 GB, 1–2 min) for the local translations of four Bogan bones (boot, bonnet, `wing_lf`, `bumper_r`)
+  and saves 40 KB around each boot match to `/data/vimod/bonescan/`. The game kept running.
+- Found: the Bogan skeleton's live local transforms, **0x30 bytes per bone, in bone order**:
+  translation xyz (+4 bytes of other data), scale xyz (+pad), quaternion xyzw. Three copies near the
+  M3 (0x117e2c4460, 0x117e2c86c0, 0x117efb6540): two cars or double buffers.
+  `python tools/research/bonescan_read.py game/research/bonescan/base game/research/raw/bogan` lists
+  each bone against the rest pose. Baseline (car parked, no mods fitted): **no bone has a scale other
+  than 1**. Many quaternions differ from the bone records' (the records' rotation is not the live
+  local rotation in the same convention), so rotations are compared between scans, not with the file.
+- The payload now saves each match the moment it is found: in the shop the game moves and reloads the
+  car, and memory read a minute later (after the whole scan) no longer held the skeleton.
+- **In the mod shop, spoiler removed** (`game/research/bonescan/shop2`, `game/research/out/bonescan_shop2.txt`):
+  again **no bone with a scale other than 1**. Compared with the baseline, the first shop skeleton differs
+  only by animated bones (brake discs and wheels turned, fan, wipers, mirror glass); at the baseline
+  `window_lf_mover` was 0.385 m down (the broken-in window). The second array in the shop is offset (it
+  matches the translations' pattern shifted), probably the global matrices, and is not comparable as is.
+- So this game does **not hide mod-shop parts by scaling bones to zero**, and the earlier theory that the
+  black triangles are vertices on a zero-scaled bone ("BMW M3 G80" section) is unlikely. How a fitted mod
+  hides the stock part is open; per-meshlet bone words (which name the one bone a meshlet belongs to)
+  would let the GPU skip a hidden bone's meshlets, which may be what they are for. Not tested.
+- Live swaps: according to the user (2026-12-10), after a backport archive is replaced while the game runs,
+  walking away from the car and coming back brings it back from the new archive; no restart needed.
+- M3 in the mod shop (2026-12-10 00:44, `game/screenshots/20261210_004420_v4.webm`, frames in
+  `game/screenshots/v4/`): the car looked whole (body, rear, grille, lamps); still black wedges across the
+  front door and red bars in the rear cabin, likely more thinning damage. `gta5_car_groups.py` now welds
+  vertices only within each part before decimating (welding across parts let the decimator collapse
+  edges over part borders). Thin triangles over 0.3 m after that: paint 149, trim_a 138, trim_b 490.
+  The user judged the M3 download too poor and switched to the i8.
+- **i8 on the Bogan (2026-12-10):** `import_car.py build game/custom/i8/dlc.rpf --name i8 --donor bogan`
+  with all fixes so far (mod-kit parts dropped, rear doors mapped, slivers dropped, per-part welding,
+  `bogan_mid` kept), then `fit_glass_windows.py` (6 windows; side glass u −6..53 -> 0.5..33.5, plane
+  distance 0.10 -> 0.01 m). Installed live in place of the M3 and checked on the console.
+- **i8 on the Bogan in game (2026-12-10 00:50, `game/screenshots/20261210_005004_i8bogan.webm`):** the user
+  found the body much better than the M3; inside the cabin, bands meet at one point. Offline the interior
+  groups look normal (`game/research/out/i8_interior.png`), and no fan of more than 6 slivers meets at one
+  point in any group, so the bands are made in game. Interior geometry: model 2 geometry 3 (u8x1,
+  `interior` bone 133, 17,207 vertices), plus `interior` vertices in the two weighted trim slots (model 1
+  geometry 1, model 2 geometry 1).
+- **Test D (live):** `tools/research/collapse_slot.py` hides model 2 geometry 3 only (positions collapsed;
+  `game/research/exp/i8-noint/`). If the bands go, they are in that slot.
+- **Test D result (00:52, `game/screenshots/20261210_005229_testD.webm`):** with model 2 geometry 3 hidden
+  the seats were gone, and the bands were still there, meeting near the top of the windscreen. Not that
+  slot. Weights of the two weighted slots are clean (every vertex sums to 255, as in stock).
+- **Test E (live):** the normal i8 build with only channel 33 of the glass (model 0 geometry 9, 1,007
+  vertices) rewritten in the stock bone form: lane 0 = 0x8000 | own bone, lanes 1–3 = position × 8192 +
+  32768 (`tools/research/glass_boneform.py`, `game/research/exp/i8-glassbone/`). Our glass had cell-form
+  lanes copied from the nearest old vertex, so many vertices share a few cells and parameters; if the
+  glass shader places vertices from channel 33, they would gather on a few points, which is what a fan
+  of bands looks like.
+- **Test E result:** interior back, bands still meeting at one point: not the glass's channel 33. (The M3
+  with all glass hidden, test C, also still had its red fan.)
+- **Test F (live):** both weighted trim slots hidden (model 1 geometry 1 and model 2 geometry 1,
+  `game/research/exp/i8-notrim/`).
+- **Test F result (00:56, `game/screenshots/20261210_005622_testF.webm`):** with both weighted trim slots
+  hidden, the fan was still there and clearer: grey bars and red paint strips about a metre long crossing
+  the cabin, meeting over the roof. Not the trim slots; these triangles are not in the geometry offline.
+- A skeleton scan with the car broken into (`game/research/bonescan/broken`) shows **no bone with a scale
+  other than 1** in any real skeleton (the copies with odd scales are misaligned reads, not skeletons), so
+  smashed windows are not hidden by collapsing their bones.
+- **Test G (live):** channel 33 of every geometry rewritten in bone form (own bone, own position), nothing
+  else (`tools/research/glass_boneform.py ... all`, `game/research/exp/i8-allbone/`). If the bars go, the
+  cell-form lanes our new vertices copy from old ones are what misplaces them.
+- **Test G result:** "still there, slightly better": channel 33 is not the main cause.
+- **Test H (live):** the i8 rebuilt with `bin/openrage-cli.before-meshlet-cut` (openrage without patch 0002,
+  which cuts meshlets where the bone changes), everything else the same, windows refitted
+  (`game/research/exp/i8-nocut/`). The shards and bars were first reported with the 23:15 build, the
+  first with 0002. `game/custom/i8/out/bogan/` now holds this build too; the build with the cut is made again by `import_car.py build` with the current `bin/openrage-cli`.
+- **Test H result (01:03, `game/screenshots/20261210_010327_testH.webm`, frames in `game/screenshots/testH/`):**
+  in daylight the i8 looks right from outside (body, lamps, roof); still: thin bars over the roof; grey
+  boxes at the front and rear (the Bogan's plate mounts); Jason's head through the roof (the i8's roof is
+  0.458 m high, the Bogan's 0.590 m, and the seat bones are the Bogan's); and **opening the driver's door
+  smears the door into long flat slabs reaching back along the car**, so some of the door's vertices
+  follow the door and others do not, although by channel 20 every triangle is on one bone.
+- **Test I (live, `game/research/exp/i8-combo/`):** test H's build (no meshlet cut) + channel 33 in bone
+  form for every geometry (test G) + seat bones lowered 0.13 m (`tools/import/move_bones.py`: local z of
+  `seat_dside_f`, `seat_pside_f`, `seat_dside_r`, `seat_pside_r`; no geometry is on them).
+- **Test I result:** door still smeared; the user reports **the boot opens and closes correctly**, the
+  bonnet does not. The i8 source has no bonnet bone (its bonnet is on `bodyshell`/`chassis`;
+  `tools/research/source_bones.py game/custom/i8/i8_hi.glb`), so it cannot open without cutting it out of
+  the body by shape. `gta5_car_groups.py` now maps a source `bonnet` bone to the donor's `bonnet`, as it
+  does the boot, for cars that have one.
+- The M3 build of 00:22 (with the meshlet cut, so meshlet words name each meshlet's bone) opened its front
+  door cleanly; tests H and I (no cut, every word 0xFFFF) smear the door. **Test J (live,
+  `game/research/exp/i8-cut-combo/`):** the i8 built with the current openrage (cut), windows refitted,
+  channel 33 in bone form, seat bones lowered 0.13 m.
+- **Test J result (01:10, `game/screenshots/20261210_011019_testJ.webm`):** worse: clean until the door
+  opens or the glass breaks, then black shards spread over the bonnet and long slabs stand off the car.
+  So with the meshlet cut (J) the broken glass goes wrong; without it (H, I) the door smears. Too many
+  variables changed per test since the last good state.
+- **Back to the known-good build (live):** the original i8-on-Tulip archive of 2026-12-08
+  (`game/ampr/i8_patched/vehicles_cars_muscle.rpf`, sha256 d21ab30b..., the one seen looking right in game)
+  is back on the console as the muscle archive, to check its doors, glass and cabin; then the changes made
+  since are added back one at a time. The sedan archive still holds test J.
+- **Original i8 on the Tulip (01:12, `game/screenshots/20261210_011226_i8orig.webm`, frames in
+  `game/screenshots/i8orig/`):** the best so far: body, cabin, boot and door opening clean. One fault: after
+  getting out, a tall sheet with the cracked-glass texture rose from the rear window into the sky. With
+  the M3, hiding the glass removed most sheets, and the bad frames start after a door opens or a window
+  breaks. So the remaining fault is the breakable-glass system acting on our new window glass. (That
+  build also writes 0xFFFF for every meshlet word.)
+- **Fixed glass (live):** `tools/import/glass_to_body.py` binds every vehicle_vehglass vertex to `bodyshell`
+  in place (model 0 geometry 10, 717 vertices; nothing else changed), on the original i8 Tulip archive:
+  `game/custom/i8/out/tulip-fixedglass/vehicles_cars_muscle.rpf`. The windows then neither break nor roll
+  down. Uploaded and checked.
+- **01:15 recording (`game/screenshots/20261210_011559_fixedglass.webm`):** two cars. The Tulip (fixed-glass
+  i8): Jason opened the **bonnet**, which works (the i8's bonnet lifts on the Tulip's bonnet bone, the
+  Tulip's engine below); no glass sheets were seen. "Jason's Bogan" (still test J): door smears.
+- The Bogan's backport was removed (`import_car.py restore --donor bogan`) so only the Tulip carries the
+  i8; the game needs a restart for that.
+
+### Webapp update and a correction (2026-12-10)
+
+- **Correction:** patch 0002 (cut meshlets by bone) does not apply to our openrage tree, and
+  `build-openrage.sh` skips a patch that does not apply without a word. No build in use cut meshlets:
+  `i8_nocut` and `i8_cut` have the same meshlets in every geometry. What `bin/openrage-cli.before-meshlet-cut`
+  (tests H, I) and `bin/openrage-cli` (test J, the original i8) differ in is the meshlet words of the two
+  weighted trim slots: the older binary wrote each meshlet's bone (174 of 183, 217 of 226), the current one
+  0xFFFF everywhere. The "cut / no cut" reading of tests H–J above is wrong; read it as "words set / 0xFFFF".
+  0002 moved to `tools/patches/openrage/parked/`.
+- **Webapp and pipeline:** `import_car.py build` now ends with `finish_car.py` (fixed glass via
+  `glass_to_body.py`; seat bones lowered by the roof difference via `move_bones.py`), with
+  `--breakable-glass` and `--keep-seats` to turn them off; the web page has both as boxes, and a
+  Recordings panel (`tools/console/pull_recording.py`: list the console's latest recordings, copy one to
+  `~/Videos/GTA6 mods`). Tested: a full i8-on-Tulip build (1.5 min; 717 glass vertices to `bodyshell`,
+  roof 0.957 vs 0.989 m, seats down 3.2 cm), and the web server's recordings list.
+
+## i8 from a detailed model: source and part map (2026-12-10)
+
+- Source: "BMW i8 XS 2015" by vecarz (Sketchfab, CC BY: credit "vecarz"), unpacked to
+  `game/custom/i8glb/src/` (one .glb, 15 PNGs). Opened headless with `--disable-autoexec`.
+- 783 meshes, 218k triangles (190k LOD A + 27k wheels). It is split **by material, not by part**:
+  body paint is one mesh (22.9k tris), trim "Coloured" one (38.9k), interior one (63.6k), engine bay one
+  (41.4k), lamps one (8.4k), glass "Window" (2k) plus `red_glass` (taillight lenses), `WindowInside`
+  (inner copies of the glass). Units are 1/100 m, front is −Y. Wheels are separate (4 hub empties):
+  wheelbase 2.800 m, half track 0.823, hub z 0.348 above ground. Fit to the Tulip: turn 180°, ×100,
+  scale 2.946/2.800 = **1.0521**, hubs to z −0.0525.
+- Inside each material mesh the panels are **separate loose pieces** (1,729 in the interior alone), so
+  parts are cut by piece, never through a piece. Rules (scratch script, to become an import tool):
+  door = a piece wholly inside that side's door box (|x| 0.58–1.0, y −0.78..0.99, z 0.3–1.3, and
+  |x| ≥ 0.66 or longer than 0.8 m; seat belts excluded); mirror = past the body side at the A-pillar;
+  bonnet = wide paint/trim pieces on top of the nose (y ≥ 0.95); boot = pieces in the rear hatch box
+  that lie within 8 cm of the hatch's top surface (ray cast down; this drops the luggage tub under the
+  glass hatch); engine bay = the `Engine` mesh (front bay with tanks, battery, wiring).
+- Result (triangles): door 11.0k + 10.8k, mirrors 2.0k + 2.0k, bonnet 6.5k, boot 8.9k, engine 41.4k,
+  body 107.9k, wheels 27.4k (dropped). Renders: `game/custom/i8glb/render/` (`src_*` source,
+  `parts_*` parts coloured, `only_*` one part alone).
+- Part map: `tools/import/profiles/tulip.json` `part_map`.
+- Hinges do not match: the Tulip's front-door hinge is at y 0.631, the i8 door's front edge at y ≈1.0;
+  the Tulip's boot hinge at y −1.868, the i8 hatch's front edge at y ≈−1.09. Opened about the Tulip's
+  bones, the door's front 0.37 m swings into the wing and the hatch's front 0.78 m into the cabin. The
+  bonnet's hinge (y 0.686, behind its rear edge at 1.04) is fine.
+- **Built and installed (2026-12-10, 02:10):** `import_car.py build <glb> --map tools/import/models/bmw_i8_vecarz.json
+  --name i8glb --keep-hinges` -> `game/custom/i8glb/out/tulip/` (fits in place; door glass on the door bones,
+  hatch glass on `boot_mesh`, other glass on `bodyshell`; seats 4.2 cm down). Uploaded live; the car row on the
+  console matches. Offline check (`tools/research/open_parts_check.py`): every triangle on one bone; 47 triangles
+  in 2.1 (underside/engine) and 11 in 2.3 with an edge over 0.8 m (up to 1.86 m), wide, not thin: probably the
+  model's own floor panels, not yet looked at. Not seen in game yet.
+- **Hinge move parked:** `tools/import/move_hinges.py` moves the door and boot bones to the i8's hinge lines
+  (children and inverse bind kept), but the fragment's physics children store their transform relative to their
+  group's bone, so openrage then refuses the fragment ("a composite's matrix is not the bind world of its child's
+  bone times the child's own transform"). Next: shift those children's translations (fragment root +0x28, 0x50
+  each, t at +0x10) and the bone bounds at root +0x38 back by the move. That build is kept as
+  `game/custom/i8glb/out/tulip-hingemoved-broken/` (do not install). Until then the doors and hatch turn about
+  the Tulip's hinges: expect the door's front to swing into the wing and the hatch's front into the cabin.
+- **That build crashed the game at start (user, 2026-12-10).** The fixed-glass i8
+  (`game/custom/i8/out/tulip-fixedglass/`) is back on the console (car row checked). Differences from the
+  fixed-glass build worth testing one at a time: slot 2.4 filled (`int_c`, empty in every earlier build); glass
+  on non-window bones in the glass slot (door bones, `boot_mesh`); budgets moved from 2.1 to 2.3/0.5; trim on
+  `mirror_l/r` in model 0; much denser meshes per piece (no glTF-level merging). Not yet known which.
+- **Crash, second boot:** the game also crashed with the fixed-glass i8 back in place. The console's Tulip
+  archive was compared in full with `game/custom/i8/out/tulip-fixedglass/` (825 MB, every byte equal), and
+  `ampr_emu.index` matches the local copy. So the second crash is not the car file; the first may not have
+  been either. Suggested: full PS5 restart, then ShadowMount+, then the game.
+- **Hinge move fixed offline:** `move_hinges.py` now also moves back the fragment children of groups on the
+  hinge bone (root +0x20 groups, 0x70 each, bone at +0x10, children +0x1A..+0x1E; root +0x28 children,
+  0x50 each, translation at +0x10) and the bounds listed by bone (root +0x38; 0x40 each, translation +0x10,
+  bone hash +0x38). The stock door bounds' offsets run 0..−1 m behind the hinge, so they are bone-relative.
+  openrage converts the fragment again. Bonnet hinge moved too (to the bonnet's rear edge, y 1.042, z 0.518).
+- Wide long triangles (underbody panel at z −0.28, floor and sills) are now halved at the longest edge until
+  no edge is over 0.8 m (120 + 19 added); 2% of each budget is kept for that. A Python error in Blender now
+  fails the build (`--python-exit-code 1`; an empty part had silently emptied most slots).
+- **Build `game/custom/i8glb/out/tulip/` passes the offline check** (every triangle on one bone, no edge over
+  0.8 m), with doors, bonnet and boot hinged at the i8's own hinge lines: `render/open_*.png`,
+  `render/closed_*.png`. Not on the console. The crashing build is kept as `out/tulip-crash1/`.
+- **Third crash, after a full PS5 restart (fixed-glass i8 installed):** klog backlog: SIGBUS (signo 0xa) at 56 s,
+  frame 2734, still loading (no peds or vehicles; version `930.048.020-vb_sub_story`). Coredump written to
+  `devlog/system/sce_coredumps.0/PPSA38500_1796873085/`. Next test: the Tulip archive renamed on the console to
+  `vehicles_cars_muscle.rpf.off` (pickup backport, index and emulator unchanged).
+- **Cause of the crashes found (full klog of the next start):** the emulator failed to open
+  `/app0/data/levels/americas/vehicles/vehicles_cars_sedan.rpf` (`indexed-path-missing`), and the game died
+  right after (SIGBUS, general protection fault, rip `0x87fb390`, 56 s, frame 2733). The Bogan's backport had been
+  deleted by `import_car.py restore`, but its entry stayed in `ampr_emu.index`; the game reads the car archives
+  at about 56 s. Every /app0 file the index lists must exist. Same crash with the Tulip archive renamed to `.off`.
+  The i8 builds were not the cause. Fixed: the sedan entry removed (`add_ampr_index_entry.py` takes
+  `-/app0/<path>` now; the old index is `game/ampr_emu.index.with-sedan`), and `restore` drops the entry before
+  it deletes the file.
+- **New i8 (hinges moved) in game (2026-12-10 09:27, `~/Videos/GTA6 mods/20261210_092719_00183575.webm`):**
+  doors swing from the front, bonnet works; but opening a door or the hatch throws dark (black and
+  interior-coloured) slabs fanned like pages between shut and open, which stay. Test with the glass slot (0.10)
+  hidden (`game/research/exp/i8glb-noglass/`): slabs still there, so not the glass. Offline every door-trim
+  vertex (0.1) is on its door bone with lane-0 weight only; door cells only (front/rear door cells, as the
+  door paint in 0.0, which opens cleanly); meshlet words 0xFFFF as in the old clean i8. Next test on the console:
+  the same build with `--keep-hinges` (`out/tulip-keephinges/`; the hinge build stays `out/tulip/`).
+- An FTP readback right after STOR can return the old bytes; wait a few seconds before checking.
