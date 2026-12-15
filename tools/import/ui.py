@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -243,6 +244,26 @@ def save_credits(name, data):
     return True
 
 
+def preview_glb(f):
+    """The car's .glb for the 3D preview, without its vertex colours: GTA keeps other data in
+    them (the browser would draw the car white). Returns (header + JSON chunk, BIN chunk)."""
+    data = f.read_bytes()
+    magic, version, _ = struct.unpack_from("<III", data, 0)
+    jlen, jtype = struct.unpack_from("<II", data, 12)
+    if magic != 0x46546C67 or jtype != 0x4E4F534A:
+        return b"", data
+    doc = json.loads(data[20:20 + jlen])
+    for mesh in doc.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            for k in [k for k in prim.get("attributes", {}) if k.startswith("COLOR_")]:
+                del prim["attributes"][k]
+    js = json.dumps(doc, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    rest = data[20 + jlen:]
+    head = struct.pack("<III", magic, version, 12 + 8 + len(js) + len(rest)) + struct.pack("<II", len(js), jtype) + js
+    return head, rest
+
+
 def _source_of(d):
     f = d / "source.txt"
     return f.read_text().strip() if f.exists() else ""
@@ -329,13 +350,14 @@ class Handler(BaseHTTPRequestHandler):
             f = d / f"{d.name}_hi.glb" if d else None
             if not f or not f.is_file():
                 return self.send_error(404)
+            head, rest = preview_glb(f)
             self.send_response(200)
             self.send_header("Content-Type", "model/gltf-binary")
-            self.send_header("Content-Length", str(f.stat().st_size))
+            self.send_header("Content-Length", str(len(head) + len(rest)))
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
-            with open(f, "rb") as fh:
-                shutil.copyfileobj(fh, self.wfile, 1 << 20)
+            self.wfile.write(head)
+            self.wfile.write(rest)
         elif u.path.startswith("/img/"):
             parts = u.path.split("/")
             if len(parts) != 4 or not re.fullmatch(r"[\w.-]+", parts[2]) or not re.fullmatch(r"render_[\w-]+\.png", parts[3]):

@@ -116,10 +116,10 @@
   .dlg-head .spacer { flex: 1; }
   .tabs button { border-radius: 7px; }
   .tabs button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-  .stage { background: var(--code); aspect-ratio: 16/9; position: relative; display: grid; place-items: center; }
-  .stage img { width: 100%; height: 100%; object-fit: contain; }
+  .stage { background: var(--code); height: min(48vh, 520px); position: relative; display: grid; place-items: center; overflow: hidden; }
+  .stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   .stage model-viewer { width: 100%; height: 100%; --poster-color: transparent; }
-  .stage .nav { position: absolute; top: 50%; transform: translateY(-50%); font-size: 20px; padding: 4px 12px; opacity: .85; }
+  .stage .nav { position: absolute; z-index: 1; top: 50%; transform: translateY(-50%); font-size: 20px; padding: 4px 12px; opacity: .85; }
   .stage .nav.prev { left: 10px; } .stage .nav.next { right: 10px; }
   .stage .msg { color: var(--muted); padding: 20px; text-align: center; }
   .thumbs { display: flex; gap: 6px; padding: 8px 16px; overflow-x: auto; }
@@ -517,8 +517,21 @@ async function show3d() {
   catch (e) { $("stage").innerHTML = `<div class="msg">The 3D viewer needs the internet the first time (it loads model-viewer from Google).</div>`; return; }
   if (cur.car !== c || cur.mode !== "3d") return;
   $("stage").innerHTML = `<model-viewer src="/model/${encodeURIComponent(c.name)}.glb" camera-controls auto-rotate
-    shadow-intensity="1" exposure="1.1" environment-image="neutral" interaction-prompt="none"
+    shadow-intensity="1.2" exposure="0.9" tone-mapping="neutral" camera-orbit="35deg 72deg auto" interaction-prompt="none"
     alt="${esc(c.name)}"></model-viewer>`;
+  // GTA models come without their textures and most parts are alpha-blended: show them as
+  // opaque grey clay, like the Blender renders, instead of speckled white
+  $("stage").firstElementChild.addEventListener("load", async (e) => {
+    for (const m of e.target.model.materials) {
+      try {
+        await m.ensureLoaded();
+        m.setAlphaMode("OPAQUE");
+        m.pbrMetallicRoughness.setBaseColorFactor([0.22, 0.23, 0.25, 1]);
+        m.pbrMetallicRoughness.setMetallicFactor(0.5);
+        m.pbrMetallicRoughness.setRoughnessFactor(0.35);
+      } catch (err) { /* leave that part as it is */ }
+    }
+  });
   $("stage").firstElementChild.addEventListener("error", () => { $("stage").innerHTML = `<div class="msg">Could not load ${esc(c.name)}_hi.glb.</div>`; });
 }
 $("t-img").onclick = () => showMode("img");
@@ -572,7 +585,16 @@ function notify(msg) {
     new Notification("VI-VehicleMods", { body: msg });
 }
 
-refresh().then(() => api("/api/job?since=0")).then((j) => { if (j.id) { jobId = j.id; $("log").innerHTML = ""; poll(); } });
+// a link straight to a car: #car=<name> or #car=<name>&view=3d
+function openFromHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (!h.get("car")) return;
+  openCar(h.get("car"));
+  if (h.get("view") === "3d" && cur.car && cur.car.has_model) showMode("3d");
+}
+window.addEventListener("hashchange", openFromHash);
+
+refresh().then(openFromHash).then(() => api("/api/job?since=0")).then((j) => { if (j.id) { jobId = j.id; $("log").innerHTML = ""; poll(); } });
 consoleState(); setInterval(consoleState, 5000);
 </script>
 </body>

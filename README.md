@@ -1,17 +1,14 @@
 # VI-VehicleMods
 
 Custom cars in GTA VI on a jailbroken PS5: tools that take a GTA V add-on car and put it into the
-game in place of the '72 Tulip's body.
+game in place of a stock car's body (the '72 Tulip, the Bravado Bogan or the Karin Asterope GZ).
 
 ![A BMW i8 add-on in GTA VI, on the Tulip](docs/img/i8_ingame_first.jpg)
 
 Game: GTA VI `PPSA38500` version 01.002.001 (fpkg), on a jailbroken PS5 with ShadowMount+.
 
 **To import a car, read [docs/importing-cars.md](docs/importing-cars.md).** The easiest way is the
-local web interface: `python tools/import/ui.py` opens it in your browser. It shows what is still
-missing, runs each step with a live log, and takes a car's download (.zip, .rar, .7z or dlc.rpf) dropped onto it.
-
-The same from the command line:
+local web interface (below). Everything it does can also be done from the command line:
 
 ```sh
 cp vimod.env.example vimod.env                         # set PS5_HOST
@@ -21,6 +18,39 @@ python tools/import/import_car.py build path/to/car.rar
 python tools/import/import_car.py install <car>
 ```
 
+## The web interface
+
+```sh
+python tools/import/ui.py        # opens http://127.0.0.1:8765, reachable from this computer only
+```
+
+![The web interface: setup checklist, car library and console status](docs/img/import_ui.png)
+
+- **Setup checklist:** what is still missing (console address, Blender, Docker, the built tools, the
+  donor's archive), with **Fetch** and **Set up console** buttons for the one-time steps.
+- **Drop a car in:** drag a GTA V add-on's download (`.zip`, `.rar`, `.7z`) or its `dlc.rpf` onto the
+  page and it builds. Pick the car to replace at the top ("Replace"), then **Install** it on the console, or go back to the stock car.
+- **Car library:** search it (press <kbd>/</kbd>), filter it (on the console, built, not built), sort it by date, name or size.
+- **Console status:** whether FTP, the ELF loader and klog answer, refreshed every 5 seconds.
+- **Live log** of the running step, with its running time: search it, show only the errors, copy it,
+  or save it as a text file. **Recent steps** lists the last 20 with result and duration, and a desktop
+  notification can tell you when a long build finishes.
+- **Recordings:** copy the game's video recordings from the console to `Videos/GTA6 mods`.
+
+**Details** on a car opens its renders, a 3D view, and its credits:
+
+![A car's details: renders, build info and credits](docs/img/import_details.png)
+
+The **3D** tab shows the car's model, which you can turn and zoom. It is drawn in grey clay because the
+GTA V textures are not in it yet. It uses [model-viewer](https://modelviewer.dev), downloaded from Google the first time.
+
+![The 3D view of the i8 and the M3](docs/img/import_3d.png)
+
+Fill in the **credits** for each car (the original mod, its author, a link, notes and known issues):
+most add-on cars are ports of someone else's model, and their licences ask for credit. They are kept in
+`game/custom/<car>/credits.json` and shown on the car's card. A link like
+`http://127.0.0.1:8765/#car=i8&view=3d` opens a car's details straight away.
+
 ## What works
 
 | What | Status |
@@ -29,7 +59,7 @@ python tools/import/import_car.py install <car>
 | Game loads a changed archive | Works: AMPR emulator + ShadowMount+ backport |
 | Change a car's shape (same vertex and triangle counts) | Works in game (the flat-roof Tulip) |
 | New geometry in a car's slots | Works in game: a Suzuki, then a BMW i8 on the Tulip |
-| Import a GTA V add-on car | Works: `tools/import/import_car.py` (Tulip donor only) |
+| Import a GTA V add-on car | Works: `tools/import/import_car.py`, on the Tulip; Bogan and Asterope GZ profiles being tested |
 | Hide a donor car's mod-shop parts | Works (archive), not yet checked in game |
 | Handling edits in the running game | Works (payload `payload/carmass`, the Ganado) |
 | The car's own textures, collision, wheels | Not yet: they stay the Tulip's |
@@ -63,7 +93,7 @@ patches in `tools/patches/` are made against.
 tools/import/              import a car: import_car.py runs the whole chain
   import_car.py              setup, fetch, build, install, restore
   ui.py, ui.html             the same in a local web page (python tools/import/ui.py)
-  profiles/tulip.json        the donor car: archive, slots, budgets
+  profiles/*.json            the donor cars (tulip, bogan, asterope2): archive, slots, budgets
   gta5_car_groups.py         cut a GTA V car into slot groups (Blender)
   transplant_groups.py       write groups into an exported GTA VI model
   blank_parts.py             hide a car's mod-shop parts
@@ -91,7 +121,7 @@ third_party/, bin/         upstream sources and built tools (git-ignored)
 1. Use the car's own textures, not the Tulip's.
 2. Spawn a car on demand: the scripthook-vi trainer runs, but its menu is not drawn yet.
 3. Spend the slot budget on the visible parts (the underside takes much of it now).
-4. A profile for a second donor car.
+4. Finish the Bogan and Asterope GZ donors: doors on the Bogan (it has no door slots).
 
 Car models are other people's work and Rockstar's data is in every patched archive: share the
 tools, not the archives. See the licence note in [docs/importing-cars.md](docs/importing-cars.md).

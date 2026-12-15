@@ -50,7 +50,8 @@ The car library can be searched (press <kbd>/</kbd>), filtered (on the console, 
 sorted by date, name or size. **Details** on a car opens:
 
 - its renders (use the arrow keys to move between them) and a **3D** view of its model (`<car>_hi.glb`) that you
-  can turn and zoom. The 3D viewer is [model-viewer](https://modelviewer.dev), loaded from Google the first time it opens;
+  can turn and zoom, in grey clay (the model has no textures yet). The 3D viewer is [model-viewer](https://modelviewer.dev),
+  loaded from Google the first time it opens. A link like `#car=i8&view=3d` after the page's address opens it directly;
 - **credits**: the original mod, its author, a link and notes or known issues. They are saved in
   `game/custom/<car>/credits.json`, shown on the car's card and found by the search. Fill them in:
   most add-on cars are ports of someone else's model, and their licences ask you to credit them;
