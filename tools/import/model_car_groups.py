@@ -13,6 +13,7 @@
 # (VIMOD_DONOR_AXLES = front y, rear y, hub z; half track unused), scaled uniformly to the wheelbase.
 # Also writes <out>/hinges.json: where the doors' and the boot's hinges are on the new body.
 import json
+import re
 import math
 import os
 import sys
@@ -66,6 +67,7 @@ def role_of(key):
 
 # ---- loose pieces ----------------------------------------------------------------------------------
 pieces = []  # dict(obj, role, tris (n,3,3) model frame, bbox)
+BADGE = []   # (3 positions, 3 UVs) of each badge triangle, model frame
 for ob in [o for o in bpy.data.objects if o.type == "MESH"]:
     if ob.name in imp.get("drop_objects", []) or ob.name in wheel_objs:
         continue
@@ -78,6 +80,13 @@ for ob in [o for o in bpy.data.objects if o.type == "MESH"]:
     bm.from_mesh(ob.data)
     bm.transform(M0 @ ob.matrix_world)
     bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    if role == "badge":
+        # badges keep their own UVs (their atlas goes into the donor's badge texture): no thinning
+        uvl = bm.loops.layers.uv.active
+        for f in bm.faces:
+            BADGE.append(([tuple(l.vert.co) for l in f.loops], [tuple(l[uvl].uv) for l in f.loops] if uvl else [(0, 0)] * 3))
+        bm.free()
+        continue
     seen = set()
     for f in bm.faces:
         if f in seen:
@@ -249,6 +258,38 @@ if bonnet:
 json.dump({"scale": SCALE, "hinges": hinges}, open(os.path.join(out_dir, "hinges.json"), "w"), indent=1)
 print("hinges", hinges)
 
+# ---- the donor's own bone names ---------------------------------------------------------------------
+# The rules above speak the Tulip's names. Another donor may spell a bone otherwise ("interior"), lack a
+# _mesh child (the Coquette's hatch is on "boot" itself), or need a bone moved (profile alias).
+ALIAS = dict(x.split("=") for x in os.environ.get("VIMOD_BONE_ALIAS", "").split(",") if "=" in x)
+donor_gltf = os.environ.get("VIMOD_TULIP_GLTF")
+if donor_gltf:
+    _d = json.load(open(donor_gltf))
+    DONOR = {_d["nodes"][j]["name"] for j in _d["skins"][0]["joints"]}
+    LOWER = {b.lower(): b for b in DONOR}
+
+    def donor_bone(b):
+        b = ALIAS.get(b, b)
+        if b in DONOR:
+            return b
+        m = re.fullmatch(r"(.+)_([lr])_glass", b)
+        for alt in (LOWER.get(b.lower()), b[:-5] if b.endswith("_mesh") else None,
+                    f"{m.group(1)}_glass_{m.group(2)}" if m else None):
+            if alt in DONOR:
+                return alt
+        return "bodyshell"
+
+    renamed, new_parts = {}, {}
+    for grp, tags in parts.items():
+        for tag, ts in tags.items():
+            fin, b = tag.split("@b.")
+            nb = donor_bone(b)
+            if nb != b:
+                renamed[b] = nb
+            new_parts.setdefault(grp, {}).setdefault(f"{fin}@b.{nb}", []).extend(ts)
+    parts = new_parts
+    print("donor bones:", renamed)
+
 # ---- thin each part on its own ------------------------------------------------------------------------
 
 
@@ -378,6 +419,58 @@ for grp, (vb, tb) in budgets.items():
              uv=np.zeros((len(pos), 2), np.float32), idx=idx.astype(np.uint32), tag=tag.astype(np.uint8), tags=np.array(tags))
     print(f"group {grp}: {nt} -> {len(idx)} tris, {nv} -> {len(pos)} verts (budget {vb}:{tb})")
 print("\n".join(report))
+
+# ---- badges: their own group, own UVs, roundels first ----------------------------------------------
+if BADGE and "badge" in budgets:
+    vb, tb = budgets["badge"]
+    T = np.array([b[0] for b in BADGE], np.float64)
+    T = (np.c_[T.reshape(-1, 3), np.ones(len(T) * 3)] @ FITN.T)[:, :3].reshape(-1, 3, 3)
+    U = np.array([b[1] for b in BADGE], np.float64)
+    # glTF frame (v down) for the choice: the roundel is the top-left quarter of the vecarz badge atlas
+    cu, cv = U[:, :, 0].mean(1) % 1, (1 - U[:, :, 1].mean(1)) % 1
+    # only the roundels (the other badges are cut-outs on quads, and the donor's badge texture is opaque),
+    # not the wheel centre caps (same mesh; the donor's wheels stay, |x| past the body side). The vecarz
+    # roundel is the disc centred at (0.25, 0.75) of its atlas, in the glTF frame of the image embedded in
+    # the .glb (the loose PNGs that came with it are upside down)
+    rc = CM.get("badge", {}).get("roundel", [0.25, 0.75, 0.26])
+    order = np.nonzero(((cu - rc[0]) ** 2 + (cv - rc[1]) ** 2 < rc[2] ** 2) & (np.abs(T[:, :, 0].mean(1)) < 0.6))[0]
+    key_of, pos, uv, idx = {}, [], [], []
+    kept = 0
+    for i in order:
+        tri = []
+        for k in range(3):
+            key = (tuple(np.round(T[i, k], 5)), tuple(np.round(U[i, k], 5)))
+            if key not in key_of:
+                key_of[key] = len(pos)
+                pos.append(T[i, k]); uv.append(U[i, k])
+            tri.append(key_of[key])
+        if len(pos) > vb or len(idx) + 1 > tb:
+            break
+        idx.append(tri)
+        kept += 1
+    used = sorted({v for t in idx for v in t})
+    remap = {v: n for n, v in enumerate(used)}
+    pos, uv = np.array([pos[v] for v in used]), np.array([uv[v] for v in used])
+    idx = np.array([[remap[v] for v in t] for t in idx])
+    nrm = np.zeros_like(pos)
+    for a, b, c in idx:
+        nn = np.cross(pos[b] - pos[a], pos[c] - pos[a])
+        nrm[[a, b, c]] += nn
+    # the badge's bone: the part its centre lies on (the front roundel is on the bonnet)
+    bone = "bodyshell"
+    bones = np.array(["bonnet_mesh" if p_[1] > P["bonnet"]["y_min"] - 0.2
+                      else "steeringwheel" if -1.0 < p_[1] < 1.2 else "bodyshell" for p_ in pos])
+    tags = sorted(set(bones))
+    if donor_gltf:
+        tags_d = [donor_bone(t) for t in tags]
+    else:
+        tags_d = tags
+    tag = np.array([tags.index(b) for b in bones])
+    np.savez(os.path.join(out_dir, "badge.npz"), pos=pos.astype(np.float32), nrm=nrm.astype(np.float32),
+             uv=uv.astype(np.float32), idx=idx.astype(np.uint32), tag=tag.astype(np.uint8),
+             tags=np.array([f"badge@b.{t}" for t in tags_d]))
+    print(f"group badge: {len(BADGE)} -> {kept} tris (roundels only), {len(pos)} verts (budget {vb}:{tb})")
+
 unbudgeted = set(parts) - set(budgets)
 if unbudgeted:
     print("no budget (dropped):", {g: sum(len(np.concatenate(v)) for v in parts[g].values()) for g in unbudgeted})

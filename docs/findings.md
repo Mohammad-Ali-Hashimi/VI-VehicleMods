@@ -948,3 +948,208 @@ vehicle glass windows (CodeWalker) have the same matrix-plus-shattermap layout (
   door paint in 0.0, which opens cleanly); meshlet words 0xFFFF as in the old clean i8. Next test on the console:
   the same build with `--keep-hinges` (`out/tulip-keephinges/`; the hinge build stays `out/tulip/`).
 - An FTP readback right after STOR can return the old bytes; wait a few seconds before checking.
+
+## Handling, the vanishing car, and the mid model (2026-12-15)
+
+- **Handling names cracked:** `data/vehiclehandling` field names are joaat *without* lower-casing
+  (`fMass` = `0x23762435`); car names are the usual lower-case joaat. Trying GTA V's handling names and
+  camel-case word pairs named 74 of 1,325 fields: mass, drag, `fGearRatios` (reverse first),
+  `fGearboxMaxSpeed` (m/s), `fDriveBiasFront`, `fTorqueCurve` (rpm, 0..1 points), `fEngineInertia`, brakes,
+  steering, traction, suspension per axle, fuel, damage multipliers. Unnamed but plain from their values:
+  `17C18A65` (max rpm, likely; Tulip 5,650) and `81B322E1` (torque, likely; Tulip 563, Bogan 240).
+  `tools/import/handling.py <car>` prints a car's handling; the web page has a Handling panel (the donor's,
+  which an imported car drives with, or any car by model name). The XML has two invalid tag names
+  (`Fn5:`, `5jj@`) that the reader repairs.
+- **Why the car "despawns":** the build on the console (`i8/out/tulip-fixedglass`, made from the 2026-12-08
+  archive) had `tulip_mid` blanked by `blank_parts` (row compared with the stock archive: changed), so the car
+  was invisible from 15 m on. Later builds kept `tulip_mid` stock, which shows the stock Tulip from 15 m instead.
+- **The mid model has two levels:** `tulip_mid` level 0 is drawn to 30 m (same 12/4/11 slot layout and shaders
+  as `tulip_hi`, about 60% of the size), and level 1 (11/4/10 geometries, 27k vertices) from 30 m on.
+  openrage exports and imports level 0 only. `tulip` (the low fragment, 1 MB) is not exported at all.
+- **Fix, first half:** `import_car.py build` now writes the car into the mid model's level 0 too: a second
+  Blender cut with the hi budgets scaled per slot by mid/hi stock size (×0.95), the same transplant rules, and
+  fixed glass on it (`finish_car.py` runs on both fragments). Profiles carry `"mid": {"fragment": ...}`;
+  `--no-mid` turns it off. The i8 rebuilt this way fits in place (3.5 min); render of the mid model looks
+  right. Installed on the console 2026-12-15 (previous build kept as `i8/out/tulip-before-mid`).
+  Expected in game: the i8 to 30 m, then the stock Tulip's level 1. Not yet seen in game.
+- **Second half, open:** level 1 of the mid model (past 30 m). openrage pairs glTF meshes by
+  `<drawable>_lod<N>_model<M>` names on import, so exporting level 1 and adding `lod1` meshes may be enough;
+  not tried.
+- **Banding:** offline, the build on the console had 13 meshlets with triangles over 1 m (underside and
+  interior trim slots; the newer pipeline drops thin ones). No triangle fan meets at one point in any build's
+  geometry, so the cabin bands are still made in game (tests D–I). Stock and built meshlets agree on every
+  rule checked: record counts, local indices, list entries in range, no 16-bit wrap, at most 128 vertices and
+  triangles (`game/research/` census, 2026-12-15).
+
+## Public state of GTA VI vehicle modding (checked 2026-12-16)
+
+Still nobody imports a new vehicle model on PS5 (or anywhere). New or changed since 2026-12-07:
+
+- **vice-mod-menu-ps5** (github.com/Kuroosh/vice-mod-menu-ps5): an ELF payload menu for PPSA38500
+  01.002.001, tested on firmware 12.20 and 13.60 (ours). It spawns 254 stock vehicles; GOT hooks, a code
+  cave and a GPU overlay draw the menu. A spawner for our version, so a Tulip (our car) can be spawned on
+  demand. GrandTheftMenu builds on it.
+- **Save Garage** (savegarage.dev, NotHGM/save-garage, 1.63.1, 2026-12-11): a PS5 save editor that writes
+  stock cars and mod-shop parts into the garage. Stock models only.
+- **Blender-Tools-VI** (github.com/Nazzgy/Blender-Tools-VI, 0.9.0): read-only Blender importer for car
+  fragments with LOD previews, aimed at the PC release. "Prepare Stock Copy" repackages a car's three
+  fragments under a new identity and checks a temporary class registry in memory: the first public work
+  toward a car under a new name, though nothing is installed or spawned.
+- **vicerpf**: still Xbox 1.0.2.1 only, models export only; rebuilt archives load only with its loader,
+  which turns the signature check off.
+- **scripthook-vi** is listed on the awesome list as deleted in 2026-12. Keep our local copy
+  (`game/shvi_ci`).
+
+### Vice Mod Menu next to VI-Patch: no room (2026-12-16)
+
+- Built Kuroosh's vice-mod-menu-ps5 (`third_party/`, commit ae6d9e1, in the usual payload container with
+  `make -o include/natives.hpp`; its `natives/natives.json` is not in the repo). Its in-game stub is 6,112
+  bytes, written at eboot +0x08F6A800, in the padding after the text segment (0x08F692DC..0x08F6C000, the
+  only gap: the text has no other run of 4 KB of 0x00 or 0xCC).
+- With VI-Patch running it refused ("Code-Cave belegt") and wrote nothing. `payload/cavescan` (read-only)
+  shows VI-Patch's code spread over that padding: used 0x08F69380..580, 0x08F6A270..3A0, 0x08F6A400..600,
+  0x08F6B880..9A0, 0x08F6BE00..EF0, 0x08F6BFA0..C000. Largest free gap: 0x08F6A600..0x08F6B880, 4,736 bytes.
+  So the menu and this VI-Patch cannot run together. The menu applies VI-Patch's 60 FPS, close-game and
+  weather fixes itself, so start the game without VI-Patch to use it.
+
+## Adding a car: signature test on a loose-served archive (2026-12-16)
+
+- The i8 shows when the Tulip is spawned with Vice Mod Menu (the user, 2026-12-16).
+- A new car (next to the Tulip) needs new rows in the vehicle archive's table. openrage says the game checks a
+  signature over each table when it mounts an archive, but that is not tested on PS5 for a nested archive the
+  game reads as a loose file through ampr_emu.
+- Test archive: `game/research/exp/sigtest/vehicles_cars_muscle.rpf` = the current i8 build with one blanked
+  mod part renamed (`rpf9 rename --entry 0xea763b8a2a2d253c` (`tulip_spoiler_mu_01_hi`) `--name vimod_probe_hi`):
+  same size, only the table (0x10600, 160,832 bytes) differs, so its signature is stale. `rpf9 add` refused
+  this archive ("no chunk-record column"). Uploaded and checked over the table range.
+- To read after a full game restart: the game starts and the Tulip shows the i8 -> stale tables are accepted on
+  this route, and new rows (a new car) are possible. A crash or hang at about 56 s (when the car archives load)
+  -> the signature is checked. Undo: `import_car.py install i8`.
+- **Result (2026-12-16): the game crashed at start** with the stale-table archive. So the table signature is
+  checked on this route too: no new rows, no new car, without turning the check off. The i8 build
+  (`i8/out/tulip`) is back on the console. Next: a payload sent before the game starts (as `paint-watch`
+  waits for `eboot.bin`) that patches the check out before the car archives mount at about 56 s; the check has
+  to be found in the eboot first. Meanwhile a rarely seen car (`tulip2`, same archive) can be the donor.
+
+## The i8 on the Tulip 2, the Tulip stock again (2026-12-16)
+
+- New donor profile `tools/import/profiles/tulip2.json`: `tulip2_hi` (`hash_56828ec300a50e3e`), a two-door
+  Tulip in the same archive. Slots mapped from the stock model by shader and bones: paint 1.0, door paint 0.0,
+  door trim 0.1, lamps 0.2, seats and steering wheel 0.4, front lenses 0.8, rear lenses 0.9, glass 0.10, trim
+  1.1 and 2.1, interior 2.2. Axles from the wheel bones (front 1.389, rear −1.357, z −0.169; wheelbase 2.746).
+  Its mid model (`hash_6036e302a09fa734`) lacks slots 2.9 and 2.10; `write_mid` now leaves out an `empty=` slot
+  the mid model does not have.
+- Tulip 2 lamp lenses are `taillight_glass_l`, not `taillight_l_glass`: `gta5_car_groups.py` tries both.
+- Bug fixed: `finish()` kept the donor's raw export per archive, so the Tulip 2 build compared the i8's roof
+  with the Tulip's (seats 22 cm down instead of 10). Now one folder per fragment (`raw_<fragment>`).
+- Build `game/custom/i8/out/tulip2/`: every Tulip row stock (only `tulip2_hi`, `tulip2_mid` and 297 `tulip2_*`
+  mod parts changed), table unchanged. Installed 2026-12-16. Spawn `tulip2` in Vice Mod Menu (Muscle) for the
+  i8; the Tulip is stock.
+- **In game (2026-12-16): the i8 on the Tulip 2 shows no banding at all** (user, spawned as `tulip2` with Vice
+  Mod Menu). The i8 on the Tulip built the same day with the same pipeline (`i8/out/tulip/`, own mid model,
+  slivers dropped) did show banding. So the bands depend on the donor's slots, not on the import pipeline's
+  thinning: the same source car is clean in the Tulip 2's slots and banded in the Tulip's (and the Bogan's).
+  Not yet known which slot or property of the Tulip does it; a slot-by-slot comparison of the two builds
+  (shaders, channel layouts, the slot's look values) is the next step. Use the Tulip 2 as the donor meanwhile.
+
+## VI-Patch: 60 FPS off (2026-12-17)
+
+- Set `60 FPS=0` in `/data/vi-patch/vipatch.txt` on the console (40 FPS stays 0, so the game runs at its stock
+  cap). VI-Patch reads the file again each time GTA VI starts; a game already running keeps the patch until
+  it is restarted. Undo: set the line back to `60 FPS=1`. Vice Mod Menu turns on its own 60 FPS when it
+  attaches, so this does not cover sessions that use the menu.
+
+## The i8 on a sports car: the Coquette (2026-12-17)
+
+- Downloaded `vehicles_cars_super.rpf` (92 MB) and `vehicles_cars_sport.rpf` (370 MB) in 8 MB pieces with the
+  game paused (a download during play on 2026-12-16 broke the session). 13 of the menu's sports/super cars are in
+  them. Measured from their `_hi` exports against the i8 (wheelbase 2.786 m, track 1.576, length 4.59):
+  Coquette 2.753 / 1.525 / 4.55, two doors, the closest; then Coquette4, Carbonizzare. Profile
+  `tools/import/profiles/coquette.json` (budgets 65% / 68% of each slot, the Tulip's ratios).
+- The Coquette's mid model has one slot fewer in model 0 (lenses and glass sit elsewhere), so a profile's
+  `mid` can now carry its own `transplant`; mid budgets match groups to slots through both put maps.
+- Its main lamp slot (0.3) stores bones in one byte and its taillight bones are 295/297, which openrage
+  refused ("an index passes the 255 a byte holds"; it then wrote neither model, only the mod parts). Profile
+  `bone_alias` puts taillights on the brake-light bones; the taillights then light only when braking.
+  `import_car.py` now shows openrage's reason when an import fails.
+- Plate bones moved 12 cm back and 9 cm up to the i8's plate; roof 0.995 vs the Coquette's 0.922, seats kept.
+  Installed 2026-12-17 as `data/levels/americas/vehicles/vehicles_cars_sport.rpf` (new index entry: needs a
+  game restart). The Tulip 2 i8 (`vehicles_cars_muscle.rpf`) is still installed too.
+- Later the same day: `60 FPS=1` again. The user's display is 120 Hz (120 Hz output had been turned off in the
+  PS5 settings, now back on); `120 Hz=1` stays on, so VI-Patch shows each 60 FPS frame on 2 refreshes.
+  VI-Patch has no 120 FPS option.
+- **In game (2026-12-17 00:24, `game/screenshots/coquette/`): the i8 on the Coquette looks right when shut**
+  (paint, glass, lamps, roundel shape, no bands, plate in place). Opening the boot raised fans of dark slabs;
+  opening the bonnet lifted the front of the body although no i8 vertex is on a bonnet bone.
+- **Cause: damage cells.** The build gave each new vertex the channel-33 lanes of the nearest stock vertex,
+  so 842 paint vertices sat in the Coquette's `bonnet_mesh` and `boot` cells (and glass, trim, lamps). A body
+  vertex in an opening part's cell is dragged along when that part opens. (Test A showed the other direction
+  is harmless: a part's vertex in a body cell still follows its own bone.)
+- Fix: `tools/import/fix_cells.py`, run by `finish_car.py` on level 0 of the hi and mid models: every vertex
+  in a cell owned (in the stock donor) by an opening part it is not on (bonnet, boot, doors, windows,
+  bumpers, wings) gets the stock bone form (0x8000 | own bone, position). i8 on the Coquette: 12,069
+  vertices freed in the hi model, 7,826 in the mid. Installed live; not yet seen in game.
+- Likely also behind the old "slabs fanned like pages" on open doors and hatches (2026-12-10).
+- **Bone form was the wrong fix (00:34 screenshots):** a crashed Coquette's front tore into shards (bone-form
+  vertices do not crumple with the cells around them), and a second car still showed bonnet and boot slabs. The
+  upload finished at 00:32 and both cars may have been loaded before it, so the slabs are not proven either way.
+- `fix_cells.py` now keeps every vertex in cell form: a vertex in a cell of an opening part it is not on
+  (bonnet, boot, doors, windows; not bumpers or wings, which only break off) takes the lanes of the nearest
+  stock vertex in a body cell. i8 on the Coquette: 3,881 vertices in the hi model (842 paint), 1,614 in the mid.
+  Installed 00:42. To read it: no Coquette left in the world before spawning, then open bonnet and boot
+  before any crash.
+- **00:46 screenshot, body-cell build:** the driver's door opens cleanly (no slabs). The boot still raised black
+  panels: the i8 add-on has its hatch paint on the body and only the hatch's black trim on `boot`, so the trim
+  alone swung up about the Coquette's boot hinge (a lid hinge, not the i8's roof-line hatch hinge). Profile
+  alias `boot -> bodyshell`: the hatch stays shut as one piece. Installed 00:49.
+
+### Online check: other projects and opening parts (2026-12-17)
+
+- Nobody public writes GTA VI vehicle fragments into the running game; no source mentions the damage channel
+  (33) or cells. Useful pointers: GTA6-Asset-Info's model notes (a separate `drawskinnedrigidmeshlets`
+  technique exists; vehicles have CPU-written per-part GPU buffers), 6to5m `src/model/decode.rs` (16-bit bone
+  palettes; its exported doors stay shut), rpf9-explorer (fragment child drawables). GTA V counterpart of
+  channel 33: the `vehicle_damage_locals` shaders read a per-vertex damage mask (IgnoreDamageLimits mod).
+- Checked against our build: blend indices are skeleton indices (measured on 12 cars, 2026-12-09); only 6
+  vertices of the i8-on-Coquette have a bone-form channel 33 naming another bone (shock and indicator slots);
+  every meshlet word is 0xFFFF where stock names the bone. Still open: whether the rigid-meshlet path needs the
+  per-meshlet bone words for opening parts.
+
+## The detailed i8 (vecarz) on the Coquette (2026-12-17)
+
+- `model_car_groups.py` now maps its Tulip bone names onto the donor's (profile `model_bone_alias`, case,
+  a missing `_mesh` child, lens-bone spelling): on the Coquette `boot_mesh -> boot`, `Interior -> interior`,
+  taillights -> brake lights. `build_model` passes the donor glTF and alias; the mid model takes the profile's
+  `mid.model_transplant`.
+- Coquette profile: `model_budgets` (65% / 68% of each slot), `model_transplant` (int_c in 2.3), hinge bones.
+  Build `game/custom/i8glb/out/coquette/`: fits in place; doors, bonnet and hatch hinges moved to the i8's
+  (doors y 0.946, hatch y -0.980 z 0.874, bonnet y 0.984 z 0.585); damage cells fixed (2,933 + 1,712
+  vertices); `open_parts_check.py`: every triangle on one bone, no slivers. Installed 01:01; not yet seen.
+
+## The BMW roundel: the donor's badge texture (2026-12-17)
+
+- Car textures are not in the car archives. Materials name each texture by a 64-bit key
+  (`hash64(lower-case name)`), streamed from texture packs: vehicles use `data/ttdb/vehicles/ttdb_vehicles.ttpf`
+  (554 MB, 776 textures; read with `openrage-cli ttpf info/export/replace`) and two "loose" packs of 6.5 and
+  6.9 GB. Fetched in 8 MB pieces with the game paused (40 s).
+- The Coquette's badges (slot 1.3, front and rear on the centre line; 2.4 on the steering wheel) read
+  `texture_slot_0` = `hash_FCBEC225D863C67D`, index 759 of `ttdb_vehicles.ttpf`: a 512x256 BC1 emblem sheet
+  (two crossed-flag emblems, the COQUETTE script), opaque. TEXCOORD_0 addresses it directly (glTF frame).
+- vecarz badges: material `BadgeB`, one mesh of 494 triangles (roundels front, rear and steering wheel, i/8,
+  eDrive, wheel caps). **The image embedded in the .glb is upside down compared with the loose PNGs that came
+  with it**; UVs match the embedded one (roundel = disc at (0.25, 0.75)).
+- Pipeline: map role `badge`; `model_car_groups.py` keeps badge triangles with their UVs (roundels only,
+  no wheel caps; front on `bonnet_mesh`, steering wheel on `steeringwheel`); `transplant_groups.py ownuv=1.3:
+  0.5,1,0,0` puts them in the left half; `tools/import/badge_texture.py` makes the 512x256 image from the
+  embedded atlas; `ttpf replace '#759'` writes a pack of the same size (554,217,472 bytes, so the ampr index
+  entry stays). Both uploaded 01:21: the car archive and the pack as a backport at
+  `data/ttdb/vehicles/ttdb_vehicles.ttpf`. Untested: whether the game takes a changed texture pack.
+  Undo: delete that backport file.
+- **In game 01:27 (`game/screenshots/coquette/20261217_0127*`):** the BMW roundel shows (front, steering
+  wheel): the game takes a changed `ttdb_vehicles.ttpf` (same size) served as a backport, with no crash and no
+  other car affected that was seen. Doors and bonnet open as whole panels. The remaining fault, which the user
+  calls the banding: the rear hatch, opened, raises fans of black sheets above the roof.
+- Profile `model_bone_alias` now also `boot -> bodyshell`, `boot_mesh -> bodyshell`: the hatch stays shut,
+  as on the add-on build. Installed 01:30. Why the hatch fans while the doors and bonnet do not is still open:
+  the hatch is long (1.2 m) and mostly black glass, and the Coquette's lid opens far, but a rigid part would
+  not fan; partial weights, the damage cells of the boot, and the boot's physics child are the suspects.

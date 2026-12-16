@@ -18,6 +18,8 @@ bonestyle: bonestyle=<finish>:<src_mesh>.<src_prim> gives vertices tagged "<fini
        A tag's part "b.<bone>" (tools/import/gta5_car_groups.py) binds its vertices to that bone.
 partbone: partbone=<part>:<bone> binds the vertices tagged "<finish>@<part>" (an opening panel
        cut by tools/research/suzuki_groups.py: door_df, door_pf, door_dr, door_pr, bonnet, boot) to a bone.
+ownuv: ownuv=<mesh>.<prim>:<su>,<sv>,<ou>,<ov> keeps the group's own UV (wrapped into 0..1) in TEXCOORD_0,
+       scaled and offset into a box of the slot's texture, after any style.
 empty: the primitive keeps only one tiny triangle (its first three vertices, 1 mm apart at the
        bone's origin), so the part disappears.
 The geometry must stay within the old vertex and triangle counts to be patched in place.
@@ -30,7 +32,7 @@ from pathlib import Path
 import numpy as np
 
 src_dir, stem, groups_dir, out_dir, bone = sys.argv[1:6]
-puts, empties, styles, tag_rules, part_bones, bone_styles = {}, set(), {}, {}, {}, {}
+puts, empties, styles, tag_rules, part_bones, bone_styles, own_uv = {}, set(), {}, {}, {}, {}, {}
 for a in sys.argv[6:]:
     if a.startswith("put="):
         where, grp = a[4:].split(":")
@@ -55,6 +57,13 @@ for a in sys.argv[6:]:
         # partbone=<part>:<bone> binds every vertex tagged "<finish>@<part>" to that bone
         part, b = a[9:].split(":")
         part_bones[part] = b
+    elif a.startswith("ownuv="):
+        # ownuv=<mesh>.<prim>:<scale u>,<scale v>,<offset u>,<offset v>: TEXCOORD_0 is the group's own UV
+        # (glTF frame) times scale plus offset, after any style: a badge keeps its place in its own atlas,
+        # pasted into a box of the donor's badge texture (2026-12-17)
+        where, xf = a[6:].split(":")
+        m, p = map(int, where.split("."))
+        own_uv[(m, p)] = tuple(float(x) for x in xf.split(","))
     elif a.startswith("empty="):
         for w in a[6:].split(","):
             m, p = map(int, w.split("."))
@@ -288,6 +297,10 @@ for mi, mesh in enumerate(g["meshes"]):
                 for mask, values in overrides:
                     if name in values:
                         arr[mask] = values[name]
+                if name == "TEXCOORD_0" and key in own_uv:
+                    su, sv, ou, ov = own_uv[key]
+                    u, v = uv[:, 0] - np.floor(uv[:, 0]), (1.0 - uv[:, 1]) - np.floor(1.0 - uv[:, 1])
+                    arr = np.column_stack([u * su + ou, v * sv + ov])
                 new[name] = write(ai, arr)
             prim["attributes"] = new
             prim["indices"] = write(prim["indices"], idx.reshape(-1, 1))

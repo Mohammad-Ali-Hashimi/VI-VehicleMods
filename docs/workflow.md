@@ -39,6 +39,18 @@ The patch set (which blocks, old and new values) is the `g_patch` table in
 `payload/carmass/main.c`. Patterns come from `game/extract/data/vehiclehandling`: the game keeps
 handling in memory in the same layout as the file.
 
+## Close game fix (without VI-Patch)
+
+VI-Patch's "close game fix" on its own, for when VI-Patch is not running (Vice Mod Menu cannot run next to
+it, and turns the same fix on itself when it attaches):
+
+```sh
+python tools/console/ps5.py send payload/closefix/closefix.elf --wait 30
+```
+
+Send it once the game has started. It writes one byte (eboot +0x065743B2, 0x20 -> 0x01) after checking the
+bytes around it against the stock eboot, and shows "Close game fix: on". A game restart undoes it.
+
 ## Get a car model out
 
 Downloading a whole 202 GB archive is not needed. Download the parts and build a sparse copy:

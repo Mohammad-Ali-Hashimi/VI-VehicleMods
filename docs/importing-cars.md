@@ -138,6 +138,9 @@ To go back to the stock Tulip: `python tools/import/import_car.py restore`, then
   replaces: body paint, chrome, black trim, glass, lamps, interior. Lamps light up. The car's own
   textures are not used yet.
 - **Doors and boot open** where the add-on has them on their own bones (doors, windows, handles, boot). The bonnet stays shut.
+- **Distance.** The car is written into the Tulip's near model (to 15 m) and its mid model (15 to 30 m).
+  Past 30 m the game still draws the stock Tulip. `--no-mid` leaves the mid model alone.
+- **Handling is the Tulip's.** The web page's Handling panel shows it (`tools/import/handling.py tulip`).
 - **Collision is the Tulip's.** A car much lower or longer than the Tulip clips into things.
 
 ## When something goes wrong

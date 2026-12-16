@@ -14,6 +14,7 @@
     "sha256": "3a50382dcce2d335d11caaa900d8a2e336b8d883a5f6eed1f3279560b6f29561"
   },
   "fragment": "hash_c414b4a1b312090f",
+  "mid": {"fragment": "hash_4d1922da7a173f69", "about": "<car>_mid, drawn from about 15 to 30 m; budgets are the hi ones scaled by slot size unless given here"},
   "bone": "bodyshell",
   "budgets": {
     "paint": "12500:19000",

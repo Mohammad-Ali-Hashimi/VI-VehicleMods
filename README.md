@@ -62,6 +62,8 @@ most add-on cars are ports of someone else's model, and their licences ask for c
 | Import a GTA V add-on car | Works: `tools/import/import_car.py`, on the Tulip; Bogan and Asterope GZ profiles being tested |
 | Hide a donor car's mod-shop parts | Works (archive), not yet checked in game |
 | Handling edits in the running game | Works (payload `payload/carmass`, the Ganado) |
+| Read any car's handling | Works: `tools/import/handling.py <car>`, and the Handling panel of the web page |
+| The car seen from 15 to 30 m | Built (the donor's mid model), not yet checked in game; past 30 m the donor shows |
 | The car's own textures, collision, wheels | Not yet: they stay the Tulip's |
 | A new car next to the stock ones | Not yet: a car replaces the Tulip |
 
@@ -98,6 +100,7 @@ tools/import/              import a car: import_car.py runs the whole chain
   transplant_groups.py       write groups into an exported GTA VI model
   blank_parts.py             hide a car's mod-shop parts
   ytd_texture.py             list / save textures of a GTA V .ytd
+  handling.py                a car's handling from data/vehiclehandling (needs game/extract/vehiclehandling.xml)
 tools/console/             talk to the PS5
   ps5.py                     send a payload, read klog, FTP get and put, port check
   build_ampr_index_ftp.py    ampr_emu's file index of the game, over FTP

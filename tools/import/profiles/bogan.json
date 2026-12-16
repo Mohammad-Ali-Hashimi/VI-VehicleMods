@@ -14,6 +14,7 @@
     "sha256": "17ec41e75b1bec4b21fa940887c0c197e220ba46408a89b6f2d6d3f783550414"
   },
   "fragment": "hash_34fec8c27a315ac6",
+  "mid": {"fragment": "hash_8865d80fd75f1dda", "about": "<car>_mid, drawn from about 15 to 30 m; budgets are the hi ones scaled by slot size unless given here"},
   "bone": "bodyshell",
   "axles": [
     1.4292,

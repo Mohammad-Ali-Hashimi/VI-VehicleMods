@@ -7,8 +7,9 @@
   python tools/import/import_car.py fetch   [--donor tulip]
       Download the donor car's archive from the console (game running, see docs/importing-cars.md).
   python tools/import/import_car.py build   <dlc.rpf | folder | car_hi.yft> [--name NAME] [--donor tulip]
-                                            [--breakable-glass] [--keep-seats]
-      Make the patched archive: game/custom/<name>/out/<archive>.
+                                            [--breakable-glass] [--keep-seats] [--no-mid]
+      Make the patched archive: game/custom/<name>/out/<archive>. The car goes into the donor's hi
+      model (to 15 m) and its mid model (15 to 30 m); the low model past 30 m stays the donor's.
   python tools/import/import_car.py install <name> [--donor tulip]
       Upload the patched archive as a ShadowMount+ backport and make sure ampr_emu's index lists it.
   python tools/import/import_car.py restore [--donor tulip]
@@ -117,7 +118,8 @@ def openrage(*args, quiet=False, tool_env=None):
         cwd, env = ROOT, dict(os.environ, MSYS_NO_PATHCONV="1")
     r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True)
     out = (r.stdout + r.stderr).strip().splitlines()
-    shown = [line for line in out if "names_cache" not in line and not line.startswith("writing ")]
+    shown = [line for line in out if "names_cache" not in line and not line.startswith(("writing ", "planning ", "comparing "))
+             and "fits in place" not in line]
     if r.returncode or not quiet:
         print("\n".join(shown[-12:]))
     if r.returncode:
@@ -333,6 +335,8 @@ def build(prof, src, name):
     groups = work / "groups"
     shutil.rmtree(groups, ignore_errors=True)
     env = dict(os.environ, VIMOD_TULIP_GLTF=str(tulip_dir / f"{frag}.gltf"))
+    if prof.get("bone_alias"):
+        env["VIMOD_BONE_ALIAS"] = ",".join(f"{k}={v}" for k, v in prof["bone_alias"].items())
     if prof.get("axles"):
         env["VIMOD_DONOR_AXLES"] = ",".join(str(v) for v in prof["axles"])
     run([blender_exe(), "-b", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1", "--python",
@@ -344,6 +348,12 @@ def build(prof, src, name):
     shutil.rmtree(frm, ignore_errors=True)
     run([sys.executable, TOOLS / "import" / "transplant_groups.py", tulip_dir, frag, groups,
          frm / arc_name / f"{frag}.fragment", prof["bone"], *prof["transplant"]])
+
+    def cut_mid(out_groups, budgets):
+        run([blender_exe(), "-b", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1", "--python",
+             TOOLS / "import" / "gta5_car_groups.py", "--", glb, swatch, out_groups,
+             *[f"{k}={v}" for k, v in budgets.items()]], env=env)
+    write_mid(prof, work, export, frm, prof["budgets"], prof["transplant"], cut_mid)
 
     bp = prof.get("blank_parts")
     if bp:
@@ -366,6 +376,82 @@ def build(prof, src, name):
 MODELS = (".glb", ".gltf", ".blend")
 
 
+# ---- the mid model (<car>_mid, drawn from about 15 to 30 m) -----------------------------------
+MID_MARGIN = 0.95  # the hi budgets fit their rows; scaled down, keep a little more room
+
+
+def slot_sizes(frag_dir):
+    """{(model, primitive): (vertices, triangles)} of an openrage glTF export."""
+    g = json.loads(next(Path(frag_dir).glob("*.gltf")).read_text())
+    out = {}
+    for mi, m in enumerate(g["meshes"]):
+        for pi, p in enumerate(m["primitives"]):
+            out[(mi, pi)] = (g["accessors"][p["attributes"]["POSITION"]]["count"],
+                             g["accessors"][p["indices"]]["count"] // 3)
+    return out
+
+
+def put_slots(transplant):
+    """{group: (model, primitive)} from a transplant's put=<m>.<p>:<group> rules."""
+    slot = {}
+    for rule in transplant:
+        if rule.startswith("put="):
+            where, grp = rule[4:].split(":")
+            slot[grp] = tuple(map(int, where.split(".")))
+    return slot
+
+
+def mid_budgets(hi_dir, mid_dir, budgets, transplant, mid_transplant=None):
+    """The hi budgets scaled per slot by how much smaller the donor's mid slot is than its hi slot.
+    Groups are matched to slots by the put rules: the hi transplant's, and the mid model's own where
+    its slots are in another order (the Coquette's)."""
+    hi, mid = slot_sizes(hi_dir), slot_sizes(mid_dir)
+    slot, mslot = put_slots(transplant), put_slots(mid_transplant or transplant)
+    out = {}
+    for grp, b in budgets.items():
+        s, ms = slot.get(grp), mslot.get(grp)
+        if s not in hi or ms not in mid:
+            raise SystemExit(f"mid model: group {grp} has no slot in both models")
+        v, t = map(int, b.split(":"))
+        rv, rt = mid[ms][0] / hi[s][0], mid[ms][1] / hi[s][1]
+        out[grp] = f"{max(3, int(v * min(rv, 1) * MID_MARGIN))}:{max(1, int(t * min(rt, 1) * MID_MARGIN))}"
+    return out
+
+
+def write_mid(prof, work, export, frm, budgets, transplant, cut, key="transplant"):
+    """Write the car into the donor's mid model too. Without it the game draws the donor's own mid
+    model from 15 to 30 m (or nothing, when blank_parts took it): the car seems to turn back into the
+    donor, or to vanish, as it drives away (findings 2026-12-15)."""
+    mid = prof.get("mid")
+    if not mid or OPTIONS.get("no_mid"):
+        return
+    arc_name = prof["archive"]["name"]
+    hi_transplant = transplant
+    hi_dir = export / arc_name / f"{prof['fragment']}.fragment"
+    mid_dir = export / arc_name / f"{mid['fragment']}.fragment"
+    if not mid_dir.exists():
+        print(f"mid model: {rel(mid_dir)} not exported; left as it is")
+        return
+    step("cutting the car again, thinner, for the mid model (Blender)")
+    groups = work / "groups_mid"
+    shutil.rmtree(groups, ignore_errors=True)
+    if mid.get(key):
+        transplant = mid[key]
+    cut(groups, mid.get("budgets") or mid_budgets(hi_dir, mid_dir, budgets, hi_transplant, transplant))
+    step("writing the mid model")
+    # a slot the mid model lacks (the Tulip 2's mid has two fewer in model 2) cannot be emptied
+    have = slot_sizes(mid_dir)
+    rules = []
+    for r in transplant:
+        if r.startswith("empty="):
+            keep = [w for w in r[6:].split(",") if tuple(map(int, w.split("."))) in have]
+            r = "empty=" + ",".join(keep) if keep else None
+        if r:
+            rules.append(r)
+    run([sys.executable, TOOLS / "import" / "transplant_groups.py", mid_dir, mid["fragment"], groups,
+         frm / arc_name / f"{mid['fragment']}.fragment", prof["bone"], *rules])
+
+
 def build_model(prof, src, map_path, name):
     """A detailed model (.glb, .gltf, .blend) cut into the donor's parts by a model map
     (tools/import/models/*.json): doors, bonnet and boot on their bones, hinges moved to the new body."""
@@ -385,7 +471,10 @@ def build_model(prof, src, map_path, name):
     step("cutting the model into the donor's parts and slots (Blender)")
     groups = work / "groups"
     shutil.rmtree(groups, ignore_errors=True)
-    env = dict(os.environ)
+    env = dict(os.environ, VIMOD_TULIP_GLTF=str(tulip_dir / f"{frag}.gltf"))
+    alias = prof.get("model_bone_alias", prof.get("bone_alias"))
+    if alias:
+        env["VIMOD_BONE_ALIAS"] = ",".join(f"{k}={v}" for k, v in alias.items())
     if prof.get("axles"):
         env["VIMOD_DONOR_AXLES"] = ",".join(str(v) for v in prof["axles"][:3])
     run([blender_exe(), "-b", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1", "--python",
@@ -397,6 +486,12 @@ def build_model(prof, src, map_path, name):
     shutil.rmtree(frm, ignore_errors=True)
     run([sys.executable, TOOLS / "import" / "transplant_groups.py", tulip_dir, frag, groups,
          frm / arc_name / f"{frag}.fragment", prof["bone"], *prof["model_transplant"]])
+
+    def cut_mid(out_groups, budgets):
+        run([blender_exe(), "-b", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1", "--python",
+             TOOLS / "import" / "model_car_groups.py", "--", src, map_path, out_groups,
+             *[f"{k}={v}" for k, v in budgets.items()]], env=env)
+    write_mid(prof, work, export, frm, prof["model_budgets"], prof["model_transplant"], cut_mid, "model_transplant")
     bp = prof.get("blank_parts")
     if bp:
         step("removing the donor's mod-shop parts")
@@ -444,17 +539,23 @@ def row_start(archive, frag):
 
 
 def finish(prof, work, result, stock):
-    """Fixed glass and seat height, in place (tools/import/finish_car.py)."""
+    """Fixed glass and seat height, in place (tools/import/finish_car.py), on the hi model and, when the
+    build wrote one, the mid model."""
     step("fixed glass and seat height")
-    frag = prof["fragment"]
-    donor_raw = ROOT / "game" / "donor" / Path(prof["archive"]["name"]).stem / "raw"
-    if not list(donor_raw.glob("**/*.virtual")):
-        raw_export(stock, frag, donor_raw)
-    built_raw = raw_export(result, frag, work / "raw")
     flags = [f for f, on in (("--breakable-glass", OPTIONS.get("breakable_glass")),
                              ("--keep-seats", OPTIONS.get("keep_seats"))) if on]
-    run([sys.executable, TOOLS / "import" / "finish_car.py", result, row_start(result, frag), built_raw,
-         donor_raw, *flags])
+    frags = [(prof["fragment"], "raw", work / "groups")]
+    if prof.get("mid") and (work / "groups_mid").exists() and not OPTIONS.get("no_mid"):
+        frags.append((prof["mid"]["fragment"], "raw_mid", work / "groups_mid"))
+    for frag, sub, groups in frags:
+        # one folder per fragment: two donors share an archive (the Tulip and the Tulip 2)
+        donor_raw = ROOT / "game" / "donor" / Path(prof["archive"]["name"]).stem / f"raw_{frag}"
+        if not list(donor_raw.glob("**/*.virtual")):
+            raw_export(stock, frag, donor_raw)
+        built_raw = raw_export(result, frag, work / sub)
+        anchors = groups / "anchors.json"
+        run([sys.executable, TOOLS / "import" / "finish_car.py", result, row_start(result, frag), built_raw,
+             donor_raw, *flags, *(["--anchors", anchors] if anchors.exists() else [])])
 
 
 # ---- install / restore -------------------------------------------------------------------
@@ -553,8 +654,11 @@ def main():
                    help="build (model): leave the donor's door and boot hinges where they are")
     p.add_argument("--keep-seats", action="store_true",
                    help="build: keep the donor's seat height even when the new roof is lower")
+    p.add_argument("--no-mid", action="store_true",
+                   help="build: leave the donor's mid model (15-30 m) as it is instead of writing the car into it")
     a = p.parse_args()
-    OPTIONS.update(breakable_glass=a.breakable_glass, keep_seats=a.keep_seats, keep_hinges=a.keep_hinges)
+    OPTIONS.update(breakable_glass=a.breakable_glass, keep_seats=a.keep_seats, keep_hinges=a.keep_hinges,
+                   no_mid=a.no_mid)
     if not a.profile and a.cmd == "install" and a.source:
         a.profile = donor_of(a.source)
         if a.profile:

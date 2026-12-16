@@ -26,6 +26,7 @@ from urllib.parse import parse_qs, urlparse
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import import_car as ic  # noqa: E402  (also loads vimod.env through ps5)
+import handling  # noqa: E402
 
 ps5 = ic.ps5
 ROOT = ic.ROOT
@@ -333,6 +334,17 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"donor": donor, "donors": donors(), "setup": setup_state(donor),
                         "cars": cars_state(donor), "blender": blender_path(), "job": JOB.state(10**9),
                         "history": JOB.history})
+        elif u.path == "/api/handling":
+            # the handling the imported car drives with: the donor's (or ?car=<model name>)
+            car = q.get("car", [""])[0] or ic.load_profile(valid_donor(q.get("donor", [""])[0])).get("handling", "")
+            car = car or valid_donor(q.get("donor", [""])[0])
+            if not re.fullmatch(r"[\w-]{1,40}", car):
+                return self._json({"ok": False, "error": "bad car name"}, 400)
+            try:
+                s = handling.summary(car)
+            except FileNotFoundError as e:
+                return self._json({"ok": False, "error": str(e)})
+            self._json({"ok": bool(s), "car": car, **(s or {"error": f"no handling entry for {car}"})})
         elif u.path == "/api/console":
             self._json(console_state())
         elif u.path == "/api/recordings":

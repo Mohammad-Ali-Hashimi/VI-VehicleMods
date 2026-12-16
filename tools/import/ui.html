@@ -136,6 +136,16 @@
   .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg);
            padding: 9px 16px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: 1; }
+  .hand { font-size: 12.5px; }
+  .hand h4 { margin: 10px 0 2px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+  .hand div.r { display: flex; gap: 8px; padding: 2px 0; border-bottom: 1px solid var(--line); }
+  .hand div.r span:first-child { flex: 1; color: var(--muted); }
+  .hand div.r span:last-child { font-variant-numeric: tabular-nums; text-align: right; }
+  .hand svg { width: 100%; height: 70px; display: block; margin: 4px 0; }
+  .hand svg polyline { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .lookup { display: flex; gap: 6px; margin-top: 10px; }
+  #hand { max-height: 460px; overflow-y: auto; padding-right: 10px; }
+  .lookup input { flex: 1; width: auto; }
 </style>
 </head>
 <body>
@@ -162,6 +172,14 @@
       </div>
       <p class="note">Run both once, with the game at the main menu and ftpsrv loaded: Fetch first, before
         the emulator is on the console. Restart the game after setup.</p>
+    </section>
+
+    <section>
+      <h2>Handling</h2>
+      <div id="hand" class="hand note">Loading…</div>
+      <div class="hand lookup"><input type="text" id="hcar" placeholder="another car's model name, e.g. ganado"><button id="b-hcar">Show</button></div>
+      <p class="note">From the game's <code>data/vehiclehandling</code>. An imported car drives with its donor's handling.
+        Change it in the running game with <code>payload/carmass</code>.</p>
     </section>
 
     <section>
@@ -418,7 +436,7 @@ drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); if (e.
 
 // ---- buttons ----
 $("b-path").onclick = () => { const p = $("path").value.trim().replace(/^"|"$/g, ""); if (p) run({ action: "build", source: p }); };
-$("donor").onchange = (e) => { donor = e.target.value; localStorage.setItem("vimod.donor", donor); refresh(); };
+$("donor").onchange = (e) => { donor = e.target.value; localStorage.setItem("vimod.donor", donor); refresh().then(() => loadHandling()); };
 $("b-fetch").onclick = () => run({ action: "fetch" });
 $("b-setup").onclick = () => run({ action: "setup" });
 $("b-restore").onclick = () => { if (confirm(`Remove the patched archive from the console? The game goes back to the stock ${donorName.split(" (")[0]} after a restart.`)) run({ action: "restore" }); };
@@ -464,6 +482,25 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "ArrowLeft") showImg(cur.i - 1);
   }
 });
+
+// ---- handling ----
+async function loadHandling(car) {
+  const h = await api("/api/handling?donor=" + encodeURIComponent(donor) + (car ? "&car=" + encodeURIComponent(car) : ""));
+  const el = $("hand");
+  if (!h.ok) { el.textContent = h.error || "No handling found."; return; }
+  let html = `<div class="note">${esc(h.car)}${car ? "" : " (the donor)"}</div>`, group = "";
+  for (const r of h.rows) {
+    if (r.group !== group) { group = r.group; html += `<h4>${esc(group)}</h4>`; }
+    html += `<div class="r" title="${esc(r.note || "")}"><span>${esc(r.label)}</span><span>${esc(String(r.value))}${r.unit ? " " + esc(r.unit) : ""}</span></div>`;
+    if (r.curve) {
+      const xs = r.curve.map((p) => p[0]), mx = Math.max(...xs) || 1, my = Math.max(...r.curve.map((p) => p[1])) || 1;
+      html += `<svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Torque against rpm"><polyline points="${r.curve.map((p) => `${(p[0] / mx * 100).toFixed(1)},${(38 - p[1] / my * 36).toFixed(1)}`).join(" ")}"/></svg>`;
+    }
+  }
+  el.innerHTML = html;
+}
+$("b-hcar").onclick = () => loadHandling($("hcar").value.trim().toLowerCase());
+$("hcar").onkeydown = (e) => { if (e.key === "Enter") $("b-hcar").click(); };
 
 // ---- car details: renders, 3D model, credits ----
 let cur = { car: null, i: 0, mode: "img" };
@@ -594,7 +631,7 @@ function openFromHash() {
 }
 window.addEventListener("hashchange", openFromHash);
 
-refresh().then(openFromHash).then(() => api("/api/job?since=0")).then((j) => { if (j.id) { jobId = j.id; $("log").innerHTML = ""; poll(); } });
+refresh().then(openFromHash).then(() => loadHandling()).then(() => api("/api/job?since=0")).then((j) => { if (j.id) { jobId = j.id; $("log").innerHTML = ""; poll(); } });
 consoleState(); setInterval(consoleState, 5000);
 </script>
 </body>

@@ -1,0 +1,79 @@
+{
+  "name": "'72 Tulip 2 (Declasse)",
+  "about": "Donor car: the Declasse Tulip 2 (`tulip2_hi`), a two-door Tulip, in the same archive as the Tulip. Use it to drive an imported car as its own car next to the stock Tulip: spawn `tulip2` (Vice Mod Menu: Muscle).",
+  "game": {
+    "title_id": "PPSA38500",
+    "version": "01.002.001"
+  },
+  "archive": {
+    "name": "vehicles_cars_muscle.rpf",
+    "app0_path": "data/levels/americas/vehicles/vehicles_cars_muscle.rpf",
+    "container": "levels_concat.rpf",
+    "offset": 192625288592,
+    "size": 825162848,
+    "sha256": "3a50382dcce2d335d11caaa900d8a2e336b8d883a5f6eed1f3279560b6f29561"
+  },
+  "fragment": "hash_56828ec300a50e3e",
+  "mid": {
+    "fragment": "hash_6036e302a09fa734",
+    "about": "<car>_mid, drawn from about 15 to 30 m; budgets are the hi ones scaled by slot size unless given here"
+  },
+  "bone": "bodyshell",
+  "axles": [
+    1.389,
+    -1.3571,
+    -0.1687
+  ],
+  "budgets": {
+    "paint": "8800:14375",
+    "paintdoor": "1438:2487",
+    "trim_a": "23000:24000",
+    "trim_b": "12500:14500",
+    "trimdoor": "5563:6313",
+    "glass": "950:1100",
+    "lamps": "2300:2300",
+    "lens_r": "1250:1500",
+    "lens_f": "316:337",
+    "int_a": "5000:6000",
+    "int_b": "3199:4083"
+  },
+  "transplant": [
+    "put=1.0:paint",
+    "style=1.0:1.0:>0.8",
+    "put=0.0:paintdoor",
+    "style=0.0:1.0:>0.8",
+    "put=2.1:trim_a",
+    "style=2.1:2.1:<-0.3",
+    "put=1.1:trim_b",
+    "style=1.1:2.1:<-0.3",
+    "put=0.1:trimdoor",
+    "style=0.1:2.1:<-0.3",
+    "tag=chrome:1.1:bone:grill",
+    "tag=accent:1.1:bone:grill",
+    "put=0.10:glass",
+    "style=0.10:0.10:>-5",
+    "bonestyle=glass:0.10",
+    "put=0.2:lamps",
+    "style=0.2:0.2:>-5",
+    "bonestyle=lamp:0.2",
+    "put=0.9:lens_r",
+    "style=0.9:0.9:>-5",
+    "put=0.8:lens_f",
+    "style=0.8:0.8:>-5",
+    "bonestyle=lens:0.9",
+    "put=2.2:int_a",
+    "style=2.2:2.2:>-5",
+    "put=0.4:int_b",
+    "style=0.4:0.4:>-5",
+    "empty=0.3,0.5,0.6,0.7,0.11,1.2,1.3,1.4,2.0,2.3,2.4,2.5,2.6,2.7,2.8,2.9,2.10"
+  ],
+  "blank_parts": {
+    "regex": "^tulip2_",
+    "except": [
+      "tulip2_hi",
+      "tulip2",
+      "tulip2_mid"
+    ]
+  },
+  "notes": "Slots mapped 2026-12-16 from the stock tulip2_hi by shader and bones (two doors, no rear doors). Budgets: the Tulip's, scaled down where the Tulip 2's slot is smaller. Same archive as the Tulip: installing it puts the stock Tulip back."
+}

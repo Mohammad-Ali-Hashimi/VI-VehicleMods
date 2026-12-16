@@ -12,7 +12,8 @@
 # into <group>_a/_b/... by the names given on the command line; see SPLITS below.
 # Frame: the car is scaled uniformly so its wheelbase matches the Tulip's and moved so its axles
 # sit on the Tulip's (front +Y, Z up), so the body sits over the Tulip's own wheels.
-import json, math, os, struct, sys
+import json
+import re, math, os, struct, sys
 from collections import Counter
 import bpy, bmesh
 import numpy as np
@@ -28,6 +29,9 @@ os.makedirs(out_dir, exist_ok=True)
 TULIP_FRONT, TULIP_REAR, TULIP_AXLE_Z = 1.470, -1.476, -0.0525
 if os.environ.get("VIMOD_DONOR_AXLES"):
     TULIP_FRONT, TULIP_REAR, TULIP_AXLE_Z = (float(x) for x in os.environ["VIMOD_DONOR_AXLES"].split(","))
+# Donor bones to use instead of others (profile "bone_alias"): the Coquette's taillight bones are
+# numbered past 255 and its lamp slot stores bones in one byte, so taillights go on its brake lights.
+BONE_ALIAS = dict(x.split("=") for x in os.environ.get("VIMOD_BONE_ALIAS", "").split(",") if "=" in x)
 TULIP_BONES = None  # filled from the donor's export if VIMOD_TULIP_GLTF is set
 tg = os.environ.get("VIMOD_TULIP_GLTF")
 if tg:
@@ -277,6 +281,7 @@ def slot_group(name):
 
 counts = Counter()
 unknown_shaders = Counter()
+PLATE_PTS = []  # the add-on's licence plate faces, in the donor's frame (dropped from the groups)
 for p in prims:
     a = p["attributes"]
     mat = g["materials"][p["material"]]
@@ -290,6 +295,8 @@ for p in prims:
     dom = jo[np.arange(len(jo)), wt.argmax(1)]
     idx = acc(p["indices"]).reshape(-1, 3)
     tp = to_tulip(pos)
+    if shader == "plate":
+        PLATE_PTS.append(tp[idx.ravel()])
     if shader == "skip":
         counts["dropped"] += len(idx)
         continue
@@ -305,14 +312,32 @@ for p in prims:
         grp, finish, bone = r
         if TULIP_BONES is not None and bone not in TULIP_BONES:
             # a handle the donor lacks goes with its door
+            m = re.fullmatch(r"(.+)_([lr]|[lr][fr])_glass", bone)
             if bone.startswith("handle_") and bone.replace("handle_", "door_") in TULIP_BONES:
                 bone = bone.replace("handle_", "door_")
+            elif m and f"{m.group(1)}_glass_{m.group(2)}" in TULIP_BONES:
+                # the Tulip says taillight_l_glass, the Tulip 2 taillight_glass_l
+                bone = f"{m.group(1)}_glass_{m.group(2)}"
             else:
                 bone = BONE_CASE.get(bone.lower(), "bodyshell")
         grp = slot_group(grp)
+        bone = BONE_ALIAS.get(bone, bone)
         tris.append((grp, f"{finish}@b.{bone}", tp[t[0]], tp[t[1]], tp[t[2]]))
         counts[grp] += 1
 print("triangles by group", dict(counts))
+# Where the car's own plates are: the donor's plate bones (and the boot storage behind them) are
+# moved there afterwards (tools/import/finish_car.py), or they float behind a shorter car.
+anchors = {}
+if PLATE_PTS:
+    pp = np.concatenate(PLATE_PTS)
+    for side, sel in (("plate_r", pp[:, 1] < 0), ("plate_f", pp[:, 1] > 0)):
+        if sel.any():
+            q = pp[sel]
+            anchors[side] = [float(np.median(q[:, 0])), float(q[:, 1].min() if side == "plate_r" else q[:, 1].max()),
+                             float(np.median(q[:, 2]))]
+anchors["body_rear_y"] = float(min(t[2][1] for t in tris)) if tris else None
+json.dump(anchors, open(os.path.join(out_dir, "anchors.json"), "w"), indent=1)
+print("anchors", anchors)
 if unknown_shaders:
     print("unknown shaders, treated as trim:", dict(unknown_shaders))
 
