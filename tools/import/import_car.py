@@ -38,6 +38,9 @@ sys.path.insert(0, str(TOOLS / "console"))
 import ps5  # noqa: E402  (reads vimod.env)
 
 EXE = ROOT / "game" / "eboot.self.bin"
+# The executable openrage knows: PS5 01.002.001 as Sony signed it. A package with a backport built in has
+# a changed one, which openrage refuses.
+EXE_SHA256 = "f32c890c6adfd788ef3ec01035498dc3a3f4c6d4a93098e321091de68c078772"
 # What this PC last installed, per archive: {archive: {"car": name, "donor": profile}}
 INSTALLED = ROOT / "game" / "custom" / ".installed.json"
 OPTIONS = {}  # build options from the command line (main)
@@ -127,6 +130,15 @@ def openrage(*args, quiet=False, tool_env=None):
     return out
 
 
+def writer_env():
+    """What the model writer (openrage patch 0004) is told: how rebuilt models stand to ray tracing, and
+    whether each meshlet gets a triangle facing the other way."""
+    env = {"VIMOD_RT": OPTIONS.get("rt") or "off"}
+    if OPTIONS.get("anchor"):
+        env["VIMOD_ANCHOR"] = "1"
+    return env
+
+
 def blender_exe():
     b = os.environ.get("BLENDER") or shutil.which("blender")
     if not b:
@@ -151,6 +163,9 @@ def fetch(prof):
         step("downloading the game executable (openrage reads the archive keys from it)")
         EXE.parent.mkdir(parents=True, exist_ok=True)
         ps5.get(f"{app0}/eboot.bin", str(EXE), site_self=True)
+    if hashlib.sha256(EXE.read_bytes()).hexdigest() != EXE_SHA256:
+        sys.exit(f"{rel(EXE)} is not the original executable of 01.002.001 (a package with a backport built in "
+                 "has a changed one). Put the one from your own original copy of the game there, then run fetch again")
     a = prof["archive"]
     out, _ = donor_paths(prof)
     if out.exists() and out.stat().st_size == a["size"]:
@@ -365,7 +380,8 @@ def build(prof, src, name):
     out = work / "out" / PROFILE_NAME
     shutil.rmtree(out, ignore_errors=True)
     arc, _ = donor_paths(prof)
-    openrage("rpf9", "import", rel(arc), "--from", rel(frm), "--out", rel(out), "--exe", rel(EXE))
+    openrage("rpf9", "import", rel(arc), "--from", rel(frm), "--out", rel(out), "--exe", rel(EXE),
+             tool_env=writer_env())
     result = out / arc_name
     if result.stat().st_size != prof["archive"]["size"]:
         sys.exit(f"{rel(result)} changed size: the game's index would need a new entry")
@@ -502,7 +518,8 @@ def build_model(prof, src, map_path, name):
     out = work / "out" / PROFILE_NAME
     shutil.rmtree(out, ignore_errors=True)
     arc, _ = donor_paths(prof)
-    openrage("rpf9", "import", rel(arc), "--from", rel(frm), "--out", rel(out), "--exe", rel(EXE))
+    openrage("rpf9", "import", rel(arc), "--from", rel(frm), "--out", rel(out), "--exe", rel(EXE),
+             tool_env=writer_env())
     result = out / arc_name
     if result.stat().st_size != prof["archive"]["size"]:
         sys.exit(f"{rel(result)} changed size: the game's index would need a new entry")
@@ -556,6 +573,18 @@ def finish(prof, work, result, stock):
         anchors = groups / "anchors.json"
         run([sys.executable, TOOLS / "import" / "finish_car.py", result, row_start(result, frag), built_raw,
              donor_raw, *flags, *(["--anchors", anchors] if anchors.exists() else [])])
+    check(prof, work, result, stock, [(frag, sub) for frag, sub, _ in frags])
+
+
+def check(prof, work, result, stock, frags):
+    """The built models against the donor's, offline (tools/import/check_build.py); a problem ends the build."""
+    step("checking the built models against the stock car")
+    for frag, sub in frags:
+        donor_raw = ROOT / "game" / "donor" / Path(prof["archive"]["name"]).stem / f"raw_{frag}"
+        if not list(donor_raw.glob("**/*.virtual")):
+            raw_export(stock, frag, donor_raw)
+        run([sys.executable, TOOLS / "import" / "check_build.py", raw_export(result, frag, work / sub), donor_raw,
+             "--rt", writer_env()["VIMOD_RT"]])
 
 
 # ---- install / restore -------------------------------------------------------------------
@@ -656,9 +685,14 @@ def main():
                    help="build: keep the donor's seat height even when the new roof is lower")
     p.add_argument("--no-mid", action="store_true",
                    help="build: leave the donor's mid model (15-30 m) as it is instead of writing the car into it")
+    p.add_argument("--rt", choices=["off", "newkey", "keep"], default="off",
+                   help="build: rebuilt models and ray tracing. off: not ray traced (default); newkey: traced under "
+                        "a new key; keep: as before 2026-12-22, pointing at the stock shape's data (hung on 12.70)")
+    p.add_argument("--anchor", action="store_true",
+                   help="build: give every meshlet a triangle facing the other way (an experiment against GPU hangs)")
     a = p.parse_args()
     OPTIONS.update(breakable_glass=a.breakable_glass, keep_seats=a.keep_seats, keep_hinges=a.keep_hinges,
-                   no_mid=a.no_mid)
+                   no_mid=a.no_mid, rt=a.rt, anchor=a.anchor)
     if not a.profile and a.cmd == "install" and a.source:
         a.profile = donor_of(a.source)
         if a.profile:

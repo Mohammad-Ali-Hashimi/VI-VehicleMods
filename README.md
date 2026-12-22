@@ -5,6 +5,8 @@ game in place of a stock car's body (the '72 Tulip, the Bravado Bogan or the Kar
 
 ![A BMW i8 add-on in GTA VI, on the Tulip](docs/img/i8_ingame_first.jpg)
 
+**Firmware 12.70, or a game package with a backport built in:** read [docs/firmware-12.70.md](docs/firmware-12.70.md).
+
 Game: GTA VI `PPSA38500` version 01.002.001 (fpkg), on a jailbroken PS5 with ShadowMount+.
 
 **To import a car, read [docs/importing-cars.md](docs/importing-cars.md).** The easiest way is the
@@ -78,8 +80,9 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/work" -v vi-target:/target \
   rust:1-bookworm sh /work/tools/build-openrage.sh
 
 # the AMPR emulator -> bin/libSceAmpr.sprx. Needs a PS5 payload SDK image with C++ headers
-# (llvm 18, ps5-payload-sdk 0.42); the plain SDK image has no libc++.
-MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/work" <ps5 sdk image> sh /work/tools/build-ampr-emu.sh
+# (llvm 18, ps5-payload-sdk 0.42); the plain SDK image has no libc++. The first line makes that image, once.
+docker build -t ps5-sdk-cpp tools/docker/ps5-sdk
+MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/work" ps5-sdk-cpp sh /work/tools/build-ampr-emu.sh
 
 # a payload (OUT and EXTRA are optional)
 MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/work" -v vi-ps5sdk:/opt/sdk debian:trixie \
@@ -98,6 +101,7 @@ tools/import/              import a car: import_car.py runs the whole chain
   profiles/*.json            the donor cars (tulip, bogan, asterope2): archive, slots, budgets
   gta5_car_groups.py         cut a GTA V car into slot groups (Blender)
   transplant_groups.py       write groups into an exported GTA VI model
+  check_build.py             check a built model against the stock one before it is installed
   blank_parts.py             hide a car's mod-shop parts
   ytd_texture.py             list / save textures of a GTA V .ytd
   handling.py                a car's handling from data/vehiclehandling (needs game/extract/vehiclehandling.xml)
@@ -106,6 +110,7 @@ tools/console/             talk to the PS5
   build_ampr_index_ftp.py    ampr_emu's file index of the game, over FTP
   add_ampr_index_entry.py    add files to that index
   pull-game-files.sh         copy game files to game/
+  make_ps5_stock.py          take everything this repo put on the PS5 off again (asks first)
   ps5_hdr_shot.py            PS5 HDR screenshot (.jxr) to PNG
 tools/blender/             headless Blender: renders, inspection, making a car game-ready
 tools/research/            one-off tools from earlier experiments

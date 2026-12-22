@@ -1153,3 +1153,29 @@ Still nobody imports a new vehicle model on PS5 (or anywhere). New or changed si
   as on the add-on build. Installed 01:30. Why the hatch fans while the doors and bonnet do not is still open:
   the hatch is long (1.2 m) and mostly black glass, and the Coquette's lid opens far, but a rigid part would
   not fan; partial weights, the damage cells of the boot, and the boot's physics child are the suspects.
+
+## The GPU hang on firmware 12.70: read from the code (2026-12-22)
+
+Nothing in this section has been run on a console yet. Reports from a 12.70 console with a backported game:
+stock cars from a patched archive draw; any rebuilt geometry hangs the GPU, the Tulip's own paint included
+(first 60% of its triangles); moved vertices with the stock triangles were not tried there.
+
+- **Suspect 1, stale ray tracing data (fixed).** The game ships ray tracing structures for its models and finds
+  one by a key: a fold of the geometries' words at +0x30 (openrage `gta6/accel/select.rs`). openrage's writer
+  leaves that word as read, so a rebuilt model still finds the stock car's structure. The structure's checksum
+  covers the triangle and vertex counts, which no longer fit. An edit that only moves vertices keeps the counts,
+  which fits the flat-roof Tulip working. That vehicles ship such structures, and that 12.70 handles the mismatch
+  worse than 13.60, is **inferred**: no game files were at hand. Patch 0004 clears bit 0x20 (the ray tracer's
+  phase) in the render mask of every model of a drawable whose counts change. Cost: a rebuilt car is
+  missing from ray traced reflections and light.
+- **Suspect 2, meshlets culled whole (test build only).** The PS5's GPU is of AMD's GFX10 generation, where a
+  primitive shader that culls every triangle can hang the GPU (Mesa: `has_ngg_fully_culled_bug`, "HW workaround
+  for a GPU hang with 100% culling on GFX10"). Stock meshlets carry normal cones that let the game skip them
+  first; openrage writes none. Against it: two thirds of stock meshlets have no cone either. `--anchor` gives each
+  meshlet its largest triangle once more, facing the other way.
+- **Checked, no fault found:** meshlet limits, index and vertex offsets, stream layout, bounding spheres, buffer
+  placement, the per-geometry table's ranges.
+- **Emulator:** the build with the debug log imports `gmtime_r` and `strftime`; the build without it does not.
+  That fits the `PRX_NOT_RESOLVED_FUNCTION` crash in `ampr_log_writer`. Which of the log build's extra imports
+  12.70 lacks was not established. `build-ampr-emu.sh` now builds without the log.
+- `tools/research/control_build.py` makes four versions of the Tulip's own paint that differ in one thing each.

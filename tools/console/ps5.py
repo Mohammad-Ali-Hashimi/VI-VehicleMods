@@ -164,7 +164,26 @@ def put(local, remote):
     with open(local, "rb") as f:
         ftp.storbinary(f"STOR {remote.rsplit('/', 1)[1]}", f, blocksize=1 << 20, callback=progress)
     ftp.quit()
+    # a cut-short archive or index crashes the game while it loads: compare what the console lists
+    there = remote_size(remote)
+    if there is not None and there != size:
+        sys.exit(f"{remote} is {there:,} bytes on the console, not {size:,}: upload it again before starting the game")
     print(f"{local} -> {HOST}:{remote} ({size} bytes)")
+
+
+def remote_size(remote):
+    """The size the console lists for a file; None where its listing does not name it."""
+    folder, name = remote.rsplit("/", 1)
+    time.sleep(3)  # right after an upload ftpsrv can still answer with the old file
+    ftp, lines = connect(), []
+    ftp.cwd(folder or "/")
+    ftp.retrlines("LIST", lines.append)
+    ftp.quit()
+    for line in lines:
+        parts = line.split(None, 8)
+        if len(parts) == 9 and parts[8] == name and parts[4].isdigit():
+            return int(parts[4])
+    return None
 
 
 def ports():
@@ -178,6 +197,8 @@ def ports():
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):  # klog holds characters a Windows console page lacks
+        stream.reconfigure(errors="replace")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("send")

@@ -1,0 +1,233 @@
+diff --git a/crates/io/or-io/src/gta6/headerless/geometry_encode.rs b/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
+index a1d88e5c..613c5f92 100644
+--- a/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
++++ b/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
+@@ -181,13 +181,18 @@ pub(super) struct Meshlet {
+ /// `triangles` cut in their order into meshlets: one closes before a triangle that would make it
+ /// hold more than 128 vertices or 128 triangles.
+ pub(super) fn meshlets(triangles: &[[u32; 3]]) -> Vec<Meshlet> {
++    meshlets_of(triangles, MESHLET_LIMIT)
++}
++
++/// [`meshlets`] of at most `most` triangles each.
++fn meshlets_of(triangles: &[[u32; 3]], most: usize) -> Vec<Meshlet> {
+     let mut out = Vec::new();
+     let mut current = Meshlet::default();
+     for t in triangles {
+         let new = (0..3)
+             .filter(|&c| !current.vertices.contains(&t[c]) && !t[..c].contains(&t[c]))
+             .count();
+-        if current.triangles.len() == MESHLET_LIMIT || current.vertices.len() + new > MESHLET_LIMIT
++        if current.triangles.len() == most || current.vertices.len() + new > MESHLET_LIMIT
+         {
+             out.push(std::mem::take(&mut current));
+         }
+@@ -209,6 +214,31 @@ pub(super) fn meshlets(triangles: &[[u32; 3]]) -> Vec<Meshlet> {
+     out
+ }
+ 
++/// [`meshlets`], each with its largest triangle once more, wound the other way: whichever side a
++/// meshlet is seen from, one of the two faces the view. GPUs of the console's generation (GFX10)
++/// can hang where a primitive shader culls every triangle it was given (Mesa's
++/// `has_ngg_fully_culled_bug`). An experiment, off unless `VIMOD_ANCHOR` is set.
++pub(super) fn anchored_meshlets(triangles: &[[u32; 3]], positions: &[[f32; 3]]) -> Vec<Meshlet> {
++    let mut out = meshlets_of(triangles, MESHLET_LIMIT - 1);
++    for k in &mut out {
++        let area = |t: &[u8; 3]| {
++            let [a, b, c] = t.map(|i| positions[k.vertices[usize::from(i)] as usize]);
++            let (e, f): ([f32; 3], [f32; 3]) = (
++                std::array::from_fn(|i| b[i] - a[i]),
++                std::array::from_fn(|i| c[i] - a[i]),
++            );
++            (0..3)
++                .map(|i| (e[(i + 1) % 3] * f[(i + 2) % 3] - e[(i + 2) % 3] * f[(i + 1) % 3]).powi(2))
++                .sum::<f32>()
++        };
++        let largest = (k.triangles.iter()).max_by(|a, b| area(a).total_cmp(&area(b)));
++        if let Some(&[a, b, c]) = largest {
++            k.triangles.push([a, c, b]);
++        }
++    }
++    out
++}
++
+ /// The radius word half and the centre words of a sphere about `points` that holds every one:
+ /// the centre of their box on the 1/16 m grid, coarsened by the exponent until each field fits
+ /// 12 bits, and the f16 radius rounded up.
+diff --git a/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs b/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs
+index 53f0cd6d..cf7621dc 100644
+--- a/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs
++++ b/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs
+@@ -292,3 +292,58 @@ fn new_triangles_over_per_meshlet_words_and_a_vertex_past_the_count_are_refused_
+         .to_string();
+     assert!(refused.contains("past the vertex count"), "{refused}");
+ }
++
++/// The render mask's place of the built drawable's one model.
++fn mask_at(s: &Rpf9Sections, parts: &DrawableParts) -> usize {
++    let v = &s.virtual_section;
++    let level = target(v, parts.root + 0x50);
++    target(v, target(v, level)) + 0x34
++}
++
++#[test]
++fn new_counts_take_the_drawable_from_the_ray_tracer_and_moved_vertices_leave_it() {
++    let (mut sections, parts) = quantised(&TRIANGLE_AT, false);
++    let at = mask_at(&sections, &parts);
++    sections.virtual_section[at] = 0xFF;
++    let selected = |s: &Rpf9Sections| {
++        let words = crate::gta6::headerless::trace_words(Rpf9Role::Drawable, &s.virtual_section)
++            .remove(0)
++            .expect("its trace words read");
++        crate::gta6::accel::select::select(&words, false, |_| false).is_some()
++    };
++    assert!(selected(&sections));
++
++    // The same counts: the shipped structure still describes the geometry.
++    let mut moved = edit_of(&geometry_in(&sections));
++    moved.positions[2][1] += 0.5;
++    let mut written = sections.clone();
++    write_geometry(&mut written, Rpf9Role::Drawable, None, AT, &moved).expect("written");
++    assert_eq!(written.virtual_section[at], 0xFF);
++    assert!(selected(&written));
++
++    let mut more = edit_of(&geometry_in(&sections));
++    more.triangles.push([0, 2, 1]);
++    let mut written = sections.clone();
++    write_geometry(&mut written, Rpf9Role::Drawable, None, AT, &more).expect("written");
++    assert_eq!(written.virtual_section[at], 0xDF);
++    assert!(!selected(&written));
++    assert_eq!(geometry_in(&written).triangles, more.triangles);
++}
++
++#[test]
++fn an_anchored_meshlet_ends_with_its_largest_triangle_turned_round() {
++    use super::super::geometry_encode::anchored_meshlets;
++    let positions: Vec<[f32; 3]> = (0..300)
++        .map(|i| [i as f32, (i % 2) as f32 * (1.0 + i as f32), 0.0])
++        .collect();
++    let strip: Vec<[u32; 3]> = (0..298).map(|i| [i, i + 1, i + 2]).collect();
++    let cut = anchored_meshlets(&strip, &positions);
++    let mut kept = 0;
++    for k in &cut {
++        assert!(k.vertices.len() <= 128 && k.triangles.len() <= 128);
++        let (last, rest) = k.triangles.split_last().expect("triangles");
++        assert!(rest.contains(&[last[0], last[2], last[1]]));
++        kept += rest.len();
++    }
++    assert_eq!(kept, strip.len());
++}
+diff --git a/crates/io/or-io/src/gta6/headerless/write_geometry.rs b/crates/io/or-io/src/gta6/headerless/write_geometry.rs
+index 76d6c0cd..cb2824f2 100644
+--- a/crates/io/or-io/src/gta6/headerless/write_geometry.rs
++++ b/crates/io/or-io/src/gta6/headerless/write_geometry.rs
+@@ -10,7 +10,7 @@ use super::bytes::{f32_at, sections, u32_at, u64_at};
+ use super::dictionary::entry_of;
+ use super::drawable::{drawable_at, Channel, Geometry};
+ use super::geometry_encode::{
+-    frame_word, index_words, meshlet_bones, meshlet_bounds, meshlets, pack_lanes, s16_pair,
++    anchored_meshlets, frame_word, index_words, meshlet_bones, meshlet_bounds, meshlets, pack_lanes, s16_pair,
+     unorm10_word,
+     unorm_bytes, Quantisation,
+ };
+@@ -110,6 +110,7 @@ struct Located {
+     /// The model's box array and its geometry count.
+     boxes: usize,
+     count: usize,
++    geometry_at: usize,
+     vertex_buffer: usize,
+     declaration: usize,
+     packed: u64,
+@@ -195,6 +196,7 @@ fn locate(
+             root,
+             boxes: v.to("geometry boxes", model + 0x18)?,
+             count,
++            geometry_at,
+             vertex_buffer,
+             declaration,
+             packed: v.u64("declaration's counts", declaration + 0x138)?,
+@@ -343,7 +345,10 @@ pub fn write_geometry(
+     let old_index = (sections.physical.get(start..start + len))
+         .ok_or(Refused("its index data lies past the physical section"))?;
+     let triangles_same = edit.triangles == g.triangles;
+-    let cut = (!triangles_same).then(|| meshlets(&edit.triangles));
++    let cut = (!triangles_same).then(|| match std::env::var_os("VIMOD_ANCHOR") {
++        Some(_) => anchored_meshlets(&edit.triangles, &edit.positions),
++        None => meshlets(&edit.triangles),
++    });
+     let index = match (&cut, positions_same) {
+         (Some(cut), _) => {
+             // Bit 30 of the first word adds per-meshlet words after the vertex list: each
+@@ -434,11 +439,72 @@ pub fn write_geometry(
+         (written.table_rederived, written.sign_word_kept) =
+             per_geometry::rederive(v, &table, g, edit, &decoded)?;
+     }
++    if n != n_old || !triangles_same {
++        match std::env::var("VIMOD_RT").as_deref() {
++            Ok("keep") => {}
++            Ok("newkey") => new_key(&mut out, &found, at, role, code)?,
++            Ok("off") | Err(_) => untrace(&mut out.virtual_section, found.root)?,
++            Ok(_) => return Err(Refused("VIMOD_RT is not off, newkey or keep")),
++        }
++    }
+     written.physical_grown = out.physical.len().saturating_sub(before);
+     *sections = out;
+     Ok(written)
+ }
+ 
++/// The bit of a model's render mask that hands its geometry to the ray tracer.
++const TRACED: u8 = 0x20;
++
++/// Takes every model of the drawable at `root` from the ray tracer. A shipped acceleration
++/// structure is found by a fold of the geometries' words at +0x30, which a write leaves as read,
++/// and is built for the triangle and vertex counts of the geometry as shipped (`accel::select`):
++/// with other counts the game would find a structure that is not of the geometry it holds.
++// Every model goes, not only the written one: the key folds all the traced models of a level, so
++// leaving some would ask for a key no shipped structure has.
++fn untrace(v: &mut [u8], root: usize) -> Written<()> {
++    let masks = sections(v, None, |v, _| {
++        let mut masks = Vec::new();
++        for level in 0..4 {
++            let Some(l) = v.ptr("level", root + 0x50 + 8 * level)? else {
++                continue;
++            };
++            let count = usize::from(v.u16("model count", l + 8)?);
++            if count == 0 {
++                continue;
++            }
++            let list = v.to("models", l)?;
++            for m in 0..count {
++                let at = v.to("model", list + 8 * m)? + 0x34;
++                masks.push((at, v.u8("render mask", at)?));
++            }
++        }
++        Ok(masks)
++    })?;
++    for (at, mask) in masks {
++        put(v, at, &[mask & !TRACED])?;
++    }
++    Ok(())
++}
++
++/// Gives the geometry a word at +0x30 of its new content, so its model's key is one no shipped
++/// acceleration structure has.
++fn new_key(
++    s: &mut Rpf9Sections,
++    found: &Located,
++    at: GeometryAt,
++    role: Rpf9Role,
++    code: Option<u32>,
++) -> Written<()> {
++    let now = locate(s, role, code, at)?;
++    let data = |(start, len): (usize, usize)| {
++        (s.physical.get(start..start + len)).ok_or(Refused("its data lies past the section"))
++    };
++    let content = [data(now.vertex_data)?, data(now.index_data)?].concat();
++    let word = crate::gta6::hash::name_hash64(&content);
++    put(&mut s.virtual_section, found.geometry_at + 0x30, &word.to_le_bytes())
++        .map_err(Into::into)
++}
++
+ /// The values a channel is written from: the edit's, else the ones the geometry holds, which fit
+ /// only while the vertex count is unchanged.
+ fn chosen<'a, T>(given: &'a [T], held: &'a [T], n: usize, channel: u8) -> Written<&'a [T]> {

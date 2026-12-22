@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Check a built model against the donor's stock one, before it goes to the console.
+
+    python tools/import/check_build.py <raw export of the built car> <raw export of the donor> [--rt off|newkey|keep]
+
+Raw exports: `VIMOD_RAW=1 openrage-cli rpf9 export ...` (our patch 0003). Exits 1 when something is wrong:
+- ray tracing: a geometry whose vertex or triangle count changed still points the game at the stock car's
+  shipped acceleration structure, which was built for other counts (openrage patch 0004);
+- meshlets: a count past 128, a corner, vertex or bone past its end, a wrong tag, a sphere that does not
+  hold its vertices;
+- buffers: vertex or index data past the section's end, or over another buffer.
+It also lists index-data bits the stock car uses and the built one always leaves 0, for research.
+"""
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "research"))
+import vehfmt  # noqa: E402
+
+TRACED = 0x20    # render mask: the ray tracer's phase
+
+
+def half(h):
+    return float(np.frombuffer(struct.pack("<H", h), np.float16)[0])
+
+
+def sphere(words):
+    """The centre and radius a meshlet record states."""
+    w0, _, w2, w3 = words
+    step = 2.0 ** (((w2 >> 28) & 0xF) - 4)
+    fields = (w2 & 0xFFF, (w2 >> 12) & 0xFFF, w3 & 0xFFF)
+    return np.array([(x - 2048) * step for x in fields]), half(w0 >> 16)
+
+
+def geometry_problems(car, g):
+    bad = []
+    w = np.frombuffer(g.index_data, "<u4")
+    m, t, entries = int(w[0]) & 0xFFFF, int(w[1]), int(w[2])
+    tw = w[3 + 4 * m:3 + 4 * m + t].astype(np.int64)
+    pos = g.positions()
+    if not np.isfinite(pos).all():
+        bad.append("a position is not finite")
+    if sum(k.nt for k in g.meshlets) != t or sum(k.nv for k in g.meshlets) != entries:
+        bad.append("the meshlets' counts do not add up to the header's")
+    for i, k in enumerate(g.meshlets):
+        x = tw[k.first_triangle:k.first_triangle + k.nt]
+        local = np.stack([(x >> (7 * c)) & 0x7F for c in range(3)], 1)
+        if k.nv > 128 or k.nt > 128:
+            bad.append(f"meshlet {i}: {k.nv} vertices, {k.nt} triangles")
+        if len(local) != k.nt or local.max(initial=0) >= k.nv:
+            bad.append(f"meshlet {i}: a corner past its vertices")
+        if ((x >> 21) != (i & 0x7FF)).any():
+            bad.append(f"meshlet {i}: a triangle tagged for another meshlet")
+        if len(k.vertices) != k.nv or max(k.vertices, default=0) >= g.count:
+            bad.append(f"meshlet {i}: a vertex past the geometry's {g.count}")
+            continue
+        if k.bone_word not in (None, 0xFFFF) and k.bone_word >= len(car.bones):
+            bad.append(f"meshlet {i}: bone {k.bone_word} of {len(car.bones)}")
+        centre, radius = sphere(k.words)
+        far = np.linalg.norm(pos[k.vertices] - centre, axis=1).max()
+        if not far <= radius * 1.001 + 0.13:    # stock centres are rounded to a 1/16 m grid
+            bad.append(f"meshlet {i}: a vertex {far:.2f} m from the centre of a {radius:.2f} m sphere")
+    for c in g.channels.values():
+        if c.offset + c.size * g.count > len(g.data):
+            bad.append(f"channel {c.index} runs past the vertex data")
+    return bad
+
+
+def overlaps(car):
+    """Buffers that lie over one another or past the section's end."""
+    spans = {}
+    for m in car.models:
+        for g in m.geometries:
+            for what, at, size in (("vertices", g.data_at, len(g.data)), ("triangles", g.index_at, len(g.index_data))):
+                spans.setdefault((at, size), f"{m.level}/{m.index}.{g.index} {what}")
+    bad, end, last = [], 0, ""
+    for (at, size), name in sorted(spans.items()):
+        if at < end:
+            bad.append(f"{name} lie over {last}")
+        if at + size > len(car.p):
+            bad.append(f"{name} run past the section's end")
+        if at + size > end:
+            end, last = at + size, name
+    return bad
+
+
+def unread_bits(car):
+    """Which index-data bits no reader here gives a meaning are set anywhere in the car."""
+    head = rec0 = rec2 = 0
+    for m in car.models:
+        for g in m.geometries:
+            head |= struct.unpack_from("<I", g.index_data, 0)[0] & 0x3FFF0000
+            for k in g.meshlets:
+                rec0 |= k.words[0] & 0xC000
+                rec2 |= k.words[2] & 0x0F000000
+    return {"header": head, "record word 0": rec0, "record word 2": rec2}
+
+
+def compare(stock, built, rt="off"):
+    """(problems, notes) of the built car."""
+    bad, notes = [], []
+    old = {(m.level, m.index): m for m in stock.models}
+    changed, traced = 0, []
+    for m in built.models:
+        s = old.get((m.level, m.index))
+        if s is None or len(s.geometries) != len(m.geometries):
+            bad.append(f"model {m.level}/{m.index}: another number of geometries than stock")
+            continue
+        if m.render_mask & TRACED:
+            traced.append(m)
+        for a, b in zip(s.geometries, m.geometries):
+            here = f"{m.level}/{m.index}.{b.index}"
+            same_key = a.raw[0x30:0x38] == b.raw[0x30:0x38]
+            if a.index_data == b.index_data and a.count == b.count:
+                continue
+            changed += 1
+            bad += [f"{here}: {p}" for p in geometry_problems(built, b)]
+            counts_same = a.count == b.count and len(a.triangles) == len(b.triangles)
+            if rt != "keep" and m.render_mask & TRACED and same_key and not counts_same:
+                bad.append(f"{here}: rebuilt, but the game would trace rays through the stock shape's data")
+    if rt == "off" and changed and traced:
+        bad.append(f"{len(traced)} models are still handed to the ray tracer")
+    known = overlaps(stock)
+    bad += [o for o in overlaps(built) if o not in known]
+    notes.append(f"{changed} rebuilt geometries, {len(traced)} of {len(built.models)} models ray traced")
+    ours = unread_bits(built) if changed else {}
+    for what, bits in unread_bits(stock).items():
+        if bits & ~ours.get(what, bits):
+            notes.append(f"stock sets bits {bits:#x} in the {what}, the build only {ours[what]:#x}")
+    return bad, notes
+
+
+def main():
+    args = sys.argv[1:]
+    rt = "off"
+    if "--rt" in args:
+        i = args.index("--rt")
+        rt = args[i + 1]
+        del args[i:i + 2]
+    if len(args) != 2 or rt not in ("off", "newkey", "keep"):
+        sys.exit(__doc__)
+    bad, notes = compare(vehfmt.load(args[1]), vehfmt.load(args[0]), rt)
+    for n in notes:
+        print(f"check: {n}")
+    for b in bad[:20]:
+        print(f"check: WRONG {b}")
+    if bad:
+        sys.exit(f"check: {len(bad)} problems, do not install this build")
+    print("check: no problems found")
+
+
+if __name__ == "__main__":
+    main()
