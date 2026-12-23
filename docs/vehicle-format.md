@@ -74,12 +74,26 @@ slots). Channels seen on cars: **measured**
 | 9 | 10:10:10 | texcoord 1 tangent |
 | 16 | 4 bytes | weights (only with 4-lane indices) |
 | 20 | `u8x1` (0x3E), `u16x1` (0x39), `u16x4` (0x0C), `8C` (0x03, 16 bytes) | blend indices |
-| 24, 25, 26 | 4 bytes each | colours (meaning not decoded; on lamps they do not tell lamps apart) |
+| 24, 25, 26 | 4 bytes each | colours. 24: rgb is wear and dirt, the last lane is a **material number** (below); 25, 26 not decoded |
 | 28..31 | s16 pairs /8192, or float pairs | texcoords |
 | 33 | 4 x u16 | damage: cell form or bone form (section 6) |
 
 Some geometries have **no channel 20** (105 of 371 stock geometries). They are bound to one bone through
 their meshlet words (section 5). **measured**
+
+**Material numbers** (channel 24, last lane, as a byte) in shaders `4AA38282`, `476AC73A` and `03B27476`. The number
+means the same on all 16 cars of `vehicles_cars_muscle`: **measured** (by the parts that carry it)
+
+| Number | Material | Number | Material |
+|---|---|---|---|
+| 0 to 5, 59 to 64 | paint, by panel | 17 | exhaust tip |
+| 7 | black plastic | 23 | **the lit filament of a lamp** (lamp shader) |
+| 8 | wiper metal (chrome on the Tulip) | 30 | rubber seal |
+| 11 | lamp reflector | 31 | plain steel |
+| 12 | chrome trim | 34 | mirror glass |
+| 15 | exhaust steel (looks bronze) | 40 to 57, 172 to 206 | cabin |
+
+Some finishes differ per car. Other shaders hold 255 or something else there.
 
 ## 5. Skinning
 
@@ -120,7 +134,10 @@ There are two forms, chosen by bit 15 of lane 0. **measured**
   probably in `data/damage/vehicle_damage_info` (enciphered) or built at run time. **inferred**
 - The game places a vertex by its position channel, not by its cell parameters. The flat-roof Tulip moved
   vertices but kept channel 33, and its new roof showed in game. **in game**
-- A vertex in another part's cell still follows its own bone: test A moved the stock Tulip's driver-door vertices into a body cell and the door opened normally. **in game** So the cells are probably damage-only; our builds' mixed cells (40% of
+- **An undented car goes by the blend index, a dented one by channel 33.** On `m340i_v7`, door and boot vertices in
+  other parts' cells, and wheels in cells, stayed behind their part in the photos of a dented car: shards at the open
+  door, a painted lid that stayed shut, a second wheel. **inferred** from the photos; `fix_cells.py` gives each part its own cells and `check_build.py` tests it
+- A vertex in another part's cell still follows its own bone on an undented car: test A moved the stock Tulip's driver-door vertices into a body cell and the door opened normally. **in game** Our builds' mixed cells (40% of
   M3 door vertices in body cells) are not why the M3's doors failed. **inferred**
 
 ## 7. Meshlets (index data)
@@ -157,8 +174,9 @@ There are two forms, chosen by bit 15 of lane 0. **measured**
 
 ## 9. Lamps
 
-- A lamp lights by its bone: lamp vertices on `headlight_l`, `indicator_lf`, ... light up in game, and
-  the colour channels do not tell lamps apart. **measured / in game** (the i8's lamps lit)
+- A lamp lights by its bone (`headlight_l`, `indicator_lf`, ...) **and its material**: in all 16 cars of the archive the
+  registry's glow points lie on vertices of material 23. **measured** Lamps with material 7 (`m340i_v7`) stayed dark
+  while other cars' lit. **in game** That 23 is what makes them light is **inferred** until `m340i_v8` is tested.
 - Lamp shader `03B27476` (housings and emitters) and lens shader `389206D1` (lamp glass); each lamp has
   its own `<lamp>` and `<lamp>_glass` bones. **measured**
 - Coronas (the glow sprites) come from the registry's `coronaPositions`, mapped to lamp bones by

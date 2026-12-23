@@ -8,7 +8,8 @@ the first mask only, and glass_to_body.py moves vertices to another bone after i
 Only one-bone blend indices (u8 or u16) are handled; a geometry with weights keeps its mask, plus the bones
 it uses.
     python tools/import/fix_bone_masks.py <archive> <row start> <raw export> <raw export of the donor>
-Geometries whose index data is the donor's keep their words."""
+Geometries whose index data is the donor's keep their words, and where the donor states no bone for any meshlet
+(the Tulip's lamp glass) none is stated either."""
 import struct
 import sys
 from pathlib import Path
@@ -25,7 +26,9 @@ RIGID = {(0x3E, 1): "<u1", (0x39, 2): "<u2"}
 def main():
     archive, start, raw = sys.argv[1], int(sys.argv[2]), sys.argv[3]
     car = vehfmt.load(raw)
-    stock = {(m.level, m.index, g.index): g.index_data for m in vehfmt.load(sys.argv[4]).models for g in m.geometries}
+    donor = {(m.level, m.index, g.index): g for m in vehfmt.load(sys.argv[4]).models for g in m.geometries}
+    stock = {k: g.index_data for k, g in donor.items()}
+    wordless = {k for k, g in donor.items() if g.has_bone_words and all(x.bone_word == 0xFFFF for x in g.meshlets)}
     base, phys = start + 0x10, start + 0x10 + len(car.v)
     masks = words = 0
     with open(archive, "r+b") as f:
@@ -55,7 +58,9 @@ def main():
                         words_at = 4 * (3 + 4 * n + tris) + 2 * entries
                         held = np.frombuffer(g.index_data, "<u2", n, words_at)
                         assert held.tolist() == [k.bone_word for k in g.meshlets], "bone words not where expected"
-                        want = [int(bones[k.vertices[0]]) if len(set(bones[k.vertices].tolist())) == 1 else 0xFFFF
+                        plain = (m.level, m.index, g.index) in wordless
+                        want = [0xFFFF if plain else
+                                int(bones[k.vertices[0]]) if len(set(bones[k.vertices].tolist())) == 1 else 0xFFFF
                                 for k in g.meshlets]
                         if want != held.tolist():
                             words += sum(a != b for a, b in zip(want, held.tolist()))

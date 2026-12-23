@@ -21,6 +21,9 @@ bonestyle: bonestyle=<finish>:<src_mesh>.<src_prim>[:<condition>] gives vertices
        A condition ("COLOR_1.1<0.1", more joined by &) keeps only some of them: a stock lamp is bulbs
        that glow and a housing that does not, and they differ in COLOR_1. It also works after any
        selector of style= and tag= ("bone:NAME&COLOR_0.2<0.1").
+look:  look=<finish>:<src_mesh>.<src_prim>:<selector>:<attribute>[,<attribute>...] then takes only the named
+       attributes from other source vertices, over the finish's tag= or bonestyle=. For a lamp whose own bone
+       has no glowing vertex in this level of detail: its bone's look, but the glowing material.
 partbone: partbone=<part>:<bone> binds the vertices tagged "<finish>@<part>" (an opening panel
        cut by tools/research/suzuki_groups.py: door_df, door_pf, door_dr, door_pr, bonnet, boot) to a bone.
 ownuv: ownuv=<mesh>.<prim>:<su>,<sv>,<ou>,<ov> keeps the group's own UV (wrapped into 0..1) in TEXCOORD_0,
@@ -37,7 +40,7 @@ from pathlib import Path
 import numpy as np
 
 src_dir, stem, groups_dir, out_dir, bone = sys.argv[1:6]
-puts, empties, styles, tag_rules, part_bones, bone_styles, own_uv = {}, set(), {}, {}, {}, {}, {}
+puts, empties, styles, tag_rules, part_bones, bone_styles, own_uv, looks = {}, set(), {}, {}, {}, {}, {}, {}
 for a in sys.argv[6:]:
     if a.startswith("put="):
         where, grp = a[4:].split(":")
@@ -58,6 +61,10 @@ for a in sys.argv[6:]:
     elif a.startswith("bonestyle="):
         finish, src, *only = a[10:].split(":", 2)
         bone_styles[finish] = (*map(int, src.split(".")), only[0] if only else "")
+    elif a.startswith("look="):
+        finish, src, rest = a[5:].split(":", 2)
+        selector, names = rest.rsplit(":", 1)
+        looks[finish] = (*map(int, src.split(".")), selector, names.split(","))
     elif a.startswith("partbone="):
         # partbone=<part>:<bone> binds every vertex tagged "<finish>@<part>" to that bone
         part, b = a[9:].split(":")
@@ -295,6 +302,10 @@ for mi, mesh in enumerate(g["meshes"]):
                         if select(src, look).any():
                             overrides.append((mask, style_values(sm, sp, look)))
                             rule = (sm, sp, look, None)
+                    if finish in looks:
+                        sm, sp, selector, names = looks[finish]
+                        values = style_values(sm, sp, selector)
+                        overrides.append((mask, {k: values[k] for k in names}))
                     if bone_name:
                         bones[mask] = joints.index(bone_name)
                     if rule or bone_name:

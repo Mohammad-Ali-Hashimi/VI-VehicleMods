@@ -102,6 +102,7 @@ tools/import/              import a car: import_car.py runs the whole chain
   gta5_car_groups.py         cut a GTA V car into slot groups (Blender)
   transplant_groups.py       write groups into an exported GTA VI model
   check_build.py             check a built model against the stock one before it is installed
+  place_bones.py             put lamps, door handles and exhausts where the new car has them
   blank_parts.py             hide a car's mod-shop parts
   ytd_texture.py             list / save textures of a GTA V .ytd
   handling.py                a car's handling from data/vehiclehandling (needs game/extract/vehiclehandling.xml)

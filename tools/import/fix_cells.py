@@ -1,23 +1,30 @@
 #!/usr/bin/env python3
-"""Free new vertices from the damage cells of the donor's opening parts, in place.
+"""Give every vertex of a built car the damage lanes a stock car's vertex on that bone has, in place.
 
-transplant_groups.py gives each new vertex the channel-33 lanes (damage cell and its parameters) of the
-nearest stock vertex. A body vertex near the donor's bonnet or boot then lands in a cell that belongs to
-that part, and in game it is dragged along when the part opens: on the i8-on-Coquette the front of the
-body rose with the bonnet and fans of slabs stood up with the boot (2026-12-17). A vertex in another
-part's cell that is itself on that part is fine (test A, 2026-12-09: a cell does not stop a vertex
-following its own bone).
+Channel 33 ties a vertex to a damage cell (lane 0 its number, lanes 1 to 3 its place in it) or, with bit 15 of
+lane 0, to a bone (0x8000 | bone, then x, y, z * 8192 + 32768 in the car's frame). While a car is whole the game
+moves a vertex by its blend index; from the first dent on it goes by this channel instead. transplant_groups.py
+gives a new vertex the lanes of the nearest stock one, whatever part that belongs to, so on a dented car
 
-Every vertex in cell form whose cell belongs, in the stock donor, to an opening part it is not on takes
-the lanes of the nearest stock vertex in a body cell instead (a cell no opening part owns), so it still
-crumples with the body. (The first version gave such vertices the bone form; crash damage then tore the
-body into shards, since bone-form vertices do not follow the cells around them: 2026-12-17.)
+- body vertices in the bonnet's or boot's cells rise with those parts (i8 on the Coquette, 2026-12-17);
+- door and boot vertices in the body's cells stay behind when the part opens, and a door card half in door cells
+  is torn into black shards (M340i v7, 2026-12-23);
+- wheels in the body's cells no longer steer or turn (M340i v7: "wheel inside wheel").
+
+In a stock car a part that opens has all its vertices in cells of its own (100% of the Tulip's doors, bonnet and
+boot), and lamps, windows, hubs and the steering wheel have the bone form. The same here, at every level of detail:
+
+- a slot with the bone form only (lamps, their glass, windows): bone form;
+- a bone whose stock vertices have the bone form, or that has none in the donor (wheels): bone form;
+- a vertex on an opening part, in another part's cell: the lanes of the nearest stock vertex of that part;
+- a body vertex in an opening part's cell: the lanes of the nearest stock vertex in a body cell. (Not the bone
+  form: crash damage tore a body with such vertices into shards, 2026-12-17.)
+- a slot left with one tiny triangle: bone form, or its three corners end up in three places.
 
     python tools/import/fix_cells.py <archive> <row start> <raw export of the built car>
         <raw export of the stock donor>
-"""
+The vertices are read from the archive as it is; the export only gives their places in it."""
 import collections
-import struct
 import sys
 from pathlib import Path
 
@@ -28,49 +35,73 @@ import vehfmt  # noqa: E402
 from skin_census import vertex_bones  # noqa: E402
 
 MOVING = ("bonnet", "boot", "door_", "window_", "windscreen", "hatch")  # parts that open, not ones that only break off
+BONE = 0x8000
 
 
 def part(name):
-    """The opening part a bone belongs to (bonnet_mesh -> bonnet), or None for the body."""
+    """The opening part a bone belongs to (bonnet_mesh -> bonnet, doorcard_dside_f -> its door), or None."""
+    name = name.replace("doorcard_", "door_")
     for p in MOVING:
         if name.startswith(p):
             return name.replace("_mesh", "")
     return None
 
 
+def one_bone(car, m, g):
+    """Per vertex its first bone's name; None for a geometry without blend indices or four-lane cells."""
+    lanes, on = g.ch33(), vertex_bones(car, m, g)
+    if lanes is None or on is None or lanes.shape[1] != 4:
+        return None
+    return np.array([car.bone_name(next(iter(b))) for b in on])
+
+
 def cell_owners(car):
     """{cell: the bone most stock vertices in that cell are on}."""
     own = collections.defaultdict(collections.Counter)
     for m in car.models:
-        if m.level:
-            continue
         for g in m.geometries:
             c, vb = g.ch33(), vertex_bones(car, m, g)
-            if c is None or vb is None or c.shape[1] != 4:
+            if m.level or c is None or vb is None or c.shape[1] != 4:
                 continue
             for i in range(g.count):
-                if not c[i, 0] & 0x8000:
+                if not c[i, 0] & BONE:
                     for b in vb[i]:
                         own[int(c[i, 0])][car.bone_name(b)] += 1
     return {cell: cnt.most_common(1)[0][0] for cell, cnt in own.items()}
 
 
-def body_cells(car, owners):
-    """Stock vertices in cell form whose cell no opening part owns: (positions, their 4 lanes)."""
-    pos, lanes = [], []
+def references(car, owners):
+    """What new vertices copy from: ({panel or None for the body: (places, lanes)}, bones in bone form)."""
+    pos, lanes = collections.defaultdict(list), collections.defaultdict(list)
+    forms = collections.defaultdict(lambda: [0, 0])
     for m in car.models:
-        if m.level:
-            continue
         for g in m.geometries:
-            c = g.ch33()
-            if c is None or c.shape[1] != 4:
+            names = one_bone(car, m, g)
+            if names is None:
                 continue
-            keep = np.array([not (int(x) & 0x8000) and owners.get(int(x)) is not None and part(owners[int(x)]) is None
-                             for x in c[:, 0]])
-            if keep.any():
-                pos.append(g.positions()[keep])
-                lanes.append(c[keep])
-    return np.concatenate(pos), np.concatenate(lanes)
+            c, p = g.ch33(), g.positions()
+            tied = c[:, 0] & BONE != 0
+            for n in set(names.tolist()):
+                on = names == n
+                forms[n][0] += int((on & tied).sum())
+                forms[n][1] += int(on.sum())
+            if m.level:
+                continue
+            whose = np.array([part(owners.get(int(x), "?")) or "" for x in c[:, 0]])
+            mine = np.array([part(n) or "" for n in names])
+            for panel in set(whose[~tied].tolist()):
+                keep = ~tied & (whose == panel) & (mine == panel)
+                if keep.any():
+                    pos[panel or None].append(p[keep])
+                    lanes[panel or None].append(c[keep])
+    ref = {k: (np.concatenate(pos[k]), np.concatenate(lanes[k])) for k in pos}
+    return ref, {n: tied > count / 2 for n, (tied, count) in forms.items()}
+
+
+def cell_free(car):
+    """The geometries whose vertices are all in the bone form."""
+    return {(m.level, m.index, g.index) for m in car.models for g in m.geometries
+            if one_bone(car, m, g) is not None and (g.ch33()[:, 0] & BONE != 0).all()}
 
 
 def nearest(points, ref, chunk=512):
@@ -84,41 +115,60 @@ def nearest(points, ref, chunk=512):
     return out
 
 
+def bone_lanes(bones, positions):
+    """The bone form of vertices on these bones."""
+    return np.column_stack([BONE | np.asarray(bones), np.clip(np.round(positions * 8192) + 32768, 0, 65535)]).astype(np.int64)
+
+
+def wanted_form(name, count, free, tied, ref):
+    """"bone", a panel's name (its cells), or None (any body cell)."""
+    if count < 10 or free or tied.get(name, name.startswith("wheel_")):
+        return "bone"
+    panel = part(name)
+    if panel is None:
+        return None
+    return panel if panel in ref else "bone"
+
+
 def main():
     archive, start, built_raw, donor_raw = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
-    built, donor = vehfmt.load(built_raw), vehfmt.load(donor_raw)
+    built, donor = vehfmt.Car(built_raw, archive, start), vehfmt.load(donor_raw)
     owners = cell_owners(donor)
-    ref_pos, ref_lanes = body_cells(donor, owners)
-    with open(archive, "rb") as f:
-        f.seek(start + 0x10)
-        assert f.read(len(built.v)) == built.v, "archive and export differ"
+    ref, tied = references(donor, owners)
+    free = cell_free(donor)
     phys = start + 0x10 + len(built.v)
-    total = 0
+    total = collections.Counter()
     with open(archive, "r+b") as f:
         for m in built.models:
             for g in m.geometries:
-                if 33 not in g.channels or g.channels[33].size != 8 or g.count < 10:
+                names = one_bone(built, m, g)
+                if names is None:
                     continue
-                vb = vertex_bones(built, m, g)
-                if vb is None:
-                    continue
-                c, P = g.ch33().copy(), g.positions()
-                bad = []
-                for i in range(g.count):
-                    if c[i, 0] & 0x8000:
+                was, pos = g.ch33(), g.positions()
+                c = was.copy()
+                whose = np.array(["" if x & BONE else part(owners.get(int(x), "?")) or "" for x in c[:, 0]])
+                done = collections.Counter()
+                for n in sorted(set(names.tolist())):
+                    on = names == n
+                    form = wanted_form(n, g.count, (m.level, m.index, g.index) in free, tied, ref)
+                    if form == "bone":
+                        new = bone_lanes(np.full(int(on.sum()), built.bone_by_name[n].index), pos[on])
+                        changed = (new != c[on]).any(1)
+                        c[on] = new
+                        done["to their bone"] += int(changed.sum())
                         continue
-                    owner = owners.get(int(c[i, 0]))
-                    cell_part = part(owner) if owner else None
-                    if cell_part and not any(part(built.bone_name(b)) == cell_part for b in vb[i]):
-                        bad.append(i)
-                if bad:
-                    bad = np.array(bad)
-                    c[bad] = ref_lanes[nearest(P[bad], ref_pos)]
+                    bad = np.flatnonzero(on & ((whose != (form or "")) | (c[:, 0] & BONE != 0)))
+                    if len(bad):
+                        places, lanes = ref[form]
+                        c[bad] = lanes[nearest(pos[bad], places)]
+                        done[f"to {form or 'body'} cells"] += len(bad)
+                if (c != was).any():
                     f.seek(phys + g.data_at + g.channels[33].offset)
                     f.write(c.astype("<u2").tobytes())
-                    print(f"M{m.index}g{g.index}: {len(bad)} of {g.count} vertices moved to body cells")
-                    total += len(bad)
-    print(f"cells: {total} vertices moved out of opening parts' cells")
+                    print(f"{m.level}:{m.index}.{g.index}: {g.count} vertices,",
+                          ", ".join(f"{k} {v}" for k, v in done.items() if v))
+                    total += done
+    print("cells:", ", ".join(f"{k} {v}" for k, v in total.items() if v) or "nothing to change")
 
 
 if __name__ == "__main__":

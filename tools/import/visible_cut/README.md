@@ -19,6 +19,7 @@ belongs in this repository.
     python <here>/flip.py g_mid
     python <here>/cutl1.py               # g_l1: the mid model's second level (from about 30 m)
     python <here>/cutlow.py              # g_low: far model, one closed skin round the car
+    python <here>/mirror.py g_hi g_mid g_l1   # the mirrors' glass, as a finish of its own
     python <here>/reord.py               # triangle order; stops if a part would not fit its slot
     python <here>/view.py g_hi g_hi.jpg  # look before building
 
@@ -28,10 +29,9 @@ Then, as for any car:
   export is made with `VIMOD_EVERY_LOD=1` (patch 0010), and so is the import below, or level 1 is left stock.
 - `rpf9 import` with `VIMOD_RT=newkey VIMOD_EVERY_LOD=1`; every model must be taken back.
 - On all three models, with a fresh raw export (`VIMOD_RAW=1`) before each step:
-  `finish_car.py --anchors g_hi/anchors.json` (cells, glass, plate, bone lists); `move_hinges.py` (doors, boot,
-  steering wheel); `move_bones.py` for the lamp bones, to the places in `glows.json`; `swap_bones.py ... plate_r
-  boot_breakin`; `lamp_lanes.py` with `0:0.3 0:0.8 0:0.9`, for the mid model also `1:0.3 1:0.7 1:0.8` (not the far
-  model); `check_build.py`.
+  `finish_car.py --anchors g_hi/anchors.json` (glass, damage lanes, plate, bone lists); `move_hinges.py` (doors, boot,
+  steering wheel); `place_bones.py ... places.json` (lamps, door handles, exhausts); `swap_bones.py ... plate_r
+  boot_breakin`; `check_build.py --rt newkey --glows glows.json`, which must find no problems.
 - `registry_patch.py --wheel-width 0.06 --glows glows.json`: hides the donor's own wheels, moves lamp glows.
 
 Learned on the way:
@@ -47,7 +47,8 @@ Learned on the way:
 
 - **The mid model has two detail levels, and the game changes level model by model** (its models 0, 1 and 2 at
   slightly different distances). Both levels of a model must hold the same parts, or parts double up or vanish.
-- **A lamp is bulbs and a housing in one slot**, told apart by COLOR_1. Give the new lamp the bulb's look.
+- **A lamp is bulbs and a housing in one slot**, told apart by the material number in COLOR_0's last lane
+  (vehicle-format.md section 4). Give the new lamp material 23, the lit filament's.
 
-State: `m340i_v6` drew and drove in game, with the faults listed in docs/findings.md. `m340i_v7`, built by the steps
-above, passes the offline checks and is not tested in game yet.
+State: `m340i_v7` drew and drove in game with dead lamps, chrome trim and parts that left the car once it was dented
+(docs/findings.md). `m340i_v8`, built by the steps above, passes the offline checks and is not tested in game yet.

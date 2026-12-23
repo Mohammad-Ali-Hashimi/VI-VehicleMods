@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check a built model against the donor's stock one, before it goes to the console.
 
-    python tools/import/check_build.py <raw export of the built car> <raw export of the donor> [--rt off|newkey|keep]
+    python tools/import/check_build.py <raw export of the built car> <raw export of the donor> [--rt off|newkey|keep] [--glows <glows.json>]
 
 Raw exports: `VIMOD_RAW=1 openrage-cli rpf9 export ...` (our patch 0003). Exits 1 when something is wrong:
 - ray tracing: a geometry whose vertex or triangle count changed still points the game at the stock car's
@@ -18,16 +18,25 @@ Raw exports: `VIMOD_RAW=1 openrage-cli rpf9 export ...` (our patch 0003). Exits 
   they do not (openrage patch 0007);
 - a meshlet's bone word names another bone than its vertices do (patch 0007: no gap before the words);
 - the low 9 bits of a geometry's key word (+0x30) changed: they are flags, not part of the key (patch 0007);
-- buffers: vertex or index data past the section's end, or over another buffer.
+- buffers: vertex or index data past the section's end, or over another buffer;
+- damage lanes: a vertex that would leave its part on a dented car (fix_cells.py's rules: door in door cells,
+  wheels on their bones);
+- bones: the second table of places (skeleton +0x38) differs from the bones' own (move_hinges.py), or a part
+  that opens turns about a line far from its edge, or a handle, an exhaust or the plate stands clear of the car;
+- lamps: a lamp bone with geometry but nothing in the glowing material, where the donor's has it;
+- trim: more chrome than the donor has (the last lane of the first colour is the material).
+With --glows <glows.json> also that every glow point sits on a lamp.
 It also lists index-data bits the stock car uses and the built one always leaves 0, for research.
 """
+import json
 import struct
 import sys
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "research"))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent / "research")]
+import fix_cells  # noqa: E402
 import vehfmt  # noqa: E402
 
 TRACED = 0x20    # render mask: the ray tracer's phase
@@ -200,11 +209,154 @@ def unread_bits(car):
     return {"header": head, "record word 0": rec0, "record word 2": rec2}
 
 
-def compare(stock, built, rt="off"):
+MATERIAL_SHADERS = {0x4AA38282: "trim", 0x476AC73A: "trim", 0x03B27476: "lamps"}   # those whose colour names a material
+GLOW = 23                       # the material of a lit bulb
+CHROME = (8, 11, 12, 94, 95)    # on the '72 Tulip: wipers, reflectors, trim, grille
+TOUCH = ("exhaust", "exhaust_2", "handle_dside_f", "handle_pside_f", "handle_dside_r", "handle_pside_r", "boot_latch",
+         "plate_r")          # places the game puts something at: smoke, a hand, the plate
+FINE = 10000                # vertices of a model whose surface can be measured against
+UNLIT = ("platelight", "interiorlight")
+LAMPS = ("headlight_", "taillight_", "brakelight_", "indicator_", "reversinglight_")
+
+
+def materials(g):
+    """The material number of each vertex, or None."""
+    c = g.colours(24) if g.shader_hash in MATERIAL_SHADERS else None
+    return None if c is None or g.count < 10 else c[:, 3]
+
+
+def lane_problems(stock, built, changed):
+    owners = fix_cells.cell_owners(stock)
+    ref, tied = fix_cells.references(stock, owners)
+    free = fix_cells.cell_free(stock)
+    bad = []
+    for m in built.models:
+        for g in m.geometries:
+            names = fix_cells.one_bone(built, m, g)
+            if names is None or (m.level, m.index, g.index) not in changed:
+                continue
+            lane = g.ch33()[:, 0]
+            for n in sorted(set(names.tolist())):
+                x = lane[names == n]
+                form = fix_cells.wanted_form(n, g.count, (m.level, m.index, g.index) in free, tied, ref)
+                if form == "bone":
+                    wrong = int((x != 0x8000 | built.bone_by_name[n].index).sum())
+                else:
+                    wrong = sum(bool(int(v) & 0x8000) or (fix_cells.part(owners.get(int(v), "?")) or "") != (form or "")
+                                for v in x)
+                if wrong:
+                    bad.append(f"{m.level}/{m.index}.{g.index}: {wrong} of {len(x)} vertices on {n} would leave it "
+                               f"on a dented car")
+    return bad
+
+
+def turn(q):
+    x, y, z, w = q
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+def places(car):
+    """Every bone's place in the car's frame."""
+    out = []
+    for b in car.bones:
+        r, p = turn(b.rotation), np.array(b.translation, float)
+        if b.parent >= 0:
+            r, p = out[b.parent][0] @ r, out[b.parent][0] @ p + out[b.parent][1]
+        out.append((r, p))
+    return [p for _, p in out]
+
+
+def edge_to_hinge(car):
+    """{opening part: its bone's y less its foremost vertex's} of the most detailed level."""
+    at, front = places(car), {}
+    for m in car.models:
+        for g in m.geometries:
+            names = fix_cells.one_bone(car, m, g) if m.level == 0 and g.count >= 10 else None
+            if names is None:
+                continue
+            y = g.positions()[:, 1]
+            for n in set(names.tolist()):
+                p = fix_cells.part(n)
+                if p and p.startswith(("door_", "boot", "bonnet")) and p in car.bone_by_name:
+                    front[p] = max(front.get(p, -99), float(np.percentile(y[names == n], 99.5)))
+    return {p: at[car.bone_by_name[p].index][1] - y for p, y in front.items()}
+
+
+def nearest(car, names):
+    """{bone: metres to the closest vertex of the most detailed level}"""
+    at = places(car)
+    pos = np.concatenate([g.positions() for m in car.models if m.level == 0 for g in m.geometries if g.count >= 10])
+    return {n: float(np.linalg.norm(pos - at[car.bone_by_name[n].index], axis=1).min())
+            for n in names if n in car.bone_by_name}
+
+
+def bone_problems(stock, built):
+    bad, v = [], built.v
+    table = vehfmt.ptr(v, vehfmt.ptr(v, built.drawable + 0x18) + 0x38)
+    off = [b.name for b in built.bones if np.abs(
+        np.frombuffer(v, "<f4", 3, table + 0x40 * b.index + 0x30) - b.translation).max() > 1e-4]
+    if off:
+        bad.append(f"the second bone table has {len(off)} bones elsewhere: {', '.join(off[:5])}")
+    was = nearest(stock, TOUCH)
+    fine = sum(g.count for m in built.models if m.level == 0 for g in m.geometries) > FINE
+    for n, d in nearest(built, TOUCH).items() if fine else ():
+        if d > was.get(n, 9) + 0.05:
+            bad.append(f"{n} hangs {100 * d:.0f} cm off the car, {100 * was[n]:.0f} on the donor (place_bones.py)")
+    was = edge_to_hinge(stock)
+    for p, d in edge_to_hinge(built).items():
+        if p in was and not p.startswith("bootlight") and abs(d - was[p]) > 0.12:
+            bad.append(f"{p} turns {100 * (d - was[p]):+.0f} cm from where the donor's hinge sits on the part")
+    return bad
+
+
+def look_problems(stock, built, glows=None):
+    """(problems, notes) of lamps and trim."""
+    def survey(car):
+        glow, trim, points = {}, {}, [np.zeros((0, 3))]
+        for m in car.models:
+            for g in m.geometries:
+                ids, names = materials(g), fix_cells.one_bone(car, m, g)
+                if ids is None or names is None:
+                    continue
+                if MATERIAL_SHADERS[g.shader_hash] == "trim":
+                    have = trim.setdefault(m.level, [0, 0])
+                    have[0] += int(np.isin(ids, CHROME).sum())
+                    have[1] += len(ids)
+                elif m.level == 0:
+                    points.append(g.positions())
+                for n in set(names.tolist()):
+                    if n.startswith(LAMPS) and not n.endswith("_glass"):
+                        lit = (names == n) & (ids == GLOW)
+                        have = glow.setdefault((m.level, n), [0, 0])
+                        have[0] += int(lit.sum())
+                        have[1] += int((names == n).sum())
+        return glow, trim, np.concatenate(points)
+    (g0, t0, _), (g1, t1, lamps) = survey(stock), survey(built)
+    bad = [f"level {level}: {n} has {total} vertices and none that glows" for (level, n), (lit, total) in sorted(g1.items())
+           if not lit and g0.get((0, n), [0])[0]]
+    for level, (chrome, total) in t1.items():
+        if level in t0 and chrome / total > t0[level][0] / t0[level][1] + 0.02:
+            bad.append(f"level {level}: {100 * chrome / total:.0f}% of the trim is chrome, "
+                       f"the donor has {100 * t0[level][0] / t0[level][1]:.0f}%")
+    at = places(built)
+    for i, p in enumerate(glows or []):
+        near = [np.linalg.norm(at[built.bone_by_name[n].index] - p) for n in UNLIT if p is not None and n in built.bone_by_name]
+        if near and min(near) < 0.15:
+            continue            # the plate's and the cabin's light shine from no lamp of the body's
+        d = np.linalg.norm(lamps - np.array(p), axis=1).min() if p is not None and len(lamps) else 0
+        if d > 0.05:
+            bad.append(f"glow point {i} is {100 * d:.0f} cm from any lamp")
+    dark = sorted({n for level, n in g0 if level == 0 and g0[0, n][0]} - {n for level, n in g1 if level == 0})
+    return bad, [f"lamps without geometry of their own: {', '.join(dark)}"] if dark else []
+
+
+def compare(stock, built, rt="off", glows=None):
     """(problems, notes) of the built car."""
     bad, notes = [], []
     old = {(m.level, m.index): m for m in stock.models}
-    changed, traced = 0, []
+    changed, traced, rebuilt = 0, [], set()
     for m in built.models:
         s = old.get((m.level, m.index))
         if s is None or len(s.geometries) != len(m.geometries):
@@ -218,6 +370,7 @@ def compare(stock, built, rt="off"):
             if a.index_data == b.index_data and a.count == b.count:
                 continue
             changed += 1
+            rebuilt.add((m.level, m.index, b.index))
             bad += [f"{here}: {p}" for p in geometry_problems(built, b) + bone_form_problems(a, b)
                     + reuse_problems(b) + cone_problems(b) + bone_mask_problems(built, m, b)
                     + (bone_word_problems(b) if len(a.triangles) != len(b.triangles) else [])]
@@ -230,6 +383,10 @@ def compare(stock, built, rt="off"):
         bad.append("nothing differs from the donor: openrage did not take the model back (see its 'not taken back' lines)")
     if rt == "off" and changed and traced:
         bad.append(f"{len(traced)} models are still handed to the ray tracer")
+    bad += lane_problems(stock, built, rebuilt) + bone_problems(stock, built)
+    wrong, said = look_problems(stock, built, glows)
+    bad += wrong
+    notes += said
     known = overlaps(stock)
     bad += [o for o in overlaps(built) if o not in known]
     notes.append(f"{changed} rebuilt geometries, {len(traced)} of {len(built.models)} models ray traced")
@@ -247,9 +404,14 @@ def main():
         i = args.index("--rt")
         rt = args[i + 1]
         del args[i:i + 2]
+    glows = None
+    if "--glows" in args:
+        i = args.index("--glows")
+        glows = json.load(open(args[i + 1]))
+        del args[i:i + 2]
     if len(args) != 2 or rt not in ("off", "newkey", "keep"):
         sys.exit(__doc__)
-    bad, notes = compare(vehfmt.load(args[1]), vehfmt.load(args[0]), rt)
+    bad, notes = compare(vehfmt.load(args[1]), vehfmt.load(args[0]), rt, glows)
     for n in notes:
         print(f"check: {n}")
     for b in bad[:20]:

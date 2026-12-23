@@ -1269,7 +1269,7 @@ Tulip coming back past about 30 m. Causes and fixes (steps in `tools/import/visi
 
 **In game (12.70):** draws and drives, no GPU hang. The BMW's wheels turn and steer and the Tulip's do not show.
 
-## 2026-12-23: M340i, third build (`m340i_v7`): lamps, second mid level, doors, boot (not tested in game yet)
+## 2026-12-23: M340i, third build (`m340i_v7`): lamps, second mid level, doors, boot
 
 Seen in game with v6: every lamp dead, trim like chrome, the driver's door 15 cm off its opening, the plate and pieces
 of lamp left behind when the boot opens, clear tail lamps close by, light blue cabin, and the striped Tulip past about
@@ -1291,3 +1291,27 @@ of lamp left behind when the boot opens, clear tail lamps close by, light blue c
   `boot`. A physics group must name its bone by both index (+0x10) and hash (+0x08), or openrage refuses the file.
 - **Materials** come from the last lane of COLOR_0 (a material number) and of COLOR_1 (about .6 is chrome or painted
   metal, .25 is not metal). The window frame v6 took its trim from is chrome; v7 takes it from the wiper arm.
+
+**In game:** it stays a BMW at every distance and the driver's door shuts flush. Lamps still dead (other cars' lit),
+trim still chrome, and after a knock a second wheel in the front wheels, black shards at the open door and a painted
+boot lid that stays shut while its lamps and plate lift.
+
+## 2026-12-23: M340i, fourth build (`m340i_v8`): materials, damage lanes, places (not tested in game yet)
+
+**Measured** in the files, **inferred** for what it does in game:
+
+- **COLOR_0's last lane is a material number** shared by all 16 cars of the archive (table in vehicle-format.md
+  section 4). v7's lamps had 7, black plastic. The registry's glow points of every car lie on material 23. v7's "black"
+  trim had 8, the wiper's metal, which is chrome on the Tulip. The bronze rims of v5 to v7 had 15, exhaust steel.
+- **Damage lanes again:** `fix_cells.py` had left up to a quarter of some doors' vertices in other parts' cells, and
+  the wheels, lamps and far model's wheels in cells where stock uses the bone form. It is rewritten: a slot, bone or
+  part takes the form stock gives it, and cell vertices go to the nearest stock vertex of the same part.
+  `lamp_lanes.py` is no longer needed.
+- **Places nobody had moved:** exhaust smoke (19 cm out from the tips), door handles, boot latch, and the glow points,
+  which were up to 9 cm off the lamps. `place_bones.py` with `visible_cut/places.json`.
+- **Far model:** its body is one closed skin on `chassis` but its side glass was on the doors. The glass is on `chassis` too.
+- **`check_build.py`** now tests lanes, both bone tables, hinges, handles, exhausts, lamp and trim materials, and glow
+  points. It reports 57, 116 and 13 problems on v7's three models and none on v8's.
+
+Known limits: the bonnet does not open; the lamps on the boot lid stay unlit, since no lamp bone hangs on the boot; the
+wipers do not move.

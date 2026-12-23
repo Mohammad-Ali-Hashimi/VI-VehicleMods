@@ -193,13 +193,17 @@ class Model:
 
 
 class Car:
-    def __init__(self, folder):
+    def __init__(self, folder, archive=None, start=None):
         vs = glob.glob(os.path.join(folder, "**", "*.virtual"), recursive=True)
         assert len(vs) == 1, vs
         self.path = vs[0][:-len(".virtual")]
         self.name = os.path.basename(folder.rstrip("/\\"))
         self.v = open(self.path + ".virtual", "rb").read()
         self.p = open(self.path + ".physical", "rb").read()
+        if archive is not None:     # the same model as it stands in the archive now, after changes in place
+            with open(archive, "rb") as f:
+                f.seek(start + 0x10)
+                self.v, self.p = f.read(len(self.v)), f.read(len(self.p))
         v = self.v
         self.drawable = d = ptr(v, 0x18)
         self.drawable_name = cstr(v, ptr(v, d + 0xA8))

@@ -3,8 +3,8 @@
 
 - fixed glass: the new window glass on the body bone, so the game's breakable-glass system leaves it
   alone (on window bones it drew huge cracked-glass sheets off the car; findings 2026-12-10);
-- damage cells: vertices in a cell of an opening part they are not on get the bone form, so they are
-  not dragged along when the bonnet or boot opens (tools/import/fix_cells.py, 2026-12-17);
+- damage lanes: on a dented car a vertex goes by its damage cell or bone, so each part's vertices get cells of
+  that part, and wheels, lamps and windows their bone (tools/import/fix_cells.py, 2026-12-17 and 2026-12-23);
 - seat height: when the new car's roof is lower than the donor's, the seat bones go down by the
   difference, so the driver's head stays inside (no geometry is on those bones);
 - rear plate and boot: the donor's plate and the boot's attach points (where the game puts the plate and
@@ -31,7 +31,7 @@ MIN_DROP = 0.03   # metres: a roof within 3 cm of the donor's keeps its seats
 REAR = ("plate_r", "platelight", "platelight_glass", "platelight1", "platelight1_glass", "miscwobble_1")
 FRONT = ("plate_f",)
 # these follow the plate forward only, at their own height (props carried in the boot stay inside)
-REAR_Y = ("boot_lock", "body_storage", "cargo_volume", "fuel_cap", "slipstream_l", "slipstream_r")
+REAR_Y = ("boot_lock", "boot_latch", "body_storage", "cargo_volume", "fuel_cap", "slipstream_l", "slipstream_r")
 MIN_MOVE = 0.03
 
 
@@ -82,13 +82,13 @@ def main():
     args = [a for a in argv[1:] if not a.startswith("--")]
     archive, start, built_raw, donor_raw = args[0], args[1], args[2], args[3]
     built, donor = vehfmt.load(built_raw), vehfmt.load(donor_raw)
-    # before the bone moves: fix_cells checks the archive against this export
-    subprocess.run([sys.executable, str(HERE / "fix_cells.py"), archive, start, built_raw, donor_raw], check=True)
     if "--breakable-glass" not in sys.argv:
         subprocess.run([sys.executable, str(HERE / "glass_to_body.py"), archive, archive, start, built_raw],
                        check=True)
     else:
         print("glass: left on the window bones (--breakable-glass)")
+    # after the glass has its bone, before the bone moves
+    subprocess.run([sys.executable, str(HERE / "fix_cells.py"), archive, start, built_raw, donor_raw], check=True)
     drop = built.box[1][2] - donor.box[1][2]
     print(f"roof: {built.box[1][2]:.3f} m, donor {donor.box[1][2]:.3f} m")
     moves = plate_moves(built, anchors) if anchors else []
