@@ -259,5 +259,11 @@
   "ledt": 1,
   "ledm": 6
  },
- "looks": {}
+ "looks": {},
+ "led": [
+  23
+ ],
+ "hinges": {
+  "boot": -0.23
+ }
 }

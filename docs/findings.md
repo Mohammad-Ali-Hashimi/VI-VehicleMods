@@ -1478,3 +1478,11 @@ solid behind the spokes, and the plate light is a hard spot.
 - On the V-STR and the Dominator Classic the lamps on the boot lid are red glass without light: the donor has no lamp that opens with the lid.
 - **A false pointer.** openrage refused to write the FR36 because "another object's pointer aims into the buffer's bytes". The eight bytes were a
   name's hash followed by zeros. Real pointers are multiples of 8, so patch 0012 counts only those.
+- **Check results.** Every row fits in place, `check_build.py` reports no problems at hi, mid and far for all five, and the table's signature still matches.
+- **Texture coordinates have a range.** Slots with 16-bit coordinates hold only about -4 to 4. The Toyota's tiled trim went to 5.12 and the row was
+  refused, so `transplant_groups.py` now moves such pieces back by whole tiles.
+- **Moved hinges.** Where an import's door or lid starts more than 12 cm from the donor's, the bone moves with it (`hinges` in donor.json). The part opens
+  in the right place but no longer dents: front doors and boot of the M4, boot of the M8 and of the Toyota.
+- **LED tail lamps.** The Dorado and the Dominator Classic use material number 23 for the tail lamps, not 11. With the wrong one they stay dark (`led` in donor.json).
+- **Glow points sit on lamps both near models have.** A point placed on a detail only the hi model has floats in the mid model.
+- **The M5's cabin is in a mod part.** `arch_1a` holds its dashboard, carpet, floor and underbody; without it the driver looks through to the road.
