@@ -27,6 +27,8 @@ for d in sys.argv[1:]:
                 for j in np.unique(k):
                     w=ix[k==j]; new[w]=f'{fin}{j:02d}@b.{bone}'
                     if d==sys.argv[1]: places.setdefault(bone,{}).setdefault(f'{(j+.5)/n:.4f}',[]).append((c[w],A[w]))
+        if d==sys.argv[1] and f=='lamps':      # lamps no rule speaks of keep their bone, in one piece
+            for x in set(t[~taken]): q=(t==x)&~taken; places.setdefault(x.split('@b.')[1],{}).setdefault('.5',[]).append((c[q],A[q]))
         tags=sorted(set(new)); num=np.array([tags.index(x) for x in new]); key=np.c_[I.reshape(-1),np.repeat(num,3)]
         u,first,inv=np.unique(key,axis=0,return_index=True,return_inverse=True); v=u[:,0]
         for k in('pos','nrm','uv'): z[k]=z[k][v]

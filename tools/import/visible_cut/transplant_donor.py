@@ -3,7 +3,9 @@
 
 What transplant.sh is for the '72 Tulip, with the slots read from donor.json. Every other part is emptied. Looks come from
 stock vertices picked by material number (looks.py), or by donor.json "looks" where that picks a poor one."""
-import json,os,subprocess,sys,donor; from looks import Looks,mat
+import json,os,subprocess,sys,donor
+from looks import Looks,mat
+from glaze import glaze
 J=donor.J; HI,MID,FAR=sys.argv[1:4]; TG=os.path.join(donor.HERE,'..','transplant_groups.py'); os.makedirs('out',exist_ok=True)
 def run(src,stem,groups,dst,bone,rules):
     r=subprocess.run([sys.executable,TG,src,stem,groups,dst,bone,*rules],capture_output=True,text=True); open(f't_{groups}.txt','w').write(r.stdout+r.stderr)
@@ -12,15 +14,15 @@ def run(src,stem,groups,dst,bone,rules):
 def meshes(src,stem): return [len(m['primitives']) for m in json.load(open(f'{src}/{stem}.gltf'))['meshes']]
 def looks(folder,stem,near):
     L=Looks(folder,stem); body=[near[k] for k in('trimdoor','trim_b','trim_a')]; lens=[near['lens_r'],near['lens_f']]; f=L.find
-    r=dict(plastic=f(body,[7],['mirrorglass']),black=f(body[1:],[7]),bulb=f([near['lamps']],[23,11],['headlight_l','indicator_l','taillight_l']),led=f([near['lamps']],[11],['taillight_l','brakelight']),
-           lens=L.lens(lens,True,['taillight','brakelight']),clear=L.lens(lens,False,['headlight','indicator']),int_a=f([near['int_a']],[44,45,46,43,7],['steering','interior','seat']),int_b=f([near['int_b']],[44,45,46,43,7],['doorcard','door_']),
+    r=dict(paint=f([near['paint']],[4,5,1,0],['bodyshell','bonnet']),plastic=f(body,[7],['mirrorglass']),black=f(body[1:],[7]),bulb=f([near['lamps']],[23,11],['headlight_l','indicator_l','taillight_l']),led=f([near['lamps']],[11],['taillight_l','brakelight']),
+           lens=L.lens(lens,True,['taillight','brakelight']),clear=L.lens(lens,False,['headlight','indicator']),int_a=f([near['int_a']],[44,46,45,47,43,7],['steering','interior','seat']),int_b=f([near['int_b']],[44,46,45,47,43,7],['doorcard','door_']),
            tyre=f(body,[30],['door_dside_f','chassis']),chrome=f(body,[12,31],['door_dside_f']),mirror=f(body,[34],['mirrorglass']),steel=f(body,[31,17],['chassis']),pipe=f(body,[17,31],['exhaust']))
     r['ledm']=r['led']; r.update(J.get('looks',{})); return r
 def level(src,stem,groups,dst,put,near,ms,K):
     """put: this level's slots; near: the most detailed level's, still stock, which the looks K are read from"""
     prims=meshes(src,stem); used={tuple(map(int,s.split('.'))) for s in put.values()}; lamp=near['lamps']
     r=[f'put={s}:{g}' for g,s in put.items()]+['empty='+','.join(f'{m}.{p}' for m in ms for p in range(prims[m]) if (m,p) not in used)]
-    r+=[f"style={put[g]}:{near['paint']}:>0.9" for g in('paint','paintdoor')]+[f"style={put[g]}:{K['plastic']}" for g in('trim_a','trim_b','trimdoor')]
+    r+=[f"style={put[g]}:{K['paint']}" for g in('paint','paintdoor')]+[f"style={put[g]}:{K['plastic']}" for g in('trim_a','trim_b','trimdoor')]
     r+=[f"style={put['glass']}:{near['glass']}:>-5",f"bonestyle=glass:{near['glass']}",f"style={put['lamps']}:{K['bulb']}"]+([f'bonestyle=lamp:{lamp}:{mat(23)}'] if mat(23) in K['bulb'] else [])
     for pre,n in J['leds'].items():
         for k in range(n): r+=[f'tag={pre}{k:02d}:{K["led"]}',f'section={pre}{k:02d}:{(k+.5)/n:.4f}']
@@ -29,7 +31,7 @@ def level(src,stem,groups,dst,put,near,ms,K):
     r+=[f"tag=chrome@b.door_{s}_f:{K['plastic']}" for s in('dside','pside')]
     # plain finishes on plain spots of the texture, a lamp on the middle of the picture of a bulb or an LED
     r+=['uv=gloss,black,steel,chrome,mirror,tyre:0.0010,0.9993','uv=paint:0.0006,0.9997','uv=lamp:0.183,0.365','uv='+','.join(f'{pre}{k:02d}' for pre,n in J['leds'].items() for k in range(n))+':0.7809,0.5311']
-    run(src,stem,groups,dst,'bodyshell',r)
+    run(src,stem,groups,dst,'bodyshell',r); glaze(Looks(src,stem) if put is near else Looks(MID,stem),near['glass'],dst,stem,put['glass'])
 h,m,f=(J['models'][k] for k in('hi','mid','far')); st=lambda n:n.split('.')[0]; S=J['slots']
 K={w:looks(d,st(J['models'][w]),S[w]) for w,d in(('hi',HI),('mid',MID))}; print(json.dumps(K,indent=1))
 level(HI,st(h),'g_hi',f'out/{h}',S['hi'],S['hi'],range(3),K['hi'])

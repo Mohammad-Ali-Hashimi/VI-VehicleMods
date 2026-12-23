@@ -277,5 +277,5 @@ for gname,slots in order:
         except SystemExit as x: print(x); k-=.012
 pl=P[T[PLATE]].reshape(-1,3); pl=Q(pl)
 json.dump({'plate_r':[0.0,float(pl[:,1].min()),float((pl[:,2].min()+pl[:,2].max())/2)],'body_rear_y':float(D[T[keep]][:,:,1].min()),
- 'hinges':{k:Q(JP[k]).tolist() for k in('door_dside_f','door_pside_f','door_dside_r','door_pside_r','boot','steeringwheel') if k in JP},'lamps':{k:Q(JP[k]).tolist() for k in JP if 'light' in k}},open(f'{out}/anchors.json','w'),indent=1)
+ 'hinges':{k:Q(JP[k]).tolist() for k in('door_dside_f','door_pside_f','door_dside_r','door_pside_r','boot','steeringwheel') if k in JP},'lamps':{k:Q(JP[k]).tolist() for k in JP if 'light' in k},'marks':{k:Q(JP[k]).tolist() for k in JP if k.startswith(('exhaust','handle_','seat_'))}},open(f'{out}/anchors.json','w'),indent=1)
 print(open(f'{out}/anchors.json').read())
