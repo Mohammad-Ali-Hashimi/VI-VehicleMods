@@ -262,13 +262,10 @@
   "ledm": 6
  },
  "looks": {},
-<<<<<<< HEAD
-=======
  "led": [
   23
  ],
  "hinges": {},
->>>>>>> fork/car-library
  "atlas": {
   "screen": {
    "size": [
@@ -447,15 +444,5 @@
  ],
  "picture_covers": [
   "script_rt_dials_supergt"
-<<<<<<< HEAD
- ],
- "led": [
-  23
- ],
- "hinges": {
-  "boot": -0.23
- }
-=======
  ]
->>>>>>> fork/car-library
 }
