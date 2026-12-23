@@ -1512,3 +1512,21 @@ Same archives, own names: `sedan_bmws_pics`, `m8_fr36_pics`, `toyota_dorado_pics
   Dominator Classic the range would take `boot_lock` along. Only the console could tell whether the game accepts that. **not tried**
 - **Texture coordinates again:** the first fix missed looks that differ per vertex; `transplant_groups.py` now wraps every coordinate past 3.9 as it is written.
 - **M5:** `ONE_FINISH` takes its trim error from 1.58 to 1.03 mm in the mid model.
+
+## 2026-12-23: `sedan_bmws` in game, and what its faults were
+
+Tested on the console: both cars load, drive, dent, open and lose their bumpers. What was wrong, with causes read from the files and the photos:
+
+- **The driver's head came through the roof.** The base (far) fragment holds every bone's rest place a second time: fragment +0xA0 points to the rig,
+  whose +0x20 is a table (count: u16 at +0x28) of 0x30 bytes per bone: links (u16 at +2 is the parent), position (vec4 at +0x10), quaternion (+0x20).
+  In four stock cars it equals the skeleton. The builds had moved the seats in the skeleton only, and a photo measured against the car puts the
+  driver at the stock seat. `rig_table.py` writes both.
+- **Wheels looked like a flat picture.** The spokes lay on a dark dish in front of the donor's wheel. They now stand in a deep barrel with a tyre of
+  their own, disc and caliper.
+- **Turn signals looked dead.** The lamps lay behind glass coloured red. They now have clear glass (`lensclear`), as the reversing lamps do.
+- **M5: brake lights dark, reversing light in the wrong place.** Its lamps used the reflector look, which does not glow by itself; they now use the LED look, and the
+  reversing lamp is a clear strip in the wing's tail lamp.
+- **Black rectangles after a crash** were flat plates behind the bumpers. `backing()` now makes a curved wall, a crash beam and a radiator.
+
+Fixed in all five cars: `sedan_bmws2`, `m8_fr36_2`, `toyota_dorado2`, `m4_dominator2`, and the same names with `_pics` (texture pack `bmw_textures`, unchanged).
+`check_build.py` finds no problems in any of them. **Not tested in game yet.** The M340i's wheel bones are 4.5 cm further in, the M5's are the donor's: a comparison.
