@@ -179,15 +179,38 @@ def wheels(et,er):
             print(name,f,len(p),len(t),'x from the bone %.3f to %.3f'%(p[:,0].min()*unit,p[:,0].max()*unit))
     return r
 WX=.80
-# ---- the badge slot: the emblems, which keep their UVs on the donor's own badge map, redrawn by badge_atlas.py. box: how much of its
-# width and height the emblem takes. Its vertices hold bone numbers up to 255 only, which the wheels' are past on every donor so far
-BADGE=json.load(open(donor.path(f'budget_{which}.json'))).get('badge'); BADGES=[]
-if BADGE:
-    e_=(tx==BADGE.get('texture','bmwlogonew'))&keep&np.isin(grp,['trim','int']); fin[e_&(grp=='int')]=np.where(lum[e_&(grp=='int')]>.35,'chrome','gloss')
-    for w_ in sorted({(b_,f_) for b_,f_ in zip(bone[e_],fin[e_])}):
-        q=e_&(bone==w_[0])&(fin==w_[1]); u_,iv=np.unique(T[q].reshape(-1),return_inverse=True)
-        BADGES.append((D[u_],N[u_],iv.reshape(-1,3),f'{w_[1]}@b.{w_[0]}',(UV[u_]-np.floor(UV[u_]))*BADGE['box']))
-    grp[e_]=''; print('emblems',[(b[3],len(b[2])) for b in BADGES])
+# ---- parts that keep a texture, each on a slot of its own, named in the budget file with its room. PLAIN=1 leaves out those that need
+# the changed texture pack (texture_pack.py), for a build that does without it. A part: (positions, normals, triangles, tag, UVs, v down)
+B_=json.load(open(donor.path(f'budget_{which}.json'))); PICTURE={}; plain=bool(os.environ.get('PLAIN'))
+def part(q,tag,uv_of,back=0.):
+    u_,iv=np.unique(T[q].reshape(-1),return_inverse=True); return D[u_]-N[u_]*back,N[u_],iv.reshape(-1,3),tag,uv_of(u_)
+# the emblems, on the donor's own badge map, redrawn by badge_atlas.py. box: how much of its width and height the emblem takes. The slot's
+# bone numbers are bytes: too small for the wheels' on every donor so far
+if 'badge' in B_ and not plain:
+    e_=(tx==B_['badge'].get('texture','bmwlogonew'))&keep&np.isin(grp,['trim','int']); q=e_&(grp=='int'); fin[q]=np.where(lum[q]>.35,'chrome','gloss')
+    PICTURE['badge']=[part(e_&(bone==b_)&(fin==f_),f'{f_}@b.{b_}',lambda u:(UV[u]-np.floor(UV[u]))*B_['badge']['box']) for b_,f_ in sorted(set(zip(bone[e_],fin[e_])))]; grp[e_]=''
+# the front grilles' mesh, on the donor's cut-out grille material, whose texture is a honeycomb that repeats: MESH times a metre. What was a
+# flat panel stays 12 mm behind it, so nobody looks through the car
+MESH=18
+def whole(w): return w-np.round((w.min(0)+w.max(0))/2)     # near 0, where the stored numbers are finest
+if 'mesh' in B_:
+    r=[]
+    for t_ in B_['mesh'].get('textures',['grille7a_gloss','bmw_m4coupe_2021_grille1a_diffuseaoso','grill1']):
+        for b_ in np.unique(bone[(tx==t_)&(grp=='trim')]):
+            q=(tx==t_)&(grp=='trim')&(bone==b_); m=fn[q].sum(0); up=np.array([0,-m[2],m[1]])/np.hypot(m[1],m[2])*np.sign(m[1])
+            r.append(part(q,f'mesh@b.{b_}',lambda u:whole(np.c_[-np.sign(m[1])*D[u,0],-D[u]@up]*MESH))); v_=np.unique(T[q]); D=np.array(D); D[v_]-=N[v_]*.012
+    PICTURE['mesh']=r
+# the speedometer and the middle screen: a rectangle each, 3 mm in front of the black glass, on the donor's cut-out decal material.
+# texture: (the part of the picture shown: left, top, right, bottom; where that lies in the donor's texture)
+SCREENS={'dashboardtrk':((.01,.10,.99,.92),(0,0,1,.5)),'midtrkscrn':((.165,.255,.835,.735),(0,.5,1,1))}
+if 'screen' in B_ and not plain:
+    r=[]
+    for t_,((l_,t0,r_,b0),(x0,y0,x1,y1)) in SCREENS.items():
+        q=np.flatnonzero(tx==t_); m=fn[q].sum(0); m/=np.linalg.norm(m); q=q[fn[q]@m>.95*2*area[q]]; u_=np.unique(T[q])
+        fit=np.linalg.lstsq(np.c_[UV[u_],np.ones(len(u_))],D[u_],rcond=None)[0]; p=np.array([[l_,t0,1],[r_,t0,1],[r_,b0,1],[l_,b0,1]])@fit; print(t_,'picture off its plane by %.1f mm'%(1000*np.abs((np.c_[UV[u_],np.ones(len(u_))]@fit-D[u_])@m).max()))
+        t=np.array([[0,1,2],[0,2,3]]); t=t if np.cross(p[1]-p[0],p[2]-p[0])@m>0 else t[:,::-1]
+        r.append((p+m*.003,np.tile(m,(4,1)),t,'screen@b.Interior',np.array([[x0,y0],[x1,y0],[x1,y1],[x0,y1]],float)))
+    PICTURE['screen']=r
 # ---- simplify a group to its caps
 tags=np.char.add(np.char.add(fin,'@b.'),bone)
 def chunks(gname):
@@ -278,10 +301,10 @@ for gname,slots in order:
             spill=[rest]; parts=own+[keep_]; print('spilled into the trim',len(rest[0]),len(rest[2]))
         try: fill(parts,[tuple(s) for s in slots]); break
         except SystemExit as x: print(x); k-=.012
-if BADGE:   # Blender's v, up, as in every group
-    uv=np.concatenate([b[4] for b in BADGES]); nv,nt=len(uv),sum(len(b[2]) for b in BADGES)
-    if nv>BADGE['slot'][1] or nt>BADGE['slot'][2]: raise SystemExit(f"badge slot full: {nv} v {nt} t, room for {BADGE['slot'][1:]}")
-    save(BADGE['slot'][0],[b[:4] for b in BADGES],np.c_[uv[:,0],1-uv[:,1]])
+for k_,r in PICTURE.items():   # Blender's v, up, as in every group
+    name,vc_,tc_=B_[k_]['slot']; uv=np.concatenate([p[4] for p in r]); nt=sum(len(p[2]) for p in r)
+    if len(uv)>vc_ or nt>tc_: raise SystemExit(f'{k_} slot full: {len(uv)} v {nt} t, room for {vc_} {tc_}')
+    save(name,[p[:4] for p in r],np.c_[uv[:,0],1-uv[:,1]])
 pl=P[T[(BN=='extra_1')]].reshape(-1,3); pl=Q(pl)
 json.dump({'plate_r':[0.0,float(pl[:,1].min()),float((pl[:,2].min()+pl[:,2].max())/2)],'body_rear_y':float(D[T[keep]][:,:,1].min()),
  'hinges':{k:Q(JP[k]).tolist() for k in('door_dside_f','door_pside_f','door_dside_r','door_pside_r','boot','steeringwheel')},'lamps':{k:Q(JP[k]).tolist() for k in JP if 'light' in k}},open(f'{out}/anchors.json','w'),indent=1)

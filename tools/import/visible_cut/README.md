@@ -97,4 +97,8 @@ emblem fills (`"texture"`: the emblem's texture in the source, `bmwlogonew` if l
 copies it, `transplant_donor.py` puts it in `slots`' `badge`. The map comes from `../badge_atlas.py` and reaches the console in one pack for all
 cars, `../texture_pack.py`. Without that pack the emblems show scraps of the stock lettering, nothing worse.
 
+**Screens and grille mesh** work the same way: `"screen"` (the cabin's displays on a cut-out decal slot, pictures from `../screen_atlas.py`) and
+`"mesh"` (grilles on the donor's own cut-out grille material, which needs no changed texture). `PLAIN=1` before `cut.py` leaves out everything that
+needs the changed pack; build that one too, as a fallback.
+
 State: `m340i_intruder` passes the offline checks and is not tested in game yet.

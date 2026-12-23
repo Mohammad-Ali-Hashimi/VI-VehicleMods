@@ -1449,3 +1449,18 @@ solid behind the spokes, and the plate light is a hard spot.
 - **A badge slot takes no wheels.** Its bone numbers are bytes, and the front wheels' bones are past 255 on the Intruder, V-STR and Dorado
   (`channel 20 is not written`). So the emblem goes there, and brake discs keep a plain finish.
 - `badge_atlas.py` draws the emblem's normal map, `texture_pack.py` installs the pack and takes it off again.
+
+## What the cut loses is pictures, not shape (2026-12-23, previews and a test import; not tested in game yet)
+
+- **measured** On the M340i for the Intruder the hi model keeps the shape within 0.6 mm outside and 1.5 mm in the cabin, the mid model within
+  1.4 and 4.7 mm at 15 to 30 m. A normal map baked from the full model would show nothing more. What did get lost are the download's own
+  textures: every part had become one plain finish.
+- **Screens** (hi model): the Intruder's key logo is a cut-out decal with a color texture of its own (367, normal 47), 8 vertices and 4 triangles,
+  so two rectangles. They now carry the speedometer and the middle screen, 256x64 pixels each (`screen_atlas.py`). They are lit like any
+  part and do not glow by themselves, as far as is known.
+- **Grille mesh** (hi and mid): the game's grille material (`4D2B05E7` with `674EDD878E06F8BE`, number 291) is a honeycomb cut out by alpha that
+  repeats 34 times a metre on the Intruder. The BMW's lower grilles, flat black panels until now, use it at 18 a metre, with the old panel
+  12 mm behind as the dark back. This needs no change to the texture pack. `transplant_groups.py tileuv=` keeps UVs that repeat.
+- Texture numbers are finest near 0, so a repeating part's UVs are moved by whole tiles to lie round it.
+- `PLAIN=1 cut.py` leaves out the emblem and screen slots, for a build that does not need the changed pack.
+- The material's `texture_slot_0` is a color where the texture is sRGB (badges, decals) and a packed mask where it is not (grille).
