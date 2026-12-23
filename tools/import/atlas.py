@@ -8,9 +8,9 @@ donor.json (visible_cut/donors/<car>) says what goes where:
   "atlas":    {<group>: {"size": [width, height], "color": <number in the pack>, "normal": <number>, "paper": [r, g, b]}}
               the group's textures; either may be missing. paper: the color where there is no picture (black)
   "pictures": [{"group": <group>, "texture": <name>, "from": [left, top, right, bottom], "to": [the same], "as": "own" | "flat",
-                "raise": [<name>, <channel>], "light": <factor>}]
+                "raise": [<name>, <channel>, <over>], "light": <factor>}]
               from: the part of the source texture, to: its place in the atlas, both in fractions of the image. raise: what stands out of
-              the surface, the bright parts (over half) of one channel, R G B or A, of a texture laid out like this one. light: how much
+              the surface, the bright parts (over 0.5, or what is given) of one channel, R G B or A, of a texture laid out like this one. light: how much
               brighter a screen is drawn, since thin lettering fades when it is made small. "as" is for cut.py: parts keep their own
               triangles, or a flat screen becomes one rectangle.
 
@@ -29,7 +29,7 @@ FINE = 4        # slopes are worked out on a map this many times finer
 
 def texture(folder, name):
     for p in Path(folder).iterdir():
-        if p.name.lower() == f"{name}.png":
+        if p.name.lower() == f"{name}.png".lower():
             return Image.open(p).convert("RGBA")
     sys.exit(f"no texture {name} in {folder}")
 
@@ -56,11 +56,11 @@ def color(img, w, h, light):
     return np.clip(shrink(a[:, :, :3] ** 2.2, w, h) * light, 0, 1) ** (1 / 2.2)
 
 
-def slopes(img, channel, w, h):
+def slopes(img, channel, w, h, over=.5):
     """x and y of the normals of what stands out."""
     mask = img.getchannel(channel).resize((w * FINE, h * FINE), Image.LANCZOS)
     edge = max(w, h) / 256        # as wide an edge at any size
-    gy, gx = np.gradient(gaussian_filter((np.asarray(mask) > 128).astype(float), 5 * edge))
+    gy, gx = np.gradient(gaussian_filter((np.asarray(mask) > over * 255).astype(float), 5 * edge))
     n = np.stack([-gx * 9 * edge, -gy * 9 * edge, np.ones_like(gx)], -1)
     n /= np.linalg.norm(n, axis=2, keepdims=True)
     return n[:, :, :2].reshape(h, FINE, w, FINE, 2).mean((1, 3))
@@ -76,13 +76,13 @@ def main():
         paint[:, :, :3] = np.array(a.get("paper", [0, 0, 0])) / 255
         xy = np.zeros((h, w, 2))
         for p in j["pictures"]:
-            if p["group"] != group:
+            if p.get("group") != group:
                 continue
             x0, y0, x1, y1 = (round(v * s) for v, s in zip(p["to"], (w, h, w, h)))
             paint[y0:y1, x0:x1, :3] = color(crop(texture(source, p["texture"]), p["from"]), x1 - x0, y1 - y0, p.get("light", 1))
             if "raise" in p:
-                name, channel = p["raise"]
-                xy[y0:y1, x0:x1] = slopes(crop(texture(source, name), p["from"]), channel, x1 - x0, y1 - y0)
+                name, channel, *over = p["raise"]
+                xy[y0:y1, x0:x1] = slopes(crop(texture(source, name), p["from"]), channel, x1 - x0, y1 - y0, *over)
         if "color" in a:
             Image.fromarray(np.round(paint * 255).astype(np.uint8)).save(Path(out) / f"{a['color']}.png")
             print(f"'#{a['color']}' {a['color']}.png")
