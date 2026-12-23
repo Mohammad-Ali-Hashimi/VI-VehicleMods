@@ -86,9 +86,9 @@ their meshlet words (section 5). **measured**
 - **A blend index is a skeleton bone index.** It is not an index into a palette. Measured on 12 cars:
   door meshlets name their door bone in the meshlet word, and their vertices hold the same number.
   **measured**
-- The model's "palette" (+0x28, count = bone count) is a bit mask. On all 36 stock models it equals
-  the set of bones used by **geometry 0** of that model, plus `chassis`. Most bones that vertices use are
-  not in it. So it is not a palette, and what the game uses it for is unknown. **measured**
+- The model's "palette" (+0x28, count = bone count) is a bit mask, **one of 144 bytes for each geometry** where the
+  model's byte at +0x31 has bits 0x30. Each equals the set of bones its geometry's vertices use, plus bone 0 (`chassis`).
+  **measured** (2026-12-23; read as one mask for the model before)
 - Rigid forms (`u8x1`, `u16x1`) are by far the most common. Four-lane weighted indices appear only on the
   big trim and underside slots and on the shock absorbers. **measured**
 - Per-meshlet bone word (index data, header bit 30; one u16 per meshlet after the vertex list): **measured**

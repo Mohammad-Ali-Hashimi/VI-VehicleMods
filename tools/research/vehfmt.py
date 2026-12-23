@@ -313,8 +313,7 @@ class Car:
         tw = w[3 + 4 * m: 3 + 4 * m + t].astype(np.int64)
         bones = None
         if flag:
-            bw_at = list_at + 2 * ((lst + 1) // 2) * 1
-            bw_at = 4 * (3 + 4 * m + t + (lst + 1) // 2)
+            bw_at = list_at + 2 * lst  # right after the last entry, also where the count is odd
             bones = np.frombuffer(d, "<u2", count=m, offset=bw_at)
         tris = np.zeros((t, 3), np.int64)
         for k in range(m):

@@ -1211,3 +1211,24 @@ stock cars from a patched archive draw; any rebuilt geometry hangs the GPU, the 
 - Fix: openrage patch 0006. `VIMOD_CONES=off` leaves the cones out. `check_build.py` rejects a build without them.
 - Ruled out: the counts next to the index buffer pointer and in the vertex declaration match the data in stock and in
   the rebuilt control.
+
+### 2026-12-23, third round: cones do not fix it; the bone lists were wrong
+
+- In game (firmware 12.70, archive on the console checked by SHA-256): the M340i with patch 0006 hung the GPU 2 s
+  after the spawn. Note that rebuilt cars without 0005 to 0007 drew on 13.60, so the console or the backported
+  graphics libraries tolerate less here. **Inferred.**
+- **One bone mask per geometry.** A model's +0x28 points at one 144-byte bit mask for each geometry (where the byte at
+  +0x31 has bits 0x30), not one for the model. In stock each holds exactly the bones the geometry's vertices use, and
+  bone 0: Tulip hi 27 of 27, mid 51 of 52, Phoenix hi 31 of 31, Dominator hi 27 of 29, none lacking a bone.
+  This corrects docs/vehicle-format.md. In our M340i 9 of 27 geometries used bones their mask lacked.
+- **Per-meshlet bone words follow the vertex list with no gap**, also where its entry count is odd: 340 of 340 meshlets
+  agree with their vertices read so, 244 of 340 from the next whole word. openrage wrote them from the next whole word,
+  which shifts them by one. The buffer is still sized as if both lists were padded.
+- Rigid geometries (one bone a vertex, no weights) got 0xFFFF in every rebuilt meshlet; they now name the bone.
+- **The key word (+0x30):** the low 9 bits are 0 on 26 of 27 Tulip geometries and 256 on the other, so they look like
+  flags; `newkey` overwrote them. It now keeps them. Vehicle Forge gives every rebuilt geometry a new word there; all
+  our console tests so far kept the stock one.
+- Fix: openrage patch 0007, `tools/import/fix_bone_masks.py` (last step of `finish_car.py`), checks in `check_build.py`,
+  which now also fails when openrage did not take the model back.
+- Not explained: the first control build's mask had extra bones but lacked none, and its entry count was even. Its known
+  faults were the u16 bone form (0005), the cones and the key word.

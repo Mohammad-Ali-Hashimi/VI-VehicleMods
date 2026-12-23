@@ -110,7 +110,7 @@ def main():
                     m_ = len(g.meshlets)
                     t = len(g.triangles)
                     lst = sum(ml.nv for ml in g.meshlets)
-                    words_at = 4 * (3 + 4 * m_ + t + (lst + 1) // 2)
+                    words_at = 4 * (3 + 4 * m_ + t) + 2 * lst
                     for k, ml in enumerate(g.meshlets):
                         if ml.bone_word == boot:
                             patches.append((phys_at + g.index_at + words_at + 2 * k, b"\xff\xff"))
@@ -124,7 +124,7 @@ def main():
                 if not g.has_bone_words:
                     continue
                 lst = sum(ml.nv for ml in g.meshlets)
-                words_at = 4 * (3 + 4 * len(g.meshlets) + len(g.triangles) + (lst + 1) // 2)
+                words_at = 4 * (3 + 4 * len(g.meshlets) + len(g.triangles)) + 2 * lst
                 for k, ml in enumerate(g.meshlets):
                     if ml.bone_word == door:
                         patches.append((phys_at + g.index_at + words_at + 2 * k, struct.pack("<H", body)))

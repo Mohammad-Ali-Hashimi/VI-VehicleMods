@@ -1,0 +1,304 @@
+diff --git a/crates/io/or-io/src/gta6/headerless/geometry_encode.rs b/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
+index 909355a..5358954 100644
+--- a/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
++++ b/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
+@@ -357,8 +357,9 @@ pub(super) fn meshlet_cone(triangles: &[[u8; 3]], points: &[[f64; 3]]) -> u32 {
+ /// The index data of `meshlets` over `positions`: the header, four words a meshlet, the triangle
+ /// words, the vertex list two entries a word, and zero words to a multiple of four.
+ ///
+-/// With `bones`, the header's bit 30 is set and one u16 a meshlet follows the vertex list, two a
+-/// word, a 0 in the last word's high half for an odd count: the bone every vertex of the meshlet
++/// With `bones`, the header's bit 30 is set and one u16 a meshlet follows the vertex list, right
++/// after its last entry even where that is odd (measured on a vehicle: at an odd entry count 340 of
++/// 340 meshlets read so agree with their vertices, 244 of 340 from the next whole word): the bone every vertex of the meshlet
+ /// is wholly bound to, or 0xFFFF where its vertices name more than one (measured on a vehicle:
+ /// 558 of 567 one-bone meshlets state their bone, 108 of 129 0xFFFF meshlets are mixed).
+ pub(super) fn index_words(
+@@ -415,20 +416,17 @@ pub(super) fn index_words(
+                 .map(|[a, b, c]| u32::from(*a) | u32::from(*b) << 7 | u32::from(*c) << 14 | tag),
+         );
+     }
+-    let entries: Vec<u16> = (meshlets.iter())
++    let halves: Vec<u16> = (meshlets.iter())
+         .flat_map(|k| k.vertices.iter().map(|v| *v as u16))
++        .chain(bones.unwrap_or_default().iter().copied())
+         .collect();
+     words.extend(
+-        (entries.chunks(2))
++        (halves.chunks(2))
+             .map(|pair| u32::from(pair[0]) | u32::from(pair.get(1).copied().unwrap_or(0)) << 16),
+     );
+-    if let Some(bones) = bones {
+-        words.extend(
+-            (bones.chunks(2))
+-                .map(|pair| u32::from(pair[0]) | u32::from(pair.get(1).copied().unwrap_or(0)) << 16),
+-        );
+-    }
+-    words.resize(words.len().next_multiple_of(4), 0);
++    // The buffer's length counts each list in whole words, as stock buffers' does.
++    let bone_words = bones.map_or(0, |b| b.len().div_ceil(2));
++    words.resize((3 + 4 * m + t + list.div_ceil(2) + bone_words).next_multiple_of(4), 0);
+     Ok(words)
+ }
+ 
+diff --git a/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs b/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs
+index 9818cd5..4769bff 100644
+--- a/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs
++++ b/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs
+@@ -384,3 +384,42 @@ fn a_meshlet_that_can_face_away_whole_states_its_cone_and_another_none() {
+     // Triangles of no area have no normal.
+     assert_eq!(meshlet_cone(&[[0, 1, 1]], &points), 0);
+ }
++
++#[test]
++fn a_rebuilt_geometry_names_the_bones_it_uses() {
++    let (mut sections, parts) = quantised(&TRIANGLE_AT, true);
++    let model = {
++        let v = &sections.virtual_section;
++        target(v, target(v, target(v, parts.root + 0x50)))
++    };
++    // A mask of bones 0 and 7, of which the geometry uses only 0: not stock's form, so 7 is kept.
++    let list = sections.virtual_section.len().next_multiple_of(16);
++    sections.virtual_section.resize(list + 0x90, 0);
++    sections.virtual_section[list] = 0x81;
++    let word = (0x5000_0000 + list as u64).to_le_bytes();
++    sections.virtual_section[model + 0x28..model + 0x30].copy_from_slice(&word);
++    sections.virtual_section[model + 0x31] = 0x30;
++    let mut edit = edit_of(&geometry_in(&sections));
++    edit.positions[2][1] += 0.5;
++    let mut written = sections.clone();
++    write_geometry(&mut written, Rpf9Role::Drawable, None, AT, &edit).expect("written");
++    assert_eq!(written.virtual_section[list], 0x81);
++
++    // Stock's form: the mask is the bones used, and follows them.
++    sections.virtual_section[list] = 0x01;
++    edit.joints = vec![(20, vec![[9, 0, 0, 0]; 3])];
++    edit.weights = vec![(16, vec![[1.0, 0.0, 0.0, 0.0]; 3])];
++    let mut written = sections.clone();
++    write_geometry(&mut written, Rpf9Role::Drawable, None, AT, &edit).expect("written");
++    assert_eq!(written.virtual_section[list..list + 3], [0x01, 0x02, 0]);
++}
++
++#[test]
++fn per_meshlet_bones_follow_an_odd_vertex_list_with_no_gap() {
++    use super::super::geometry_encode::{index_words, meshlets};
++    let cut = meshlets(&[[0, 1, 2]]);
++    let points = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
++    let words = index_words(&cut, &points, Some(&[0x123])).expect("words");
++    // 3 words of header, 4 of the meshlet, 1 triangle, then entries 0, 1, 2 and the bone.
++    assert_eq!(words[8..], [0x0001_0000, 0x0123_0002, 0, 0]);
++}
+diff --git a/crates/io/or-io/src/gta6/headerless/write_geometry.rs b/crates/io/or-io/src/gta6/headerless/write_geometry.rs
+index ddee810..be35723 100644
+--- a/crates/io/or-io/src/gta6/headerless/write_geometry.rs
++++ b/crates/io/or-io/src/gta6/headerless/write_geometry.rs
+@@ -10,7 +10,7 @@ use super::bytes::{f32_at, sections, u32_at, u64_at};
+ use super::dictionary::entry_of;
+ use super::drawable::{drawable_at, Channel, Geometry};
+ use super::geometry_encode::{
+-    anchored_meshlets, frame_word, index_words, meshlet_bones, meshlet_bounds, meshlets, pack_lanes, s16_pair,
++    anchored_meshlets, frame_word, index_words, meshlet_bones, meshlet_bounds, meshlet_cone, meshlets, pack_lanes, s16_pair,
+     unorm10_word,
+     unorm_bytes, Quantisation,
+ };
+@@ -111,6 +111,7 @@ struct Located {
+     boxes: usize,
+     count: usize,
+     geometry_at: usize,
++    key_word: u64,
+     vertex_buffer: usize,
+     declaration: usize,
+     packed: u64,
+@@ -119,6 +120,8 @@ struct Located {
+     /// Each buffer's bytes in the physical section: where they start, and how many.
+     vertex_data: (usize, usize),
+     index_data: (usize, usize),
++    /// The index data's first word.
++    index_head: u32,
+     /// Each level-0 geometry's box, and whether no level-0 model has a matrix count.
+     level0: Vec<usize>,
+     rigid: bool,
+@@ -180,6 +183,8 @@ fn locate(
+             let words = v.u32("buffer's count", object + 0x08)? as usize;
+             Ok((v.phys("buffer's data", object + 0x18)?, 4 * words))
+         };
++        let index_data = data(index_buffer)?;
++        let index_head = p.u32("index data's first word", index_data.0)?;
+         let (mut level0, mut rigid) = (Vec::new(), true);
+         if let Some(level) = v.ptr("level", root + 0x50)? {
+             for i in 0..usize::from(v.u16("model count", level + 8)?) {
+@@ -197,13 +202,15 @@ fn locate(
+             boxes: v.to("geometry boxes", model + 0x18)?,
+             count,
+             geometry_at,
++            key_word: v.u64("geometry's key word", geometry_at + 0x30)?,
+             vertex_buffer,
+             declaration,
+             packed: v.u64("declaration's counts", declaration + 0x138)?,
+             record,
+             index_buffer,
+             vertex_data: data(vertex_buffer)?,
+-            index_data: data(index_buffer)?,
++            index_data,
++            index_head,
+             level0,
+             rigid,
+         })
+@@ -275,6 +282,10 @@ fn single_bone(g: &Geometry, edit: &GeometryEdit, same_vertices: bool, v: u32) -
+             let (w, j) = (w.get(v)?, j.1.get(v)?);
+             out.extend((0..4).filter(|l| w[*l] > 0.002).map(|l| j[l]));
+         }
++        // Rigid blend indices (one bone a vertex) have no weights beside them.
++        if weights.is_empty() {
++            out.extend(joints.iter().filter_map(|(_, j)| Some(j.get(v)?[0])));
++        }
+         Some(out)
+     };
+     let held = match (edit.joints.is_empty(), same_vertices) {
+@@ -451,11 +462,82 @@ pub fn write_geometry(
+             Ok(_) => return Err(Refused("VIMOD_RT is not off, newkey or keep")),
+         }
+     }
++    name_bones(&mut out, &found, at, role, code)?;
+     written.physical_grown = out.physical.len().saturating_sub(before);
+     *sections = out;
+     Ok(written)
+ }
+ 
++/// Bytes of one geometry's bone mask, whatever the model's palette count.
++const BONE_MASK: usize = 0x90;
++
++/// The bones `geometry`'s vertices are bound to: those channel 20 names with a weight above 0 (all
++/// lanes where it has no weights), or the one its index data's first word names.
++fn bones_used(g: &Geometry, head: u32) -> std::collections::BTreeSet<usize> {
++    if head & WHOLE_BONE != 0 {
++        return [(head >> 17 & 0xFFF) as usize].into();
++    }
++    let joints = of_channel(&g.vertices.joints, 20);
++    let weights = of_channel(&g.vertices.weights, 16);
++    let mut used = std::collections::BTreeSet::new();
++    for (i, lanes) in joints.iter().enumerate() {
++        for (k, &bone) in lanes.iter().enumerate() {
++            let counts = match weights.get(i) {
++                Some(w) => w[k] > 0.0,
++                None => k == 0,
++            };
++            if counts {
++                used.insert(usize::from(bone & 0xFFF));
++            }
++        }
++    }
++    used
++}
++
++/// Writes the geometry's bone mask again from the bones its vertices now use. A model whose byte at
++/// +0x31 has bits 4 and 5 set points at one [`BONE_MASK`] a geometry; in stock vehicles each holds
++/// exactly the bones the geometry uses, and bone 0. Where the mask as read holds something else, its
++/// bits are kept and the used ones added.
++fn name_bones(
++    s: &mut Rpf9Sections,
++    was: &Located,
++    at: GeometryAt,
++    role: Rpf9Role,
++    code: Option<u32>,
++) -> Written<()> {
++    let now = locate(s, role, code, at)?;
++    let v = &s.virtual_section;
++    let mask_at = sections(v, None, |v, _| {
++        let level = v.to("level", was.root + 0x50 + 8 * at.level)?;
++        let model = v.to("model", v.to("models", level)? + 8 * at.model)?;
++        if v.u8("palette flags", model + 0x31)? & 0x30 != 0x30 {
++            return Ok(None);
++        }
++        Ok(v.ptr("palette", model + 0x28)?.map(|list| list + BONE_MASK * at.geometry))
++    })?;
++    let Some(mask_at) = mask_at else {
++        return Ok(());
++    };
++    let mut held: [u8; BONE_MASK] = (v.get(mask_at..mask_at + BONE_MASK))
++        .and_then(|b| b.try_into().ok())
++        .ok_or(Refused("its bone mask lies past the virtual section"))?;
++    let set = |mask: &mut [u8; BONE_MASK], bones: std::collections::BTreeSet<usize>| {
++        for b in bones.into_iter().filter(|b| b / 8 < BONE_MASK) {
++            mask[b / 8] |= 1 << (b % 8);
++        }
++    };
++    let mut before = [0u8; BONE_MASK];
++    set(&mut before, bones_used(&was.geometry, was.index_head));
++    before[0] |= held[0] & 1;
++    if before == held {
++        held = [0; BONE_MASK];
++        held[0] = before[0] & 1;
++    }
++    set(&mut held, bones_used(&now.geometry, now.index_head));
++    put(&mut s.virtual_section, mask_at, &held)?;
++    Ok(())
++}
++
+ /// The bits of the index data's first word that say where a meshlet's vertices take their bone from.
+ /// Bit 29 clear: from channel 20, and bit 17 is set where its elements are one u16 (code 0x39) and
+ /// clear where they are one byte (0x3E) or carry weights. Bit 29 set, where the geometry has no
+@@ -501,7 +583,8 @@ fn untrace(v: &mut [u8], root: usize) -> Written<()> {
+ }
+ 
+ /// Gives the geometry a word at +0x30 of its new content, so its model's key is one no shipped
+-/// acceleration structure has.
++/// acceleration structure has. The key is the word's upper 55 bits (`accel::select` folds
++/// `word >> 9`); the 9 below are flags, as read: stock vehicles hold only one or two values there.
+ fn new_key(
+     s: &mut Rpf9Sections,
+     found: &Located,
+@@ -514,7 +597,8 @@ fn new_key(
+         (s.physical.get(start..start + len)).ok_or(Refused("its data lies past the section"))
+     };
+     let content = [data(now.vertex_data)?, data(now.index_data)?].concat();
+-    let word = crate::gta6::hash::name_hash64(&content);
++    let flags = found.key_word & 0x1FF;
++    let word = crate::gta6::hash::name_hash64(&content) << 9 | flags;
+     put(&mut s.virtual_section, found.geometry_at + 0x30, &word.to_le_bytes())
+         .map_err(Into::into)
+ }
+@@ -850,10 +934,20 @@ fn rebounded(old: &[u8], positions: &[[f64; 3]]) -> Written<Vec<u8>> {
+             .ok_or_else(bad)?;
+         let (radius, centre, z) = meshlet_bounds(&points).map_err(Refused)?;
+         let counts = word(3 + 4 * k)? & 0xFFFF;
++        let from = (word(4 + 4 * k)? >> 16) as usize;
++        let triangles = (0..(counts >> 7 & 0x7F) as usize + 1)
++            .map(|j| {
++                let w = word(3 + 4 * m + from + j)?;
++                Ok([w, w >> 7, w >> 14].map(|c| (c & 0x7F) as u8))
++            })
++            .collect::<Written<Vec<_>>>()?;
++        if triangles.iter().flatten().any(|c| usize::from(*c) >= points.len()) {
++            return Err(bad());
++        }
+         for (w, value) in [
+             (3 + 4 * k, counts | radius),
+             (5 + 4 * k, centre),
+-            (6 + 4 * k, z),
++            (6 + 4 * k, z | meshlet_cone(&triangles, &points)),
+         ] {
+             let to = out.get_mut(4 * w..4 * w + 4).ok_or_else(bad)?;
+             to.copy_from_slice(&value.to_le_bytes());
+diff --git a/crates/io/or-io/src/gta6/headerless/write_palette.rs b/crates/io/or-io/src/gta6/headerless/write_palette.rs
+index cca0b26..a6a60a9 100644
+--- a/crates/io/or-io/src/gta6/headerless/write_palette.rs
++++ b/crates/io/or-io/src/gta6/headerless/write_palette.rs
+@@ -116,11 +116,17 @@ fn set_bits(v: &mut [u8], model: usize, geometries: &[usize], bones: &[u16]) ->
+     let list = (list_of(v, model)?.filter(|_| count > 0)).ok_or(Refused(
+         "its model holds no bone mask, so a bone none of its geometries uses is not added",
+     ))?;
++    // With these bits the list is one mask a geometry, which `write_geometry` writes from the bones
++    // the geometry uses; the first is not the model's.
++    let of_geometries = v.get(model + 0x31).is_some_and(|b| b & 0x30 == 0x30);
+     for &bone in bones {
+         let b = usize::from(bone);
+         if b >= count {
+             return Err(Refused("a bone at or past its mask's count is not added"));
+         }
++        if of_geometries {
++            continue;
++        }
+         let at = list + 4 * (b / 32);
+         let word = (v.get(at..at + 4))
+             .map(|w| u32_at(w, 0))

@@ -10,6 +10,7 @@
 - rear plate and boot: the donor's plate and the boot's attach points (where the game puts the plate and
   the things carried in the boot) move to the new car's own rear plate (`--anchors <groups>/anchors.json`
   from gta5_car_groups.py), so they do not float behind a shorter car (2026-12-16).
+- bone lists: each geometry's bone mask and meshlet words follow its vertices (fix_bone_masks.py, 2026-12-23).
 
     python tools/import/finish_car.py <archive> <row start> <raw export of the built car>
         <raw export of the donor> [--breakable-glass] [--keep-seats] [--anchors <anchors.json>]
@@ -98,6 +99,8 @@ def main():
     if moves:
         subprocess.run([sys.executable, str(HERE / "move_bones.py"), archive, archive, start, built_raw,
                         *moves], check=True)
+    # last: the steps above change which bones vertices are on
+    subprocess.run([sys.executable, str(HERE / "fix_bone_masks.py"), archive, start, built_raw, donor_raw], check=True)
 
 
 if __name__ == "__main__":

@@ -12,6 +12,10 @@ Raw exports: `VIMOD_RAW=1 openrage-cli rpf9 export ...` (our patch 0003). Exits 
   stored in, or that leaves a geometry without blend indices no bone (openrage patch 0005);
 - normal cones: a meshlet whose triangles can all face away from one view, without the cone every such stock
   meshlet has, or with one its normals do not fit in (openrage patch 0006);
+- the bone mask of a geometry (one 144-byte mask each, model +0x28) lacks a bone its vertices use, or names one
+  they do not (openrage patch 0007);
+- a meshlet's bone word names another bone than its vertices do (patch 0007: no gap before the words);
+- the low 9 bits of a geometry's key word (+0x30) changed: they are flags, not part of the key (patch 0007);
 - buffers: vertex or index data past the section's end, or over another buffer.
 It also lists index-data bits the stock car uses and the built one always leaves 0, for research.
 """
@@ -118,6 +122,33 @@ def bone_form_problems(stock, g):
     return bad
 
 
+def bone_mask_problems(car, m, g):
+    if m.palette_form != "mask" or not m.raw[0x31] & 0x30 == 0x30:
+        return []
+    at = m.palette_ptr + 144 * g.index
+    named = set(np.flatnonzero(np.unpackbits(np.frombuffer(car.v[at:at + 144], np.uint8), bitorder="little")).tolist())
+    head, joints = struct.unpack_from("<I", g.index_data, 0)[0], g.joints()
+    if head & WHOLE_BONE:
+        used = {head >> 17 & 0xFFF}
+    elif joints is None:
+        return []
+    else:
+        used = set(np.unique(joints[:, 0]).tolist())
+    bad = [f"its vertices use bones {sorted(used - named)[:8]}, which its bone mask lacks"] if used - named else []
+    rigid = joints is None or g.channels[20].code in (0x39, 0x3E)
+    if rigid and named - used - {0}:
+        bad.append(f"its bone mask names bones {sorted(named - used - {0})[:8]}, which no vertex uses")
+    return bad
+
+
+def bone_word_problems(g):
+    joints = g.joints()
+    if not g.has_bone_words or joints is None or g.channels[20].code not in (0x39, 0x3E):
+        return []
+    wrong = sum(k.bone_word != 0xFFFF and set(joints[k.vertices, 0].tolist()) != {k.bone_word} for k in g.meshlets)
+    return [f"{wrong} meshlets state a bone that is not their vertices' one bone"] if wrong else []
+
+
 def overlaps(car):
     """Buffers that lie over one another or past the section's end."""
     spans = {}
@@ -167,10 +198,15 @@ def compare(stock, built, rt="off"):
                 continue
             changed += 1
             bad += [f"{here}: {p}" for p in geometry_problems(built, b) + bone_form_problems(a, b)
-                    + cone_problems(b)]
+                    + cone_problems(b) + bone_mask_problems(built, m, b)
+                    + (bone_word_problems(b) if len(a.triangles) != len(b.triangles) else [])]
+            if a.raw[0x30] != b.raw[0x30] or (a.raw[0x31] ^ b.raw[0x31]) & 1:
+                bad.append(f"{here}: the flags in its key word changed")
             counts_same = a.count == b.count and len(a.triangles) == len(b.triangles)
             if rt != "keep" and m.render_mask & TRACED and same_key and not counts_same:
                 bad.append(f"{here}: rebuilt, but the game would trace rays through the stock shape's data")
+    if not changed:
+        bad.append("nothing differs from the donor: openrage did not take the model back (see its 'not taken back' lines)")
     if rt == "off" and changed and traced:
         bad.append(f"{len(traced)} models are still handed to the ray tracer")
     known = overlaps(stock)
