@@ -161,11 +161,72 @@ WX=.80
 B_=json.load(open(donor.path(f'budget_{which}.json'))); PICTURE={}; plain=bool(os.environ.get('PLAIN'))
 def part(q,tag,uv_of,back=0.):
     u_,iv=np.unique(T[q].reshape(-1),return_inverse=True); return D[u_]-N[u_]*back,N[u_],iv.reshape(-1,3),tag,uv_of(u_)
-# the emblems, on the donor's own badge map, redrawn by badge_atlas.py. box: how much of its width and height the emblem takes. The slot's
-# bone numbers are bytes: too small for the wheels' on every donor so far
-if 'badge' in B_ and not plain:
-    e_=(tx==B_['badge'].get('texture','bmwlogonew'))&keep&np.isin(grp,['trim','int']); q=e_&(grp=='int'); fin[q]=np.where(lum[q]>.35,'chrome','gloss')
-    PICTURE['badge']=[part(e_&(bone==b_)&(fin==f_),f'{f_}@b.{b_}',lambda u:(UV[u]-np.floor(UV[u]))*B_['badge']['box']) for b_,f_ in sorted(set(zip(bone[e_],fin[e_])))]; grp[e_]=''
+# the pictures donor.json lists: emblems with their own triangles, flat screens as one rectangle 3 mm in front of the glass, each on its place in
+# the textures ../atlas.py draws for the donor's slots. Such a slot's bone numbers are bytes: too small for the wheels' on every donor so far
+def pieces(p):
+    """the triangles whose middle lies in the box 'on' (or 'from') of a picture's texture, and which repeat of the texture they are on.
+    Decals are never counted as seen and may lie there twice, so 'decal' takes them all, once each"""
+    b=p.get('on',p['from']); c=UV[T].mean(1); o=np.floor(c); c=c-o; q=np.flatnonzero((np.char.lower(tx)==p['texture'].lower())&(c[:,0]>=b[0])&(c[:,0]<=b[2])&(c[:,1]>=b[1])&(c[:,1]<=b[3])&(area>1e-9))
+    if p.get('decal'): q=q[np.sort(np.unique(np.round(np.c_[cen[q],fn[q]/area[q][:,None]],3),axis=0,return_index=True)[1])]
+    else: q=q[keep[q]&np.isin(grp[q],['trim','int'])]
+    if not len(q): print('no part shows',p['texture'],b)
+    return q,o
+def outlines(p):
+    """lettering cut along the edge of the picture's alpha (or of the bright parts of the channel in 'by', on top of that), for donors
+    without a slot for the picture: flat parts in a finish, 1.5 mm out"""
+    from skimage.measure import find_contours, approximate_polygon; from shapely.geometry import Polygon; from shapely.ops import triangulate, unary_union; import mapbox_earcut
+    q,o=pieces(p); out=[]
+    f=next(f for f in os.listdir('tex') if f.lower()==p['texture'].lower()+'.png'); ch,over=p.get('by',['A',.5]); a=np.asarray(Image.open('tex/'+f).convert('RGBA').getchannel(ch))/255.; h,w=a.shape; shape=Polygon(); lift=.0015 if ch=='A' else .0022
+    for c in sorted((approximate_polygon(c,p.get('fine',1.)) for c in find_contours(np.pad(a,1),over)),key=lambda c:-abs(Polygon(c).area) if len(c)>3 else 0):
+        if len(c)>3: shape=shape.symmetric_difference(Polygon((c[:,::-1]-.5)/[w,h]).buffer(0))      # holes lie inside what they are cut from
+    r={}
+    for k in q:
+        uv=UV[T[k]]-o[k]
+        if abs(np.linalg.det(np.c_[uv,np.ones(3)]))<1e-4: continue     # one spot of the picture: a plain color
+        s=shape.intersection(Polygon(uv)); L=np.linalg.inv(np.c_[uv,np.ones(3)])
+        for g_ in getattr(s,'geoms',[s]):
+            if g_.geom_type!='Polygon' or g_.area*w*h<4: continue
+            rings=[np.array(x.coords)[:-1] for x in(g_.exterior,*g_.interiors)]; v=np.concatenate(rings); t=mapbox_earcut.triangulate_float64(v,np.cumsum([len(x) for x in rings]).astype(np.uint32)).reshape(-1,3).astype(int)
+            z=np.c_[v,np.ones(len(v))]@L; m=fn[k]/np.linalg.norm(fn[k]); pos=z@D[T[k]]+m*lift; g3=np.cross(pos[t[:,1]]-pos[t[:,0]],pos[t[:,2]]-pos[t[:,0]])@m; t[g3<0]=t[g3<0][:,::-1]
+            r.setdefault(bone[k],[]).append((pos,np.tile(m,(len(v),1)),t))
+    for b_,l in r.items():
+        n_=np.cumsum([0]+[len(x[0]) for x in l]); out.append((np.concatenate([x[0] for x in l]),np.concatenate([x[1] for x in l]),np.concatenate([x[2]+k for x,k in zip(l,n_)]),f"{p['finish']}@b.{p.get('bone',b_)}"))
+        print('lettering',p['texture'],b_,len(out[-1][2]),'triangles')
+    return out
+def placed(p):
+    """a flat picture where donor.json says: 'at' (middle), 'face' (which way) and 'size' (wide, high) in the source car's own frame; 'round': a disc
+    of so many corners. What was there of the textures 'over' goes"""
+    m=np.array(p['face'],float)/SX; m/=np.linalg.norm(m); up=np.array([0,0,1.])-m[2]*m; up/=np.linalg.norm(up); rt=np.cross(up,m); s=np.array(p['size'])*S/2; c=Q(np.array([p['at']],float))[0]
+    a=np.arange(p['round'])*2*np.pi/p['round'] if 'round' in p else None; e=np.c_[np.cos(a),np.sin(a)] if a is not None else np.array([[-1,1],[1,1],[1,-1],[-1,-1.]])
+    if 'over' in p: q=np.isin(tx,p['over'])&(np.linalg.norm(cen-c,axis=1)<s.max()*1.1); print('replaced by a picture',int((q&keep).sum()),'triangles'); keep[q]=False; grp[q]=''
+    n_=len(e); t=np.c_[np.zeros(n_-2,int),np.arange(1,n_-1),np.arange(2,n_)]; v=c+e[:,:1]*s[0]*rt+e[:,1:]*s[1]*up; t=t if np.cross(v[t[0,1]]-v[t[0,0]],v[t[0,2]]-v[t[0,0]])@m>0 else t[:,::-1]
+    x0,y0,x1,y1=p['to']; return [(v,np.tile(m,(n_,1)),t,f"{p['finish']}@b.{p['bone']}",np.c_[x0+(e[:,0]+1)/2*(x1-x0),y0+(1-e[:,1])/2*(y1-y0)])]
+def picture(p):
+    if p['as']=='placed': return placed(p)
+    q,o=pieces(p); r=[]
+    if not len(q): return r
+    l_,t0,r_,b0=p['from']; x0,y0,x1,y1=p['to']; at=lambda uv:np.c_[x0+(uv[:,0]-l_)/(r_-l_)*(x1-x0),y0+(uv[:,1]-t0)/(b0-t0)*(y1-y0)]
+    if p['as']=='flat':
+        m=fn[q].sum(0); m/=np.linalg.norm(m); q=q[fn[q]@m>.95*2*area[q]]; k_=T[q].reshape(-1); A_=np.c_[UV[k_]-np.repeat(o[q],3,0),np.ones(len(k_))]
+        fit=np.linalg.lstsq(A_,D[k_],rcond=None)[0]; e=np.array([[l_,t0],[r_,t0],[r_,b0],[l_,b0]]); v=np.c_[e,np.ones(4)]@fit
+        if 'on' in p:          # the whole part shows the picture upright, whatever it had on it
+            up=np.array([0,0,1.])-m[2]*m; up/=np.linalg.norm(up); w_=D[k_]@np.c_[np.cross(up,m),up,m]; (a_,b_,z_),(c_,d_,_)=w_.min(0),w_.max(0); v=np.array([[a_,d_,z_],[c_,d_,z_],[c_,b_,z_],[a_,b_,z_]])@np.c_[np.cross(up,m),up,m].T
+        t=np.array([[0,1,2],[0,2,3]]); t=t if np.cross(v[1]-v[0],v[2]-v[0])@m>0 else t[:,::-1]
+        print(p['texture'],'%.0f x %.0f cm, off its plane by %.1f mm'%(100*np.linalg.norm(v[1]-v[0]),100*np.linalg.norm(v[2]-v[1]),1000*np.abs((A_@fit-D[k_])@m).max()))
+        return [(v+m*.003,np.tile(m,(4,1)),t,f"{p.get('finish','screen')}@b.{Counter(bone[q].tolist()).most_common(1)[0][0]}",at(e))]
+    f_=np.where(grp[q]=='int',np.where(lum[q]>.35,'chrome','gloss'),fin[q]) if 'finish' not in p else np.full(len(q),p['finish'])
+    for w_ in sorted(set(zip(bone[q],f_,o[q,0],o[q,1]))):
+        k=q[(bone[q]==w_[0])&(f_==w_[1])&(o[q]==w_[2:]).all(1)]; u_,iv=np.unique(T[k].reshape(-1),return_inverse=True)
+        if 'thin' in p:        # fewer corners on what is round, that many metres off at most
+            pf=D[u_].astype(np.float32).copy(); ii=iv.astype(np.uint32); dst=np.zeros_like(ii); e_=ct.c_float(0)
+            c_=_l.meshopt_simplify(dst.ctypes.data_as(_u),ii.ctypes.data_as(_u),len(ii),pf.ctypes.data_as(_f),len(pf),12,3,p['thin'],4,ct.byref(e_)); w2,iv=np.unique(dst[:c_].astype(int),return_inverse=True); u_=u_[w2]
+        r.append((D[u_]+N[u_]*(.0015 if p.get('decal') else 0),N[u_],iv.reshape(-1,3),f'{w_[1]}@b.{w_[0]}',np.clip(at(UV[u_]-w_[2:]),[x0,y0],[x1,y1])))
+    grp[q]=''; return r
+LETTERS=[x for p in donor.J.get('pictures',[]) if p['as']=='outline' and not far for x in outlines(p)]
+if not plain:
+    keep&=~np.isin(tx,donor.J.get('picture_covers',[])); grp[~keep]=''     # what the game drew needles on lies in front of the dials
+    for p in donor.J.get('pictures',[]):
+        if p.get('group') in B_: PICTURE.setdefault(p['group'],[]).extend(picture(p))
 # the front grilles' mesh, on the donor's cut-out grille material, whose texture is a honeycomb that repeats: MESH times a metre. What was a
 # flat panel stays 12 mm behind it, so nobody looks through the car
 MESH=18
@@ -173,21 +234,11 @@ def whole(w): return w-np.round((w.min(0)+w.max(0))/2)     # near 0, where the s
 if 'mesh' in B_:
     r=[]
     for t_ in B_['mesh'].get('textures',['grille7a_gloss','bmw_m4coupe_2021_grille1a_diffuseaoso','grill1']):
-        for b_ in np.unique(bone[(tx==t_)&(grp=='trim')]):
-            q=(tx==t_)&(grp=='trim')&(bone==b_); m=fn[q].sum(0); up=np.array([0,-m[2],m[1]])/np.hypot(m[1],m[2])*np.sign(m[1])
+        t_=np.char.lower(tx)==t_.lower()
+        for b_ in np.unique(bone[t_&(grp=='trim')]):
+            q=t_&(grp=='trim')&(bone==b_); m=fn[q].sum(0); up=np.array([0,-m[2],m[1]])/np.hypot(m[1],m[2])*np.sign(m[1])
             r.append(part(q,f'mesh@b.{b_}',lambda u:whole(np.c_[-np.sign(m[1])*D[u,0],-D[u]@up]*MESH))); v_=np.unique(T[q]); D=np.array(D); D[v_]-=N[v_]*.012
     PICTURE['mesh']=r
-# the speedometer and the middle screen: a rectangle each, 3 mm in front of the black glass, on the donor's cut-out decal material.
-# texture: (the part of the picture shown: left, top, right, bottom; where that lies in the donor's texture)
-SCREENS={'dashboardtrk':((.01,.10,.99,.92),(0,0,1,.5)),'midtrkscrn':((.165,.255,.835,.735),(0,.5,1,1))}
-if 'screen' in B_ and not plain:
-    r=[]
-    for t_,((l_,t0,r_,b0),(x0,y0,x1,y1)) in SCREENS.items():
-        q=np.flatnonzero(tx==t_); m=fn[q].sum(0); m/=np.linalg.norm(m); q=q[fn[q]@m>.95*2*area[q]]; u_=np.unique(T[q])
-        fit=np.linalg.lstsq(np.c_[UV[u_],np.ones(len(u_))],D[u_],rcond=None)[0]; p=np.array([[l_,t0,1],[r_,t0,1],[r_,b0,1],[l_,b0,1]])@fit; print(t_,'picture off its plane by %.1f mm'%(1000*np.abs((np.c_[UV[u_],np.ones(len(u_))]@fit-D[u_])@m).max()))
-        t=np.array([[0,1,2],[0,2,3]]); t=t if np.cross(p[1]-p[0],p[2]-p[0])@m>0 else t[:,::-1]
-        r.append((p+m*.003,np.tile(m,(4,1)),t,'screen@b.Interior',np.array([[x0,y0],[x1,y0],[x1,y1],[x0,y1]],float)))
-    PICTURE['screen']=r
 # ---- simplify a group to its caps
 tags=np.char.add(np.char.add(fin,'@b.'),bone)
 def chunks(gname):
@@ -275,7 +326,7 @@ def fill(parts,slots):
 B_=json.load(open(donor.path(f'budget_{which}.json'))); spill=[]
 order=sorted(B_['groups'].items(),key=lambda x:x[0]!='int')      # the cabin first: what its slots can't hold goes into the trim's
 for gname,slots in order:
-    k=B_.get('fill',.985); ex=wheels(*B_['wheel'])+spill+backing() if 'trim' in gname else strip_lens() if gname=='lens_r' and not far else reversing() if gname=='lamps' and not far else None
+    k=B_.get('fill',.985); ex=wheels(*B_['wheel'])+spill+backing()+LETTERS if 'trim' in gname else strip_lens() if gname=='lens_r' and not far else reversing() if gname=='lamps' and not far else None
     if ex: print('wheels and cabin',sum(len(x[0]) for x in ex),sum(len(x[2]) for x in ex))
     more=B_.get('spill',[0,0]) if gname=='int' else [0,0]
     while True:
@@ -291,6 +342,7 @@ for gname,slots in order:
         try: fill(parts,[tuple(s) for s in slots]); break
         except SystemExit as x: print(x); k-=.012
 for k_,r in PICTURE.items():   # Blender's v, up, as in every group
+    if not r: continue
     name,vc_,tc_=B_[k_]['slot']; uv=np.concatenate([p[4] for p in r]); nt=sum(len(p[2]) for p in r)
     if len(uv)>vc_ or nt>tc_: raise SystemExit(f'{k_} slot full: {len(uv)} v {nt} t, room for {vc_} {tc_}')
     save(name,[p[:4] for p in r],np.c_[uv[:,0],1-uv[:,1]])

@@ -10,7 +10,7 @@ Work in an empty folder that holds the converted car: `m340i.glb`, `wheel.glb`, 
 (`openrage-cli mesh export`; the wheel is a physics child, `--entry N` with patch 0009). Nothing of a car
 belongs in this repository.
 
-    pip install numpy scipy trimesh embreex meshoptimizer scikit-image pillow
+    pip install numpy scipy trimesh embreex meshoptimizer scikit-image pillow shapely mapbox_earcut
     rustc --edition 2021 -O <here>/meshlet_count.rs -o meshlet_count
     python <here>/vis.py                 # vis.npz: how much of each triangle is seen
     python <here>/cut.py hi g_hi         # near model
@@ -92,16 +92,27 @@ first), and the scripts read it when `DONOR` names it: `donor.json` (archive mod
 **A lamp made of LEDs** lights section by section: TEXCOORD_3.u is (k+.5)/N, and the registry's glow points carry the same
 number in `w`. The `section=` rule of `transplant_groups.py` writes it.
 
-**Emblems with the donor's own normal map**: `"badge"` in `budget_hi/mid.json` names the slot's group, its room and the box of the map the
-emblem fills (`"texture"`: the emblem's texture in the source, `bmwlogonew` if left out). `cut.py` writes that group with its UVs, `cutl1.py`
-copies it, `transplant_donor.py` puts it in `slots`' `badge`. The map comes from `../badge_atlas.py` and reaches the console in one pack for all
-cars, `../texture_pack.py`. Without that pack the emblems show scraps of the stock lettering, nothing worse.
+**Pictures: badges, dials and screens.** The cut turns every part into one plain finish; what the source car shows on a texture comes back on the
+donor's own badge or decal slot, whose textures no other car uses (docs/findings.md, "Which textures are a car's own"). `donor.json` lists them:
+
+- `"atlas"`: per slot group (`badge`, `screen`) the size of its textures, their numbers in the pack (`color`, `normal`) and the `material` number
+  the slot is drawn with (120 shows the color texture). `../atlas.py <donor> <source textures> <out>` draws them.
+- `"pictures"`: which part of a source texture (`from`) goes where in the atlas (`to`), and how the part is made (`as`): `own` keeps its triangles,
+  `flat` makes one rectangle of them, `placed` puts a disc or rectangle at a given spot, for an emblem the source only has as geometry, and
+  `outline` cuts lettering out of the picture as flat parts in a plain finish. The other keys are explained in `cut.py` and `atlas.py`.
+- `"picture_covers"`: textures of parts that lie in front of the dials and are left out.
+
+`"badge"` and `"screen"` in `budget_hi/mid.json` give each group its slot and room. `cut.py` writes the group with its UVs, `cutl1.py` copies the
+badges, `transplant_donor.py` puts them in `slots`. The textures of all cars go in one pack, `../texture_pack.py`. Without that pack these slots
+show scraps of the stock lettering, nothing worse.
 
 `pictures.py <folder>` lists every part of a source car that carries a picture, and saves the pictures: look there first for what to keep.
 
-**Screens and grille mesh** work the same way: `"screen"` (the cabin's displays on a cut-out decal slot, pictures from `../screen_atlas.py`) and
-`"mesh"` (grilles on the donor's own cut-out grille material, which needs no changed texture). `PLAIN=1` before `cut.py` leaves out everything that
-needs the changed pack; build that one too, as a fallback.
+**Grille mesh**: `"mesh"` in the budget files puts the grilles whose textures it lists on the donor's own cut-out grille material, a honeycomb.
+It needs no changed texture.
+
+`PLAIN=1` before `cut.py` leaves out everything that needs the changed pack; lettering cut as `outline` and the grille mesh stay. Build that one
+too and test it first.
 
 ## Another car: `CAR=<car>`
 

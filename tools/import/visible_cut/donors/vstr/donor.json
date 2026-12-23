@@ -141,7 +141,8 @@
    "glass": 24000,
    "lamps": 33616,
    "lens_r": 38368,
-   "lens_f": 6512
+   "lens_f": 6512,
+   "badge": 3632
   },
   "mid": {
    "paint": 137120,
@@ -154,7 +155,8 @@
    "glass": 15440,
    "lamps": 18416,
    "lens_r": 18672,
-   "lens_f": 4896
+   "lens_f": 4896,
+   "badge": 2032
   },
   "l1": {
    "paint": 31008,
@@ -167,7 +169,8 @@
    "glass": 3040,
    "lamps": 7072,
    "lens_r": 4512,
-   "lens_f": 656
+   "lens_f": 656,
+   "badge": 2032
   },
   "low": {
    "body": 21152,
@@ -226,7 +229,8 @@
    "glass": "0.13",
    "lamps": "0.2",
    "lens_r": "0.10",
-   "lens_f": "0.12"
+   "lens_f": "0.12",
+   "badge": "1.3"
   },
   "mid": {
    "paint": "1.0",
@@ -239,7 +243,8 @@
    "glass": "0.12",
    "lamps": "0.2",
    "lens_r": "0.9",
-   "lens_f": "0.11"
+   "lens_f": "0.11",
+   "badge": "1.3"
   },
   "l1": {
    "paint": "4.0",
@@ -252,7 +257,8 @@
    "glass": "3.12",
    "lamps": "3.2",
    "lens_r": "3.9",
-   "lens_f": "3.11"
+   "lens_f": "3.11",
+   "badge": "4.3"
   }
  },
  "leds": {
@@ -274,5 +280,266 @@
    20
   ]
  },
- "looks": {}
+ "looks": {},
+ "atlas": {
+  "badge": {
+   "size": [
+    512,
+    256
+   ],
+   "color": 649,
+   "normal": 433,
+   "material": 120
+  }
+ },
+ "pictures": [
+  {
+   "group": "badge",
+   "texture": "car_bmw_f90_2017_badge_d",
+   "from": [
+    0.15,
+    0.212,
+    0.755,
+    0.817
+   ],
+   "to": [
+    0.5,
+    0.0,
+    0.75,
+    0.5
+   ],
+   "as": "placed",
+   "finish": "gloss",
+   "raise": [
+    "car_bmw_f90_2017_badge_d",
+    "R"
+   ],
+   "at": [
+    0,
+    2.2325,
+    0.1335
+   ],
+   "face": [
+    0,
+    0.57,
+    0.82
+   ],
+   "size": [
+    0.08,
+    0.08
+   ],
+   "round": 20,
+   "over": [
+    "bmw logo",
+    "nodamage",
+    "bw020b"
+   ],
+   "bone": "bonnet"
+  },
+  {
+   "group": "badge",
+   "texture": "car_bmw_f90_2017_badge_d",
+   "from": [
+    0.15,
+    0.212,
+    0.755,
+    0.817
+   ],
+   "to": [
+    0.5,
+    0.0,
+    0.75,
+    0.5
+   ],
+   "as": "placed",
+   "finish": "gloss",
+   "raise": [
+    "car_bmw_f90_2017_badge_d",
+    "R"
+   ],
+   "at": [
+    0,
+    -2.4535,
+    0.345
+   ],
+   "face": [
+    0,
+    -1,
+    0.02
+   ],
+   "size": [
+    0.08,
+    0.08
+   ],
+   "round": 20,
+   "over": [
+    "bmw logo",
+    "nodamage",
+    "bw020b"
+   ],
+   "bone": "boot"
+  },
+  {
+   "group": "badge",
+   "texture": "car_bmw_f90_2017_badge_d",
+   "from": [
+    0.15,
+    0.212,
+    0.755,
+    0.817
+   ],
+   "to": [
+    0.5,
+    0.0,
+    0.75,
+    0.5
+   ],
+   "as": "placed",
+   "finish": "gloss",
+   "raise": [
+    "car_bmw_f90_2017_badge_d",
+    "R"
+   ],
+   "at": [
+    -0.38,
+    0.3085,
+    0.2705
+   ],
+   "face": [
+    0,
+    -0.92,
+    0.385
+   ],
+   "size": [
+    0.045,
+    0.045
+   ],
+   "round": 20,
+   "over": [
+    "bmw logo",
+    "nodamage",
+    "bw020b"
+   ],
+   "bone": "steeringwheel"
+  },
+  {
+   "group": "badge",
+   "texture": "m5komp",
+   "from": [
+    0.04,
+    0.12,
+    0.94,
+    0.94
+   ],
+   "to": [
+    0.75,
+    0.0,
+    1.0,
+    0.25
+   ],
+   "as": "own",
+   "finish": "gloss",
+   "decal": true
+  },
+  {
+   "group": "badge",
+   "texture": "compettition",
+   "from": [
+    0.25,
+    0.44,
+    0.766,
+    0.498
+   ],
+   "to": [
+    0.0,
+    0.8125,
+    0.5,
+    0.90625
+   ],
+   "as": "own",
+   "finish": "gloss",
+   "decal": true,
+   "light": 1.0
+  },
+  {
+   "group": "badge",
+   "texture": "logo",
+   "from": [
+    0.1,
+    0.46,
+    0.9,
+    0.63
+   ],
+   "to": [
+    0.5,
+    0.5,
+    1.0,
+    0.71875
+   ],
+   "as": "own",
+   "finish": "gloss"
+  },
+  {
+   "texture": "car_bmw_f90_2017_badge_d",
+   "from": [
+    0.195,
+    0,
+    1,
+    0.18
+   ],
+   "as": "outline",
+   "decal": true,
+   "finish": "chrome",
+   "fine": 1.2
+  },
+  {
+   "group": "badge",
+   "texture": "amg_m8_dash",
+   "picture": "m5yibiao (2)",
+   "from": [
+    0.045,
+    0.045,
+    0.955,
+    0.395
+   ],
+   "to": [
+    0.0,
+    0.0,
+    0.5,
+    0.375
+   ],
+   "as": "own",
+   "finish": "gloss",
+   "light": 1.5,
+   "thin": 0.001,
+   "behind": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "group": "badge",
+   "texture": "m5yibiao (2)",
+   "from": [
+    0.138,
+    0.58,
+    0.862,
+    0.882
+   ],
+   "to": [
+    0.0,
+    0.375,
+    0.5,
+    0.8125
+   ],
+   "as": "own",
+   "finish": "gloss",
+   "light": 1.3
+  }
+ ],
+ "picture_covers": [
+  "script_rt_dials_race",
+  "amg_z_w"
+ ]
 }
