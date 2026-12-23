@@ -71,3 +71,24 @@ Learned on the way:
 State: `m340i_v9` drove in game and dents well, but its wheels flashed between silver and black, showed the Tulip's rims on
 the right, and only its reversing lights lit, as two dots (docs/findings.md). `m340i_v10`, built by the steps above, passes
 the offline checks, which flag all of that on v9. It is not tested in game yet.
+
+## Another donor: `DONOR=donors/<car>`
+
+The steps above are the '72 Tulip's. A folder in `donors/` holds what differs for another stock car (`donors/intruder` is the
+first), and the scripts read it when `DONOR` names it: `donor.json` (archive models, slots, wheel places, bone names),
+`budget_hi/mid/low.json`, `lampbones.json` (which source lamp goes on which bone, and in how many LEDs), `places.json`
+(bones to move) and `glows.json` (registry glow points). Then:
+
+1. Cut as above: `cut.py hi` and `mid`, `flip.py`, `cutl1.py`, `cutlow.py`, `mirror.py`.
+2. `donor_lamps.py` puts the lamps on the donor's bones, `to_donor.py` scales and moves the groups into the donor's frame,
+   `donor_glows.py` works out the glow points from the stock registry, `reord.py` checks the room.
+3. `transplant_donor.py <stock near> <stock mid, every level> <stock far>` in place of `transplant.sh`; import as above.
+4. `finish_car.py`, `move_hinges.py` (steering wheel only), `place_bones.py`, `wheel_tangents.py` (far model too),
+   `fix_cells.py`, `check_build.py`; no `swap_bones.py`, because the lamps are on the donor's own lamp bones already.
+   Then `registry_patch.py --glows`, and `rpf9 verify-patch`.
+5. `import_car.py install` finds the archive through `profiles/<car>.json` and the car's `donor.txt`.
+
+**A lamp made of LEDs** lights section by section: TEXCOORD_3.u is (k+.5)/N, and the registry's glow points carry the same
+number in `w`. The `section=` rule of `transplant_groups.py` writes it.
+
+State: `m340i_intruder` passes the offline checks and is not tested in game yet.

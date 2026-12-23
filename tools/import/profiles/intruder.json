@@ -1,0 +1,21 @@
+{
+  "name": "Intruder (Maibatsu)",
+  "about": "Donor car: the Maibatsu Intruder. Used by install and restore only: its cars are built with tools/import/visible_cut (DONOR=donors/intruder), not with `import_car.py build`. The V-STR and other sedans share this archive, so all of them go into one patched copy.",
+  "game": {
+    "title_id": "PPSA38500",
+    "version": "01.002.001"
+  },
+  "archive": {
+    "name": "vehicles_cars_sedan.rpf",
+    "app0_path": "data/levels/americas/vehicles/vehicles_cars_sedan.rpf",
+    "container": "levels_concat.rpf",
+    "offset": 195211042528,
+    "size": 879892080,
+    "sha256": "17ec41e75b1bec4b21fa940887c0c197e220ba46408a89b6f2d6d3f783550414"
+  },
+  "fragment": "hash_489bf0aecd122c10",
+  "mid": {
+    "fragment": "hash_5294b9d441416c25"
+  },
+  "bone": "bodyshell"
+}
