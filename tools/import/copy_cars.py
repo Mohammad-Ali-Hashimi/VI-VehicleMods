@@ -70,7 +70,12 @@ def rows():
         out = "\n".join(import_car.openrage("rpf9", "list", import_car.rel(head), "--json", "--exe",
                                             import_car.rel(import_car.EXE), quiet=True))
         table = json.loads(out[out.index("["):out.rindex("]") + 1])
-        saved.write_text(json.dumps([{k: r[k] for k in ("hash", "start", "stored")} for r in table]))
+        table.sort(key=lambda r: r["start"])
+        # a row that states no size ends, at the latest, where the next one starts
+        ends = [r["start"] for r in table[1:]] + [None]
+        saved.write_text(json.dumps([
+            {"hash": r["hash"], "start": r["start"], "stated": bool(r["stored"]),
+             "stored": r["stored"] or (end - r["start"] if end else 0)} for r, end in zip(table, ends)]))
     return json.loads(saved.read_text())
 
 
@@ -87,10 +92,16 @@ def find(table):
     if missing:
         print("not in this version of the game: " + ", ".join(missing))
     # the places measured before must come out the same, or the list was read wrong
+    stated = {r["start"]: r["stated"] for r in table}
     for f in sorted((HERE / "profiles").glob("*.json")):
         a = json.loads(f.read_text())["archive"]
-        for _, name, start, size in found:
-            if name == a["name"] and (start, size) != (a["offset"], a["size"]):
+        for i, (kind, name, start, size) in enumerate(found):
+            if name != a["name"]:
+                continue
+            if start == a["offset"] and not stated[start] and size > a["size"]:
+                size = a["size"]    # only the next row's start was known
+                found[i] = (kind, name, start, size)
+            if (start, size) != (a["offset"], a["size"]):
                 sys.exit(f"{name} is at {start:,} ({size:,} bytes), but {f.name} says {a['offset']:,} "
                          f"({a['size']:,}): another game version? Nothing was copied.")
     if not found:
