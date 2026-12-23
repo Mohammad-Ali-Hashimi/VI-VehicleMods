@@ -22,5 +22,14 @@ for n,x in(('platelight',-.08 if 'platelight1' in at else 0.),('platelight1',.08
     if n in at: P[n]=np.array([x,pl[1]-.03,pl[2]+.09])     # above and behind the plate: soft, not a spot on it (m340i_v11)
 for n in at:
     if n.startswith(('interiorlight','int_fixlight')) and '_glass' not in n: P[n]=at[n]+[0,by[1],by[2]]
+# the rear plate and the boot's latch stay on the skin: where a line from behind meets it
+import trimesh
+Z=[np.load(f'g_hi/{f}') for f in sorted(os.listdir('g_hi')) if f.endswith('.npz') and not f.startswith(('int','glass'))]; off=np.cumsum([0]+[len(z['pos']) for z in Z])
+G=trimesh.Trimesh(np.concatenate([z['pos'] for z in Z]),np.concatenate([z['idx'].reshape(-1,3).astype(int)+o for z,o in zip(Z,off)]),process=False)
+for n in('plate_r','boot_latch'):
+    p=np.array(pl if n=='plate_r' else at.get(n,[0,9,0]),float)
+    if n not in at or p[1]>0: continue
+    o=np.array([[p[0]+x,-4,p[2]+z] for x in(-.1,0,.1) for z in(-.02,.02)]); l,_,_=G.ray.intersects_location(o,[[0,1.,0]]*len(o),multiple_hits=False)
+    if len(l) and abs(np.median(l[:,1])-p[1])<.35: P[n]=np.array([p[0],np.median(l[:,1])-.008,p[2]]); print(n,'moved',round(100*(P[n][1]-p[1]),1),'cm')
 P.update({n:np.array(v) for n,v in J.get('places',{}).items()}); P={n:np.round(v,4).tolist() for n,v in P.items()}
 json.dump(P,open(out,'w'),indent=1); print(len(P),'places; steering wheel moved',by.round(3).tolist())

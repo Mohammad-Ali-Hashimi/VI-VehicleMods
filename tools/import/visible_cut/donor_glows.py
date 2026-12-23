@@ -14,12 +14,18 @@ S={J.get('swap',{}).get(n,n):v for n,v in json.load(open('sections.json')).items
 x=open(sys.argv[1],encoding='utf-8').read()
 e=next(q for q in re.split(r'(?=<Item type="CVehicle)',x) if q.startswith('<Item type="CVehicleModResourceData"') and f'<name value="{J["name"]}"/>' in q[:300])
 c=[tuple(map(float,r)) for r in re.findall(r'x="([^"]+)" y="([^"]+)" z="([^"]+)" w="([^"]+)"',e[e.index('<coronaPositions>'):e.index('</coronaPositions>')])]
+Z=np.load('g_hi/lamps.npz'); on=np.array([str(q).partition('@b.')[2] for q in Z['tags']])[Z['tag']]
+def outside(n,p):
+    """A glow stands 3 cm outside its section's middle. A section's middle can lie in the open (an L or a ring): then on its nearest part"""
+    v=Z['pos'][on==n]; o=np.array([0,.03 if p[1]>0 else -.03,0])
+    if len(v) and np.linalg.norm(v-p-o,axis=1).min()>.04: p=v[np.linalg.norm(v-p,axis=1).argmin()]+o/2-o
+    return p+o
 new=[None]*len(c); lut=re.findall(r'<Key>(?:hash_)?(\w+)</Key>\s*<Value value="(\d+)"/>',e[e.index('<coronaLUT>'):])
 for h,v in lut:
     n=N.get(int(h,16) if re.fullmatch('[0-9A-F]{8}',h) else joaat(h),h); first,count=int(v)&0xffff,int(v)>>16&0xffff; how='stays'
     for i in range(first,first+count):
         if n in J['glows']: new[i]=J['glows'][n]; how='set'
         elif n in S:
-            at=min(S[n],key=lambda s:abs(float(s)-c[i][3])); p=(np.array(S[n][at])-a)*k+b; new[i]=[round(float(q),4) for q in p+[0,.03 if p[1]>0 else -.03,0]]; how='on its lamp'
+            at=min(S[n],key=lambda s:abs(float(s)-c[i][3])); p=(np.array(S[n][at])-a)*k+b; new[i]=[round(float(q),4) for q in outside(n,p)]; how='on its lamp'
     print(f'{n:22s} {count:3d} from {first:3d}: {how}')
 json.dump(new,open(sys.argv[2],'w'))

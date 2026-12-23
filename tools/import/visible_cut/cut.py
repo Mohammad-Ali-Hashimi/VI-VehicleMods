@@ -142,7 +142,7 @@ def wheels(et,er):
     for name,(_,cy,cz,rad) in WF.items():
         c=name[-2:]; bx=WAT[c][0]; k=rad/R0; u_,iv=np.unique(T[BN=='hub_'+c].reshape(-1),return_inverse=True)
         cal=simp((D[u_]-Q(JP[name]))*[1,k,k],N[u_],iv.reshape(-1,3),er*1.5,weld=True) if len(u_) else None
-        for p,m,t,f in rims.build(mesh,(S*WX,k),lambda p,n,t:simp(p,n,t,er,nw=.03),c[1],shape,unit,cal):
+        for p,m,t,f in rims.build(mesh,(S*WX,k),lambda p,n,t:simp(p,n,t,er,nw=.03,weld=which=='mid' and len(t)>9000),c[1],shape,unit,cal,c[0]):
             f,_,at=f.partition('@'); r.append((p+[bx,cy,cz],m,t,f+'@b.'+(at+'_'+c if at else name)))
             print(name,f,len(p),len(t),'x from the bone %.3f to %.3f'%(p[:,0].min()*unit,p[:,0].max()*unit))
         side=donor.J.get('sidewall',{}).get(name[7]); lip=shape.get('lip',.141); lip=lip[c[1]] if isinstance(lip,dict) else lip

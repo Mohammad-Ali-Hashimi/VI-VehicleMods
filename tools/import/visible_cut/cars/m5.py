@@ -1,9 +1,9 @@
-"""BMW M5 (F90, 2021, with its widebody arches, chassis and grille parts merged in): which part of the car is what (see
+"""BMW M5 (F90, 2021, with arch_1a (cabin, floor, engine bay, tail lamp glass), arch_1b, chassis and grill_1 merged in): which part of the car is what (see
 README.md, "Another car"). vis.py with PLATES=extra_1,extra_2,extra_6. The donor (V-STR) has no lamp on its boot lid that could
 move with it, so the lid's inner lamps are red glass without a light; the ones on the wings glow."""
 cs=P[T].mean(1); lum=C.mean(1); ax=np.abs(cs[:,0]); has=np.isin      # cs: middles in the source car's own frame, in metres
 paint=sh=='E029BF8E'; glass=sh=='7C98D207'; em=sh=='E515A6E7'; decal=sh=='FFE6FBEA'
-drop=decal|np.char.startswith(BN,'hub_')|has(BN,['extra_1','extra_2','extra_6'])|has(tx,['2021m5_sign','amg_inflight','int_glow','bmw_m5_18_symbols_opac','ANJIAN','amg_hud2'])
+drop=decal|np.char.startswith(BN,'hub_')|has(BN,['extra_1','extra_2','extra_6'])|has(tx,['bw03r','plastic_detail','enginea_diff','amg_c','details_d','glasscolorful'])|has(BN,['1'])|has(tx,['2021m5_sign','amg_inflight','int_glow','bmw_m5_18_symbols_opac','ANJIAN','amg_hud2'])
 keep=seen&~drop&(area>1e-9)
 side=np.where(cs[:,0]<0,'l','r').astype(object); n=len(T)
 grp=np.full(n,'trim',object); fin=np.full(n,'black',object); bone=np.full(n,'bodyshell',object)
@@ -11,8 +11,8 @@ isdoor=np.char.startswith(PT,'door_'); bone[isdoor]=PT[isdoor]; bone[PT=='boot']
 mir=np.char.startswith(BN,'dplane_'); bone[mir]=np.where(cs[mir,0]<0,'door_dside_f','door_pside_f')
 out_=W('out')>0; fin[out_&(cs[:,2]>-.25)]='gloss'
 box=(ax<.80)&(cs[:,1]>-1.75)&(cs[:,1]<1.0)&(cs[:,2]>-.42)
-INT=['leather01','leather02','leather1','interiora_didss','interiorcolourzonea_ao','bw00a','grey','red_b','buttons','script_rt_dials_race']
-inter=~paint&~glass&~em&~mir&box&((W('glass')==0)|has(tx,INT)); sw=BN=='steeringwheel'; inter|=sw&~glass
+INT=['leather01','leather02','leather1','interiora_didss','interiorcolourzonea_ao','bw00a','grey','red_b','buttons','script_rt_dials_race','leather01','carpet','carbon','gauges','grille3a_diff','amg_m8_dash']
+inter=~paint&~glass&~em&~mir&box&((W('glass')==0)|has(tx,INT)|(BN=='chassis1')&(cs[:,1]>-1.7)&~has(tx,['shared_car_chassis_d'])); sw=BN=='steeringwheel'; inter|=sw&~glass
 grp[inter]='int'; fin[inter]='int'; m=inter&~isdoor; bone[m]='Interior'; bone[sw]='steeringwheel'; keep&=~(sw&glass)
 grp[paint]='paint'; fin[paint]='paint'
 q=~inter&~paint&~glass&~em&(has(tx,['akrapovic_exhaust_d','mat_carbon','tianxie'])&has(BN,['akropovich','misc_a'])); fin[q]='steel'
@@ -31,6 +31,7 @@ grp[glass]='glass'; fin[glass]='glass'
 for w_ in('windscreen','windscreen_r','window_lf','window_rf','window_lr','window_rr'): bone[glass&(BN==w_)]=w_
 q=glass&mir; grp[q]='trim'; fin[q]='mirror'
 r=glass&(BN=='st1'); grp[r]='lens_r'; fin[r]='lensred'; bone[r]='boot'
+r=glass&(BN=='st')&(cs[:,1]<0); grp[r]='lens_r'; fin[r]='lensred'; bone[r]='taillight_'+side[r]+'_glass'     # the wings' tail lamp glass
 REV=glass&(BN=='bumper_r'); grp[REV]='lens_r'; fin[REV]='lensclear'; bone[REV]='reversinglight_'+side[REV]+'_glass'
 r=glass&np.char.startswith(BN,'headlight'); grp[r]='lens_f'; fin[r]='lens'; bone[r]='headlight_'+side[r]+'_glass'
 keep&=~(glass&(BN=='chassis'))&~((BN=='windscreen')&(tx=='script_rt_dials_race'))

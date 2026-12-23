@@ -7,7 +7,7 @@ moving anything at rest:
 - the hinge bone's inverse bind is rewritten for its new place, so vertices bound to the hinge bone
   itself stay put too.
     python tools/import/move_hinges.py <archive> <row start> <raw export> bone=x,y,z ...
-x, y, z: the new world position (model space, metres); "-" keeps that coordinate.
+x, y, z: the new world position (model space, metres); "-" keeps that coordinate, "~d" moves it by d.
 Bone record: rotation (quaternion x, y, z, w) at +0x00, translation at +0x10; inverse binds 0x40 bytes
 each at skeleton +0x30, four columns of xyz+pad, the last the translation (vehicle-format.md section 3).
 The skeleton holds every bone's local transform a second time at +0x38 (0x40 bytes each, the translation
@@ -77,7 +77,7 @@ def main():
         i = b.index
         assert err[i] < 1e-3, f"{name}: world does not match its inverse bind"
         old = world[i][:3, 3]
-        new = np.array([old[k] if s == "-" else float(s) for k, s in enumerate(xyz.split(","))])
+        new = np.array([old[k] if s == "-" else old[k] + float(s[1:]) if s[0] == "~" else float(s) for k, s in enumerate(xyz.split(","))])
         d = new - old
         parent_R = world[b.parent][:3, :3] if b.parent >= 0 else np.eye(3)
         t = np.array(b.translation) + parent_R.T @ d
