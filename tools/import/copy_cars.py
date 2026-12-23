@@ -40,15 +40,42 @@ PIECE = 8 << 20     # small pieces: one long read has hung ftpsrv
 SPARE = 2 << 30     # disk space to leave free
 
 
-def app0():
-    return f"/mnt/sandbox/{import_car.load_profile('tulip')['game']['title_id']}_000/app0"
+def names(ftp, folder):
+    """The names in a folder on the console; None where the folder is not there."""
+    lines = []
+    try:
+        ftp.cwd(folder)
+        ftp.retrlines("LIST", lines.append)
+    except ps5.ftplib.error_perm:
+        return None
+    return [line.split(None, 8)[8] for line in lines if len(line.split(None, 8)) == 9]
+
+
+def game_folder():
+    """The running game's folder: /mnt/sandbox/<title>_<number>/app0, which is there only while it runs."""
+    title = import_car.load_profile("tulip")["game"]["title_id"]
+    ftp = ps5.connect()
+    there = names(ftp, "/mnt/sandbox") or []
+    looked = [f"/mnt/sandbox/{n}/app0" for n in sorted(there) if n.startswith(f"{title}_")]
+    looked = looked or [f"/mnt/sandbox/{title}_000/app0"]
+    for folder in looked:
+        if CONTAINER in (names(ftp, folder) or []):
+            ftp.close()
+            return folder
+    ftp.close()
+    games = [n for n in there if n[:4] in ("PPSA", "CUSA")]
+    sys.exit(f"The game's files are not there: no {CONTAINER} in {' or '.join(looked)}\n"
+             f"Games running on the PS5: {', '.join(games) or 'none'}\n"
+             "The PS5 shows the files only while the game is running. Start GTA VI, wait for the main menu, "
+             "leave it there, and run the same command again. Nothing was copied.")
 
 
 def ranged(offset, size, out):
     """ps5.get_range with a few tries; it carries on from what is already in `out`."""
     for left in (3, 2, 1, 0):
+        folder = game_folder()    # looked up each time: the game may have been closed meanwhile
         try:
-            return ps5.get_range(f"{app0()}/{CONTAINER}", offset, size, out, PIECE)
+            return ps5.get_range(f"{folder}/{CONTAINER}", offset, size, out, PIECE)
         except (OSError, EOFError, SystemExit, *ps5.ftplib.all_errors) as e:
             if not left:
                 sys.exit(f"{e}\nThe copy stopped. What is there is kept: check that the game and ftpsrv are "
