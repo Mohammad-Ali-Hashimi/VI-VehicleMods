@@ -84,6 +84,7 @@ def main():
         step("finish_car.py", built, start, export(), stockdir, near, "--anchors", os.path.join(car["from"], "anchors.json"))
         step("move_hinges.py", built, start, export(), f"steeringwheel={wheel}", *moved)
         step("place_bones.py", built, start, export(), places)
+        step("rig_table.py", built, start, export())
         step("wheel_tangents.py", built, start, export())
         step("fix_cells.py", built, start, export(), stockdir, near)
         r = step("check_build.py", export(), stockdir, "--rt", "newkey", "--cells", near,

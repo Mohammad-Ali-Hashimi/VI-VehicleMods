@@ -47,7 +47,7 @@ def repeaters(d):
         t=np.array([[2*i,2*i+2,2*i+1] for i in range(len(x)-1)]+[[2*i+1,2*i+2,2*i+3] for i in range(len(x)-1)]); g=np.cross(q[t[:,1]]-q[t[:,0]],q[t[:,2]]-q[t[:,0]]); t=t if g[:,1].sum()>0 else t[:,::-1]
         m=np.zeros((len(q),3)); g=np.cross(q[t[:,1]]-q[t[:,0]],q[t[:,2]]-q[t[:,0]]); [np.add.at(m,t[:,c],g) for c in range(3)]; m/=np.linalg.norm(m,axis=1)[:,None]
         z['idx']=np.concatenate([z['idx'],t+len(z['pos'])]).astype(np.uint32); z['pos']=np.concatenate([z['pos'],q]).astype(np.float32); z['nrm']=np.concatenate([z['nrm'],m]).astype(np.float32); z['uv']=np.zeros((len(z['pos']),2),np.float32)
-        z['tag']=np.r_[z['tag'],np.full(len(q),len(tags),np.uint8)]; tags.append(f'lamp@b.indicator_{s}m'); places[f'indicator_{s}m']={'.5':[(q,np.ones(len(q)))]}; print('mirror strip',s,q.min(0).round(3),q.max(0).round(3))
+        z['tag']=np.r_[z['tag'],np.full(len(q),len(tags),np.uint8)]; tags.append(f'{R.get("finish","lamp")}@b.indicator_{s}m'); places[f'indicator_{s}m']={'.5':[(q,np.ones(len(q)))]}; print('mirror strip',s,q.min(0).round(3),q.max(0).round(3))
     z['tags']=np.array(tags); np.savez(f'{d}/lamps.npz',**z)
 if 'mirror_strip' in donor.J:
     for d in sys.argv[1:]: repeaters(d)

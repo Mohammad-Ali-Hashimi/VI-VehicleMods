@@ -44,6 +44,7 @@ import numpy as np
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent / "research")]
 import fix_cells  # noqa: E402
 import vehfmt  # noqa: E402
+import rig_table  # noqa: E402
 import wheel_tangents  # noqa: E402
 from fix_cells import places  # noqa: E402
 
@@ -375,6 +376,10 @@ def bone_problems(stock, built):
         np.frombuffer(v, "<f4", 3, table + 0x40 * b.index + 0x30) - b.translation).max() > 1e-4]
     if off:
         bad.append(f"the second bone table has {len(off)} bones elsewhere: {', '.join(off[:5])}")
+    at = rig_table.table(built)
+    left = rig_table.stale(built, at) if at is not None else []
+    if left:
+        bad.append(f"the rig has {len(left)} bones elsewhere (rig_table.py): {', '.join(x[0].name for x in left[:5])}")
     was = nearest(stock, TOUCH)
     fine = sum(g.count for m in built.models if m.level == 0 for g in m.geometries) > FINE
     for n, d in nearest(built, TOUCH).items() if fine else ():

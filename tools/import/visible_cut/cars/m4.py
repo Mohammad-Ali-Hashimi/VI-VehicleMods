@@ -30,10 +30,12 @@ r=glass&lg&(cs[:,1]<-1.2); red_=tx=='redlightglasss_R65A50'; grp[r]='lens_r'; fi
 q=r&lid; fin[q&red_]='lensred'; bone[q]='boot'; keep&=~(q&~red_)
 r=glass&lg&(cs[:,1]>1); grp[r]='lens_f'; fin[r]='lens'; bone[r]='headlight_'+side[r]+'_glass'; keep&=~(r&(BN=='lightsolid'))
 keep&=~(glass&(tx!='black')&~v&~(lg&(np.abs(cs[:,1])>1)))
-REV=glass&(BN=='lightglass')&(cs[:,1]<-1.2)&(cs[:,2]<.12); fin[REV]='lensclear'; bone[REV]='reversinglight_'+side[REV]+'_glass'
-print('reflectors',int(REV.sum()),cs[REV].min(0) if REV.any() else '',cs[REV].max(0) if REV.any() else '')
+q=glass&(BN=='lightglass')&(cs[:,1]<-1.2)&(cs[:,2]<.12); fin[q]='lensred'; bone[q]='bumper_r'     # reflectors
+# under the wing's swoosh of tail light the glass is clear: inside over the turn signal, outside over the reversing lamp
+low_=(grp=='lens_r')&red_&~lid&(cen[:,2]>.35)&((.3617*np.abs(cen[:,0])+.9323*cen[:,2]<.656)|(cen[:,2]<.442)); REV=low_&(cen[:,2]<.442)&(np.abs(cen[:,0])>.693); q=low_&~REV
+fin[low_]='lensclear'; bone[REV]='reversinglight_'+side[REV]+'_glass'; bone[q]='indicator_'+side[q]+'r_glass'
 PLATE=has(BN,plates)
-WHEEL=[([4,5,6,10,11],'gloss'),([13],'steel'),([7],'chrome')]; WHEEL_R=.340
+WHEEL=[([4,5,6,10,11,12],'gloss'),([13,14,15],'steel'),([7],'chrome')]; WHEEL_R=.340
 def PANELS(ax,y,z): return {'bonnet':PT=='bonnet','bumper_f':(BN=='bodyshell_f')|((y>1.95)&(z<.12)&(grp=='trim')&(BN!='lightsolid')),'bumper_r':(y<-1.82)&(z<.26),'wing':(y>.84)&(y<=1.95)&(ax>.6)&(z>-.25)&(z<.55)}
 
 ONE_FINISH=True

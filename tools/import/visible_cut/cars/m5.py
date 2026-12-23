@@ -32,7 +32,9 @@ for w_ in('windscreen','windscreen_r','window_lf','window_rf','window_lr','windo
 q=glass&mir; grp[q]='trim'; fin[q]='mirror'
 r=glass&(BN=='st1'); grp[r]='lens_r'; fin[r]='lensred'; bone[r]='boot'
 r=glass&(BN=='st')&(cs[:,1]<0); grp[r]='lens_r'; fin[r]='lensred'; bone[r]='taillight_'+side[r]+'_glass'     # the wings' tail lamp glass
-REV=glass&(BN=='bumper_r'); grp[REV]='lens_r'; fin[REV]='lensclear'; bone[REV]='reversinglight_'+side[REV]+'_glass'
+q=glass&(BN=='bumper_r'); grp[q]='lens_r'; fin[q]='lensred'; bone[q]='bumper_r'     # reflectors
+# the wing lamp's lowest band is clear: outside over the turn signal, inside over the reversing lamp
+low_=glass&(BN=='st')&(cs[:,1]<0)&(cen[:,2]<.469); REV=low_&(np.abs(cen[:,0])<.615); q=low_&~REV; fin[low_]='lensclear'; bone[REV]='reversinglight_'+side[REV]+'_glass'; bone[q]='indicator_'+side[q]+'r_glass'
 r=glass&np.char.startswith(BN,'headlight'); grp[r]='lens_f'; fin[r]='lens'; bone[r]='headlight_'+side[r]+'_glass'
 keep&=~(glass&(BN=='chassis'))&~((BN=='windscreen')&(tx=='script_rt_dials_race'))
 PLATE=has(BN,['extra_1','extra_2'])

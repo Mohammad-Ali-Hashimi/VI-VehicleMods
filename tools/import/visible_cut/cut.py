@@ -9,7 +9,7 @@ _l.meshopt_simplify.argtypes=[_u,_u,_z,_f,_z,_z,_z,ct.c_float,ct.c_uint,_f]; _l.
 _l.meshopt_simplifyWithAttributes.argtypes=[_u,_u,_z,_f,_z,_z,_f,_z,_f,_z,ct.POINTER(ct.c_ubyte),_z,ct.c_float,ct.c_uint,_f]; _l.meshopt_simplifyWithAttributes.restype=_z
 which,out=sys.argv[1:3]; os.makedirs(out,exist_ok=True)
 for f in os.listdir(out): os.remove(f'{out}/{f}')
-V=np.load('vis.npz'); PT=V['PT'].astype(str); BN=V['BN'].astype(str)
+V=dict(np.load('vis.npz')); PT=V['PT'].astype(str); BN=V['BN'].astype(str)
 W=lambda k:V[k]
 sh=np.array(SHD)[PR]; tx=np.array(TEXN)[PR].astype(str); prim=PR
 # ---- frame
@@ -17,7 +17,36 @@ A=G.acc(g['skins'][0]['inverseBindMatrices']).reshape(-1,4,4).transpose(0,2,1); 
 fr=(JP['wheel_lf']+JP['wheel_rf'])/2; re_=(JP['wheel_lr']+JP['wheel_rr'])/2; S=donor.J.get('wheelbase',2.946)/(fr[1]-re_[1]); sc=(fr+re_)/2; dc=np.array([0,-.003,-.0525])
 sc[0]=0 if abs(sc[0])<.02 else sc[0]; Q=lambda p:(p-sc)*S+dc
 SX=np.array([donor.J.get('sx',1.),1,1]); Q0=Q; Q=lambda p:Q0(p)*SX; N=N/SX; N/=np.linalg.norm(N,axis=1)[:,None]+1e-12   # a car too wide for the donor is made narrower
-D=Q(P); cen=D[T].mean(1); fn=np.cross(D[T[:,1]]-D[T[:,0]],D[T[:,2]]-D[T[:,0]]); area=np.linalg.norm(fn,axis=1)/2
+D=Q(P)
+# ---- cuts: a car whose bumper and wings are one sheet of paint with the body is split where cars/cuts.json lays a plane (in this frame; x counts
+# from the middle), or the sheet tears along its triangles when a part comes off. The glass of a lamp is parted the same way, colour by colour
+def slice_at(plane,q):
+    """splits the triangles q that the plane [nx,ny,nz,d] goes through; every list with one entry a triangle follows"""
+    global P,N,UV,D,T,C,AL,B,PR,PT,BN,sh,tx,prim,V
+    h=np.c_[np.abs(D[:,0]),D[:,1:]]@np.array(plane[:3])-plane[3]; h[np.abs(h)<2e-4]=0; s=np.sign(h)[T]; ix=np.flatnonzero(q&(s.min(1)<0)&(s.max(1)>0))
+    if not len(ix): return 0
+    n0=len(P); new={}; at=[]; tri=[]; par=[]
+    def mid(a,b):
+        k=(min(a,b),max(a,b))
+        if k not in new: new[k]=n0+len(at); w=h[k[0]]/(h[k[0]]-h[k[1]]); at.append((k[0],k[1],w))
+        return new[k]
+    for i in ix:
+        t=list(T[i]); u=[int(np.sign(h[v])) for v in t]
+        for side_ in(1,-1):
+            poly=[]
+            for a,b,ua,ub in zip(t,t[1:]+t[:1],u,u[1:]+u[:1]):
+                if ua*side_>=0: poly.append(a)
+                if ua*ub<0: poly.append(mid(a,b))
+            tri+=[(poly[0],poly[j],poly[j+1]) for j in range(1,len(poly)-1)]; par+=[i]*(len(poly)-2)
+    a,b,w=(np.array(x) for x in zip(*at)); w=w[:,None]; lin=lambda X:np.concatenate([X,(X[a]*(1-w)+X[b]*w).astype(X.dtype)]); P,N,UV,D=map(lin,(P,N,UV,D)); N=N/(np.linalg.norm(N,axis=1)[:,None]+1e-12)
+    keep_=np.ones(len(T),bool); keep_[ix]=False; idx=np.r_[np.flatnonzero(keep_),par].astype(int); T=np.concatenate([T[keep_],np.array(tri,int)])
+    n_=len(PT); V={k:v[idx] if len(v)==n_ else v for k,v in V.items()}; C,AL,B,PR,PT,BN,sh,tx,prim=(x[idx] for x in(C,AL,B,PR,PT,BN,sh,tx,prim)); return len(ix)
+for c_ in json.load(open(donor.car('cuts.json'))).get(os.environ.get('CAR','m340i'),[]):
+    q=np.isin(sh,['F9FB7331','E029BF8E'])|(tx=='ms_paint') if c_['of']=='paint' else np.isin(sh,['7C98D207','D963B58B'])
+    lo,hi=D[T].min(1),D[T].max(1); far_=np.abs(D[T][:,:,0]).max(1); near_=np.abs(D[T][:,:,0]).min(1); lo[:,0],hi[:,0]=near_,far_
+    for k,(a_,b_) in c_['where'].items(): j='xyz'.index(k); q&=(hi[:,j]>=a_)&(lo[:,j]<=b_)
+    print('cut',c_['of'],c_['plane'],slice_at(c_['plane'],q))
+cen=D[T].mean(1); fn=np.cross(D[T[:,1]]-D[T[:,0]],D[T[:,2]]-D[T[:,0]]); area=np.linalg.norm(fn,axis=1)/2
 # ---- what is seen
 seen=W('out')>0; far=which=='low'
 if not far:
@@ -27,7 +56,7 @@ weld=np.unique(np.round(P,4),axis=0,return_inverse=True)[1].reshape(-1); TW=weld
 if not far: # one ring more, so no pinholes are left between seen triangles
     for _ in range(1):
         v=np.zeros(weld.max()+1,bool); v[TW[seen]]=1; k=v[TW].sum(1)>=2; seen|=k
-strip=REV=np.zeros(len(T),bool)
+strip=REV=np.zeros(len(T),bool)      # REV: the glass that gets a reversing lamp behind it
 exec(open(donor.car()).read())   # keep, grp (slot group), fin (finish), bone, F-free names: what each triangle is
 bone=bone.astype(str);fin=fin.astype(str);grp=grp.astype(str)
 # ---- the panels that dent and come off by themselves: bonnet, bumpers, wings. On the body's bone they followed the body's damage
@@ -49,7 +78,7 @@ tk=TW[keep]; gk=sp.coo_matrix((np.ones(len(tk)*2),(np.r_[tk[:,0],tk[:,1]],np.r_[
 wo=np.bincount(lab,W('out')*keep,lab.max()+1); wa=np.bincount(lab,area*keep,lab.max()+1); dens=wo/np.maximum(wa,1e-9)
 rate=np.median((W('out')[paint&out_]/area[paint&out_])); lowimp=(dens<.03*rate)[lab]
 under=cen[:,2]<-.34
-allv=sum(W(k) for k in V.files if k not in('PT','BN','glass','out'))*.5+W('out'); cv=np.bincount(lab,allv*keep,lab.max()+1)[lab]; ca=wa[lab]
+allv=sum(W(k) for k in V if k not in('PT','BN','glass','out'))*.5+W('out'); cv=np.bincount(lab,allv*keep,lab.max()+1)[lab]; ca=wa[lab]
 if far:
     # big outer pieces only; the glass a second time in black in place of the cabin
     keep&=glass|(ca>np.where(grp=='paint',.035,.02))&(dens[lab]>.12*rate)&np.isin(grp,['paint','trim'])&np.isin(fin,['paint','gloss'])
@@ -131,8 +160,7 @@ def far_wheels():
         for b in np.arange(10)*np.pi/5:
             d=np.array([0,np.cos(b),np.sin(b)]);w=np.array([0,-np.sin(b),np.cos(b)]); add([d*0-w*.03+[hw*.92*o,0,0],d*0+w*.03+[hw*.92*o,0,0],d*rad*.76+[hw*.97*o,0,0]],ax[:3],[[0,1,2]],'steel')
     return r
-# The game draws the donor's own wheels at these bones too: rims.py puts the car's rims over them. No tyre of ours: one only
-# fights with the donor's (m340i_v9).
+# The game draws the donor's own wheels at these bones too: rims.py puts whole wheels of the car's over them.
 def wheels(et,er):
     # all four face left (-x): the game turns the ones on the right half way round, as the Tulip's far model shows
     if far: return far_wheels()
@@ -142,19 +170,10 @@ def wheels(et,er):
     for name,(_,cy,cz,rad) in WF.items():
         c=name[-2:]; bx=WAT[c][0]; k=rad/R0; u_,iv=np.unique(T[BN=='hub_'+c].reshape(-1),return_inverse=True)
         cal=simp((D[u_]-Q(JP[name]))*[1,k,k],N[u_],iv.reshape(-1,3),er*1.5,weld=True) if len(u_) else None
-        for p,m,t,f in rims.build(mesh,(S*WX,k),lambda p,n,t:simp(p,n,t,er,nw=.03,weld=which=='mid' and len(t)>9000),c[1],shape,unit,cal,c[0]):
+        for p,m,t,f in rims.build(mesh,(S,k),lambda p,n,t:simp(p,n,t,er,nw=.03,weld=which=='mid' and len(t)>9000),c[1],shape,unit,cal,c[0],rad,which=='hi'):
             f,_,at=f.partition('@'); r.append((p+[bx,cy,cz],m,t,f+'@b.'+(at+'_'+c if at else name)))
             print(name,f,len(p),len(t),'x from the bone %.3f to %.3f'%(p[:,0].min()*unit,p[:,0].max()*unit))
-        side=donor.J.get('sidewall',{}).get(name[7]); lip=shape.get('lip',.141); lip=lip[c[1]] if isinstance(lip,dict) else lip
-        if side and lip-side>.025: r+=tyre_band(name,bx,cy,cz,rad,(-side+.01)/unit,(-lip+.004)/unit,EDGE(mesh)*k*.985)
     return r
-EDGE=lambda mesh:max(np.hypot(p[:,1],p[:,2]).max() for p,_,_,_ in mesh)
-def tyre_band(name,bx,cy,cz,rad,x0,x1,ri):
-    """tread from the donor's sidewall (x0) out to the rim's edge (x1), then the sidewall down to the rim"""
-    n_=40; a=np.arange(n_)*2*np.pi/n_; c=np.cos(a); s_=np.sin(a); R=rad*.997; row=lambda x,q:np.c_[np.full(n_,x),c*q,s_*q]+[bx,cy,cz]; rd=np.c_[np.zeros(n_),c,s_]; i=np.arange(n_); j=(i+1)%n_
-    P_=[row(x0,R),row(x1+.018,R),row(x1+.004,R-.012),row(x1,(R+ri)/2),row(x1+.008,ri)]; out=np.array([-1.,0,0]); nr=[rd,rd*.95+out*.3,rd*.5+out*.85,np.tile(out,(n_,1)),-rd*.3+out*.95]
-    t=np.concatenate([np.r_[np.c_[i+h*n_,j+h*n_,i+h*n_+n_],np.c_[j+h*n_,j+h*n_+n_,i+h*n_+n_]] for h in range(4)]); p=np.concatenate(P_); m=np.concatenate(nr); m/=np.linalg.norm(m,axis=1)[:,None]
-    g_=np.cross(p[t[:,1]]-p[t[:,0]],p[t[:,2]]-p[t[:,0]]); b_=(g_*m[t[:,0]]).sum(1)<0; t[b_]=t[b_][:,::-1]; return [(p,m,t,'tyre@b.'+name)]
 WX=.80
 # ---- parts that keep a texture, each on a slot of its own, named in the budget file with its room. PLAIN=1 leaves out those that need
 # the changed texture pack (texture_pack.py), for a build that does without it. A part: (positions, normals, triangles, tag, UVs, v down)
@@ -254,7 +273,7 @@ def pool(gname,vcap,tcap,extra=None,emin=.0002,emax=.4):
         e=np.sqrt(lo*hi) if it else emin; r=[]
         for tg,f,t,w_ in ch:
             # a paint normal off by 0.1 counts as 1.5 cm: reflections show it long before the shape does
-            p,nr,tt=simp(D,N,t,e*f,nw={'paint':.15,'trim':.03}.get(gname,.004),weld=w_,ang=60 if gname=='int' else 40)
+            p,nr,tt=simp(D,N,t,e*f,nw={'paint':.15,'trim':.03}.get(gname,.004),weld=w_,ang=(60 if which=='hi' else 85) if gname=='int' else 40)
             if len(tt): r.append((p,nr,tt,tg))
         if extra: r+=extra
         if far and 'trim' in gname:
@@ -277,7 +296,7 @@ def strip_lens():
     u,inv=np.unique(t.reshape(-1),return_inverse=True); p=D[u].copy(); c=p.mean(0); p=c+(p-c)*[1.3,1,1.03]+[0,-.004,0]
     return [(p,np.tile([[0,-1.,0]],(len(p),1)),inv.reshape(-1,3),'lens@b.brakelight_l_glass')]
 def reversing():
-    """a lamp 6 mm behind each reflector's glass, a little smaller, so none of it shows past the edge"""
+    """a lamp 6 mm behind the glass a car sets apart for it (REV), a little smaller, so none of it shows past the edge"""
     if not REV.any(): return []
     r=[]
     for sd,sg in(('l',-1),('r',1)):
@@ -286,11 +305,49 @@ def reversing():
         r.append((q-b*.006,np.tile(b,(len(p),1)),t,'lamprev@b.reversinglight_'+sd)); print('reversing',sd,len(t),q.min(0).round(3),q.max(0).round(3))
     return r
 def backing():
-    """plain black sheets behind the bumpers and under the bonnet, so that a car without them can't be looked through"""
+    """What a car shows once a bumper has come off: a dark wall that follows the bumper a hand's width inside it, a steel beam across it and,
+    in front, a radiator; flat sheets there were black squares standing in the air (sedan_bmws). And a sheet under the bonnet."""
     if not PANELS or far: return []
-    y=D[T[keep]][:,:,1]; y0,y1=float(y.min()),float(y.max()); r=[]
-    for q,nn in(([[-.7,y0+.40,-.2],[.7,y0+.40,-.2],[.7,y0+.40,.10],[-.7,y0+.40,.10]],[0,-1.,0]),([[-.66,y1-.34,-.2],[.66,y1-.34,-.2],[.66,y1-.34,.26],[-.66,y1-.34,.26]],[0,1.,0]),([[-.6,.98,.22],[.6,.98,.22],[.6,y1-.34,.22],[-.6,y1-.34,.22]],[0,0,1.])):
-        q=np.array(q); t=np.array([[0,1,2],[0,2,3]]); t=t if np.cross(q[1]-q[0],q[2]-q[0])@nn>0 else t[:,::-1]; r.append((q,np.tile([nn],(4,1)),t,'black@b.chassis'))
+    from trimesh.ray.ray_pyembree import RayMeshIntersector; import trimesh
+    y1=float(D[T[keep]][:,:,1].max()); q=np.array([[-.6,.98,.22],[.6,.98,.22],[.6,y1-.34,.22],[-.6,y1-.34,.22]]); r=[(q,np.tile([[0,0,1.]],(4,1)),np.array([[0,1,2],[0,2,3]]),'black@b.chassis')]
+    for name,sg,axle,inside in(('bumper_r',-1,re_,.055),('bumper_f',1,fr,.10)):
+        t=T[keep&(bone==name)&np.isin(grp,['paint','trim'])]
+        if not len(t): continue
+        ray=RayMeshIntersector(trimesh.Trimesh(D,t,process=False)); wy=Q(axle)[1]; o=np.array([0,wy+sg*.10,0]); arch=wy+sg*.40      # the wall ends where the wheel's arch begins
+        zs=D[t][:,:,2]; z=np.linspace(max(np.percentile(zs,3)+.05,-.27),np.percentile(zs,99.5)+.01,7); an=np.radians(np.linspace(-84,84,25)); n_,m_=len(z),len(an); dr=np.c_[np.sin(an),sg*np.cos(an),0*an]
+        O=np.repeat(o+np.c_[0*z,0*z,z],m_,0); V_=np.tile(dr,(n_,1)); l,i,_=ray.intersects_location(O,V_,multiple_hits=True); far_=np.full(n_*m_,np.nan); d_=np.linalg.norm(l-O[i],axis=1)
+        for k in np.unique(i): far_[k]=d_[i==k].max()
+        far_=far_.reshape(n_,m_)
+        lid_=T[keep&(bone=='boot')&np.isin(grp,['paint','trim'])]      # and behind the lid, where that reaches down inside the bumper
+        if sg<0 and len(lid_):
+            l,i,_=RayMeshIntersector(trimesh.Trimesh(D,lid_,process=False)).intersects_location(O,V_,multiple_hits=True); near2=np.full(n_*m_,np.inf); np.minimum.at(near2,i,np.linalg.norm(l-O[i],axis=1)); far_=np.fmin(far_,near2.reshape(n_,m_)+.3*inside-.015); far_[np.isinf(far_)]=np.nan
+        for row in far_:      # openings: from the skin on both sides of them
+            ok=np.isfinite(row)
+            if ok.any(): row[~ok]=np.interp(np.flatnonzero(~ok),np.flatnonzero(ok),row[ok])
+        far_=far_[np.isfinite(far_).all(1)]; z=z[-len(far_):] if len(far_)<n_ else z; n_=len(z)
+        f=np.pad(far_,1,mode='edge'); f=np.min([f[a:a+n_,b:b+m_] for a in range(3) for b in range(3)],0); f=np.pad(f,1,mode='edge'); f=np.mean([f[a:a+n_,b:b+m_] for a in range(3) for b in range(3)],0)-inside
+        w=o+dr[None]*f[:,:,None]; w[:,:,2]=z[:,None]; w[:,:,1]=np.where(w[:,:,1]*sg<arch*sg,arch,w[:,:,1])
+        foot=w[0]*[.82,1,1]; foot[:,1]-=sg*.12; head=w[-1].copy(); head[:,1]-=sg*.12      # turned in above and below
+        # inside the body's own sides everywhere: they draw in towards the arch and the lamps
+        side_=lambda q:RayMeshIntersector(trimesh.Trimesh(D,T[keep&(grp=='paint')],process=False)).intersects_location(q*[0,1,1],np.c_[np.sign(q[:,0]+1e-9),0*q[:,0],0*q[:,0]],multiple_hits=True)
+        for h_ in(-.03,.03):
+            for part_ in(w,foot[None],head[None]):
+                q=part_.reshape(-1,3)+[0,0,h_]; l,i,_=side_(q); far2=np.full(len(q),9.); [far2.__setitem__(k,np.abs(l[i==k,0]).max()-.045) for k in np.unique(i)]; far2[far2<.55]=9.
+                x_=part_.reshape(-1,3)[:,0]; part_[...,0]=(np.sign(x_)*np.minimum(np.abs(x_),far2)).reshape(part_.shape[:-1])
+        def sheet(w,f,flat=False):
+            n_,m_=w.shape[:2]; i=np.arange(n_*m_).reshape(n_,m_); t=np.concatenate([np.stack([i[:-1,:-1],i[:-1,1:],i[1:,:-1]],2).reshape(-1,3),np.stack([i[:-1,1:],i[1:,1:],i[1:,:-1]],2).reshape(-1,3)]); p=w.reshape(-1,3)
+            g_=np.cross(p[t[:,1]]-p[t[:,0]],p[t[:,2]]-p[t[:,0]]); a_=np.linalg.norm(g_,axis=1); t,g_=t[a_>1e-7],g_[a_>1e-7]
+            if g_[:,1].sum()*sg<0: t,g_=t[:,::-1],-g_
+            if flat: p=p[t].reshape(-1,3); m=np.repeat(g_,3,0); t=np.arange(len(p)).reshape(-1,3)
+            else: m=np.zeros_like(p); [np.add.at(m,t[:,c],g_) for c in range(3)]
+            r.append((p,m/(np.linalg.norm(m,axis=1)[:,None]+1e-12),t,f+'@b.chassis'))
+        sheet(np.concatenate([foot[None],w,head[None]]),'black')
+        k=np.flatnonzero(np.abs(an)<np.radians(62)); at=lambda h:np.array([[np.interp(h,z,w[:,j,c]) for c in range(3)] for j in k]); mid_=z[0]+(z[-1]-z[0])*.52; out_=.7*inside*np.array([0,sg,0]); b0,b1=at(mid_-.05),at(mid_+.05); y_=sg*np.max([sg*at(mid_+h)[:,1] for h in np.linspace(-.05,.05,5)],0); b0[:,1]=b1[:,1]=y_
+        sheet(np.stack([b0,b0+out_,b1+out_,b1]),'steel',True)
+        if sg>0:      # the radiator's fins, above and below the beam
+            k=np.flatnonzero(np.abs(an)<np.radians(24))
+            for h in np.r_[np.arange(z[0]+.03,mid_-.06,.018),np.arange(mid_+.075,z[-1]-.02,.018)]: a_=at(h)+out_*.25; sheet(np.stack([a_,a_+[0,0,.007]]),'gloss')
+        print('behind',name,'z',z[[0,-1]].round(2),'y',w[:,:,1].min().round(2),w[:,:,1].max().round(2),'x',np.abs(w[:,:,0]).max().round(2))
     return r
 def save(name,parts,uv=None):
     if not parts: return

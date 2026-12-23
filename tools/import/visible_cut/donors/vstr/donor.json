@@ -61,12 +61,11 @@
    -1.4638
   ]
  },
- "sidewall": {
-  "f": 0.1203,
-  "r": 0.1247
- },
  "rims": {
-  "lip": 0.141
+  "lip": {
+   "f": 0.16,
+   "r": 0.15
+  }
  },
  "l1": {
   "paint": [
@@ -209,6 +208,16 @@
    "sections": 20,
    "bins": 4,
    "whole": true
+  },
+  {
+   "from": "lampstop@brakelight_{s}",
+   "to": "ledb@brakelight_{s}",
+   "sections": 1
+  },
+  {
+   "from": "lamprev@reversinglight_{s}",
+   "to": "leda@reversinglight_{s}",
+   "sections": 1
   }
  ],
  "glows": {},
@@ -278,7 +287,9 @@
   "ledm": [
    4,
    20
-  ]
+  ],
+  "ledb": 1,
+  "leda": 1
  },
  "looks": {},
  "atlas": {
@@ -541,5 +552,17 @@
  "picture_covers": [
   "script_rt_dials_race",
   "amg_z_w"
- ]
+ ],
+ "seat_drop": 0.015,
+ "mirror_strip": {
+  "about": "in the cut's frame",
+  "x": [
+   0.945,
+   1.02
+  ],
+  "z": 0.645,
+  "height": 0.01,
+  "steps": 6,
+  "finish": "leda00"
+ }
 }

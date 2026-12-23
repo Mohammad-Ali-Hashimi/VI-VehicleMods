@@ -16,7 +16,11 @@ if 'exhaust_2' in P and 'exhaust_3' in H and 'exhaust_4' not in H: P['exhaust_2'
 w=np.array(A['hinges']['steeringwheel']); P['steeringwheel']=w; by=w-at['steeringwheel']
 for s,sg in(('dside',1),('pside',-1)):
     if f'seat_{s}_f' in at: P[f'seat_{s}_f']=at[f'seat_{s}_f']+by*[sg,1,1]
+    if f'seat_{s}_f' in P: P[f'seat_{s}_f'][2]-=J.get('seat_drop',0)      # for a headlining lower than the donor's
     if f'seat_{s}_r' in at: P[f'seat_{s}_r']=at[f'seat_{s}_r']+[0,by[1]/2,by[2]]
+for c,(x,_) in J.get('wheel_bones',{}).items():
+    for n in('wheel_'+c,f'wheel_{c}_drive'):
+        if n in at and abs(at[n][0]-x*k-b[0])>.002: P[n]=np.array([x*k+b[0],*at[n][1:]])
 pl=np.array(A['plate_r'])
 for n,x in(('platelight',-.08 if 'platelight1' in at else 0.),('platelight1',.08)):
     if n in at: P[n]=np.array([x,pl[1]-.03,pl[2]+.09])     # above and behind the plate: soft, not a spot on it (m340i_v11)

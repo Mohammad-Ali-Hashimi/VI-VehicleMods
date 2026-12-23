@@ -33,7 +33,8 @@ grp[glass]='glass'; fin[glass]='glass'
 for a_,b in(('windscreen',)*2,('windscreen_r',)*2,('window_lf',)*2,('window_rf',)*2,('window_lr',)*2,('window_rr',)*2,('window_lm','window_quarter_lr'),('window_rm','window_quarter_rr')): bone[glass&(BN==a_)]=b
 v=np.char.startswith(BN,'wind')
 r=glass&~v&(cs[:,1]<-1.2); grp[r]='lens_r'; fin[r]=np.where(tx[r]=='glass full','lensclear','lens'); bone[r]='taillight_'+side[r]+'_glass'; bone[r&lid]='brakelight_m_glass'
-REV=r&(BN=='bumper_r')&(tx=='rearlights'); fin[REV]='lensclear'; bone[REV]='reversinglight_'+side[REV]+'_glass'; keep&=~(r&(BN=='bumper_r')&~REV)
+q=r&(BN=='bumper_r'); fin[q]='lensred'; bone[q]='bumper_r'; keep&=~(q&(tx!='rearlights'))     # reflectors
+REV=r&~lid&~q&(cen[:,2]<.621)&(tx!='glass full'); fin[REV]='lensclear'; bone[REV]='reversinglight_'+side[REV]+'_glass'
 r=glass&~v&(cs[:,1]>1); grp[r]='lens_f'; fin[r]='lens'; bone[r]='headlight_'+side[r]+'_glass'; q=r&(BN=='bumper_f'); bone[q]='foglight_'+side[q]+'f_glass'
 keep&=~(glass&~v&(cs[:,1]>=-1.2)&(cs[:,1]<=1))
 PLATE=(sh=='8A7A2BEF')&(cs[:,1]<0)

@@ -42,19 +42,19 @@
  },
  "wheel_bones": {
   "lf": [
-   -0.80887,
+   -0.76387,
    1.47
   ],
   "rf": [
-   0.80887,
+   0.76387,
    1.47
   ],
   "lr": [
-   -0.81708,
+   -0.77208,
    -1.476
   ],
   "rr": [
-   0.81708,
+   0.77208,
    -1.476
   ]
  },
@@ -171,17 +171,6 @@
  "lamps": [
   {
    "from": "lampbr1@neon_f",
-   "when": [
-    [
-     "z",
-     "<",
-     0
-    ]
-   ],
-   "to": "ledm@brakelight_m"
-  },
-  {
-   "from": "lampbr1@neon_f",
    "to": "lamp@indicator_{s}r"
   },
   {
@@ -222,18 +211,7 @@
   },
   {
    "from": "lens@brakelight_{s}_glass",
-   "when": [
-    [
-     "z",
-     "<",
-     0
-    ]
-   ],
-   "to": "lens@brakelight_m_glass"
-  },
-  {
-   "from": "lens@brakelight_{s}_glass",
-   "to": "lens@taillight_{s}_glass"
+   "to": "lensclear@indicator_{s}r_glass"
   },
   {
    "from": "lensred@boot",
@@ -362,11 +340,13 @@
   ],
   "z": 0.655,
   "height": 0.01,
-  "steps": 6
+  "steps": 6,
+  "finish": "leda00"
  },
  "leds": {
   "led": 21,
-  "ledb": 12
+  "ledb": 12,
+  "leda": 1
  },
  "far_slots": {
   "body": "0.0",
@@ -375,66 +355,8 @@
  },
  "rims": {
   "lip": {
-   "f": 0.141,
-   "r": 0.13
-  },
-  "cover": {
-   "f": [
-    [
-     0,
-     0.119
-    ],
-    [
-     0.075,
-     0.119
-    ],
-    [
-     0.1,
-     0.112
-    ],
-    [
-     0.205,
-     0.112
-    ],
-    [
-     0.221,
-     0.127
-    ],
-    [
-     0.255,
-     0.127
-    ]
-   ],
-   "r": [
-    [
-     0,
-     0.106
-    ],
-    [
-     0.075,
-     0.106
-    ],
-    [
-     0.1,
-     0.099
-    ],
-    [
-     0.205,
-     0.099
-    ],
-    [
-     0.221,
-     0.114
-    ],
-    [
-     0.255,
-     0.114
-    ]
-   ]
-  },
-  "caliper": {
-   "f": 0.123,
-   "r": 0.11
+   "f": 0.176,
+   "r": 0.171
   }
  },
  "atlas": {
@@ -512,5 +434,6 @@
    "as": "flat",
    "light": 1.8
   }
- ]
+ ],
+ "wheel_bones_note": "4.5 cm further in than the donor's, which makes room for a deeper wheel; donor_places.py moves the bones there"
 }

@@ -34,6 +34,7 @@ for w_ in('windscreen','windscreen_r','window_lf','window_rf','window_lr','windo
 r=glass&(tx=='vitre_red'); grp[r]='lens_r'; fin[r]='lens'; bone[r]='taillight_'+side[r]+'_glass'; bone[r&lid]='brakelight_m_glass'
 r=glass&(tx=='vitre_t')&(cs[:,1]<-1.7)&np.isin(BN,['misc_v','misc_ar']); grp[r]='lens_r'; fin[r]='lensclear'; bone[r]='taillight_'+side[r]+'_glass'; bone[r&lid]='brakelight_m_glass'
 r=glass&(cs[:,1]>1.2)&(BN=='misc_v'); grp[r]='lens_f'; fin[r]='lens'; bone[r]='headlight_'+side[r]+'_glass'
+q=(grp=='lens_r')&(cen[:,2]<.30); fin[q]='lensred'; bone[q]='bumper_r'     # reflectors
 strip=np.zeros(n,bool); REV=strip; PLATE=BN=='plate'
 WHEEL=[([10,11,12,13,14,22,23,24,26,27],'gloss'),([15,16,17],'steel')]; WHEEL_R=.349
 def PANELS(ax,y,z): return {'bonnet':PT=='bonnet','bumper_f':(y>1.84)&(z<.37),'bumper_r':(y<-1.82)&(z<.30),'wing':(y>.84)&(y<=1.84)&(ax>.6)&(z>-.25)&(z<.62)}

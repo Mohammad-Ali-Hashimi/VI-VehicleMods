@@ -51,8 +51,10 @@ keep&=~(glass&np.isin(BN,['miscglass','misc_g'])&(np.abs(cen[:,1])<1)&~mir)
 q=(grp=='lens_r')&(PT!='boot')&BRK; bone[q]='brakelight_'+side[q].astype(object)+'_glass'
 # the lid's lens goes with the lid
 q=(PT=='boot')&(grp=='lens_r'); fin[q]='lensred'; bone[q]='boot'
-# the reflectors in the bumper become the reversing lamps: clear glass, and a lamp behind it (reversing())
-REV=(grp=='lens_r')&(cen[:,2]>0)&(cen[:,2]<.30); fin[REV]='lensclear'; bone[REV]='reversinglight_'+side[REV].astype(object)+'_glass'
+# the reflectors in the bumper stay red and leave with it; the reversing lamp is the lowest edge of the wing's tail lamp
+q=(grp=='lens_r')&(cen[:,2]>0)&(cen[:,2]<.30); fin[q]='lensred'; bone[q]='bumper_r'
+REV=(grp=='lens_r')&(PT!='boot')&(cen[:,2]>.30)&(cen[:,2]<.382)&(np.abs(cen[:,0])<.755); fin[REV]='lensclear'; bone[REV]='reversinglight_'+side[REV].astype(object)+'_glass'
+keep&=~strip&~((grp=='lens_r')&(cen[:,2]<0)); strip=np.zeros(n,bool)     # the diffuser's third brake lamp hung in the air once the bumper was gone
 fin[(grp=='int')&(PT=='boot')&(cen[:,1]<-1.5)]='int'; q=(grp=='int')&(PT=='boot')&(cen[:,1]<-1.78); bone[q]='boot'
 PLATE=BN=='extra_1'
 WHEEL=[([1],'steel')]; WHEEL_R=.334   # wheel.glb's rim, and the radius of its tyre
