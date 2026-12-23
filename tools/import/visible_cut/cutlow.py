@@ -1,6 +1,6 @@
 """The far model: one watertight skin over the car, thinned, each triangle coloured by the source under it."""
 import sys
-s=open(__file__.replace('cutlow.py','cut.py')).read().split("B_=json.load")[0]; out='g_low'; sys.argv=['x','low',out]
+s=open(__file__.replace('cutlow.py','cut.py')).read().rsplit("\nB_=json.load",1)[0]; out='g_low'; sys.argv=['x','low',out]
 s=s.replace("if far:\n    # big","if False:\n    #"); exec(s)
 from scipy import ndimage as nd; from scipy.spatial import cKDTree; from skimage import measure
 src_=((W('out')>0)|(W('glass')>0)|glass)&~drop&(np.abs(cen[:,2]-.3)<.75)
@@ -36,7 +36,7 @@ def run(target,wt=.03):
 def colour(tt):
     q=pp[tt].astype(float); w=np.random.default_rng(1).dirichlet([1,1,1],24); pts=np.einsum('kj,njc->nkc',w,q); d,i=kd.query(pts.reshape(-1,3)); L=sl[i].reshape(len(tt),-1); L=np.where(d.reshape(L.shape)>.06,1,L)
     return np.array([np.bincount(x,minlength=4).argmax() for x in L])
-tg_=bodyT
+bodyT-=sum(len(x[2]) for x in arches()); bodyV-=sum(len(x[0]) for x in arches()); tg_=bodyT
 while True:
     tt=run(tg_); c=colour(tt); parts=[]
     for k_,name in ((0,'paint'),(1,'gloss'),(2,'red'),(3,'light')):

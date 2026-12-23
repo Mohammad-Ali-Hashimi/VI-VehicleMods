@@ -14,7 +14,7 @@ INT=['Leather_1B','leather_2','RED120','carbon_interior','fabrica_surface_addedr
 inter=~paint&~glass&~em&box&((W('glass')==0)|has(tx,INT)|has(BN,['seat','dashboard','interior','dials'])); sw=BN=='steeringwheel'; inter|=sw&~glass
 grp[inter]='int'; fin[inter]='int'; m=inter&~isdoor&~lid; bone[m]='Interior'; bone[sw]='steeringwheel'; keep&=~(sw&glass)
 grp[paint]='paint'; fin[paint]='paint'
-q=~inter&~paint&~glass&(ax>.35)&(ax<.75)&(cs[:,1]<-2.05)&(cs[:,2]<-.24)&has(tx,['b053','b097','b033']); fin[q]='pipe'
+q=~inter&~paint&~glass&(ax>.35)&(ax<.75)&(cs[:,1]<-2.05)&(cs[:,2]<-.24)&has(tx,['b053','b097','b033']); fin[q]='steel'
 fin[(tx=='bmw_badge_003_diff')&~inter]='chrome'; fin[(tx=='rgba3459c9ff')&~inter]='chrome'; fin[np.char.startswith(tx,'BMW_M4CompetitionG82_2021_LightRear')&~em]='chrome'
 # ---- lamps. In front the projectors and the inner light bar are the headlamp, the outer bar the turn signal
 def lamp(q,f,b): grp[q]='lamps'; fin[q]=f; bone[q]=b[q] if isinstance(b,np.ndarray) else b

@@ -15,7 +15,7 @@ INT=['leather01','leather02','leather1','interiora_didss','interiorcolourzonea_a
 inter=~paint&~glass&~em&~mir&box&((W('glass')==0)|has(tx,INT)); sw=BN=='steeringwheel'; inter|=sw&~glass
 grp[inter]='int'; fin[inter]='int'; m=inter&~isdoor; bone[m]='Interior'; bone[sw]='steeringwheel'; keep&=~(sw&glass)
 grp[paint]='paint'; fin[paint]='paint'
-q=~inter&~paint&~glass&~em&(has(tx,['akrapovic_exhaust_d','mat_carbon','tianxie'])&has(BN,['akropovich','misc_a'])); fin[q]='pipe'
+q=~inter&~paint&~glass&~em&(has(tx,['akrapovic_exhaust_d','mat_carbon','tianxie'])&has(BN,['akropovich','misc_a'])); fin[q]='steel'
 fin[has(tx,['chrome_texture','lighta_red'])&~inter]='chrome'; fin[(BN=='misc_d6')]='gloss'
 # ---- lamps. In front: the projectors, the two L strips (daylight) and the thin upper strips, which are the turn signals. Behind:
 # the wing's lamp is one red block, its upper part brakes, its lower part is the tail lamp; the blue line below them turns
@@ -36,6 +36,6 @@ r=glass&np.char.startswith(BN,'headlight'); grp[r]='lens_f'; fin[r]='lens'; bone
 keep&=~(glass&(BN=='chassis'))&~((BN=='windscreen')&(tx=='script_rt_dials_race'))
 PLATE=has(BN,['extra_1','extra_2'])
 WHEEL=[([0],'chrome'),([2],'black'),([3],'steel')]; WHEEL_R=.353
-SOFT=has(tx,['black','chrome_texture','stop','lightsDD','vehicle_generic_smallspecmap','goy','mat_carbon_b'])&(BN!='wing_lf')
-ROUGH=np.where(has(tx,['black','chrome_texture'])&has(BN,['chassis','boot','misc_d6','misc_d62'])&(((cs[:,1]<-1.98)&(cs[:,2]>.13)&(ax>.28))|((cs[:,1]>1.7)&(cs[:,2]>-.06)&(ax>.42))),7.,1.)     # insides of the lamps
+SOFT=has(tx,['black','chrome_texture','stop','lightsDD','vehicle_generic_smallspecmap','goy','mat_carbon_b'])&(BN!='wing_lf')|(which=='mid')
+ROUGH=np.where(has(tx,['black','chrome_texture'])&has(BN,['chassis','boot','misc_d6','misc_d62'])&(((cs[:,1]<-1.98)&(cs[:,2]>.13)&(ax>.28))|((cs[:,1]>1.7)&(cs[:,2]>-.06)&(ax>.42))),7. if which!='mid' else 16.,1.)     # insides of the lamps
 def PANELS(ax,y,z): return {'bonnet':PT=='bonnet','bumper_f':(BN=='bumper_f')|((y>1.95)&(z<.10)&(grp=='trim')&(BN!='misc_d6')&~np.char.startswith(BN,'headlight')),'bumper_r':has(BN,['bumper_r','divus_1','divus_2'])|((y<-1.82)&(z<.26)),'wing':(y>.84)&(y<=1.95)&(ax>.6)&(z>-.25)&(z<.55)}

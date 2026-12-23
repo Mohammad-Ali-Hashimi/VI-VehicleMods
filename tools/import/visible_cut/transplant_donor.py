@@ -17,7 +17,7 @@ def looks(folder,stem,near):
     L=Looks(folder,stem); body=[near[k] for k in('trimdoor','trim_b','trim_a')]; lens=[near['lens_r'],near['lens_f']]; f=L.find
     r=dict(paint=f([near['paint']],[4,5,1,0],['bodyshell','bonnet']),plastic=f(body,[7],['mirrorglass']),black=f(body[1:],[7]),bulb=f([near['lamps']],[23,11],['headlight_l','indicator_l','taillight_l']),led=f([near['lamps']],[11],['taillight_l','brakelight']),
            lens=L.lens(lens,True,['taillight','brakelight']),clear=L.lens(lens,False,['headlight','indicator']),int_a=f([near['int_a']],[44,46,45,47,43,7],['steering','interior','seat']),int_b=f([near['int_b']],[44,46,45,47,43,7],['doorcard','door_']),
-           tyre=f(body,[30],['door_dside_f','chassis']),chrome=f(body,[12,31],['door_dside_f']),mirror=f(body,[34],['mirrorglass']),steel=f(body,[31,17],['chassis']),pipe=f(body,[17,31],['exhaust']))
+           tyre=f(body,[30],['door_dside_f','chassis']),chrome=f(body,[12,31],['door_dside_f']),mirror=f(body+[near['paintdoor']],[34,12,31],['mirrorglass','mirror_glass']),steel=f(body,[31,17],['chassis']),pipe=f(body,[17,31],['exhaust']))
     r['ledm']=r['led']; r.update(J.get('looks',{})); return r
 def level(src,stem,groups,dst,put,near,ms,K):
     """put: this level's slots; near: the most detailed level's, still stock, which the looks K are read from"""
@@ -28,7 +28,7 @@ def level(src,stem,groups,dst,put,near,ms,K):
     for pre,n in LEDS.items():
         for k in range(n[0]): r+=[f'tag={pre}{k:02d}:{K["led"]}',f'section={pre}{k:02d}:{((k+.5)/n[0]*n[1]//1+.5)/n[1]:.4f}']
     r+=[f'tag=ledm:{K["ledm"]}',f"tag=lensclear:{K['clear']}",f"style={put['lens_r']}:{K['lens']}",f"style={put['lens_f']}:{K['clear']}"]
-    r+=[f"style={put['int_a']}:{K['int_a']}",f"style={put['int_b']}:{K['int_b']}",f"tag=int:{K['int_a']}"]+[f'tag={t}:{K[t]}' for t in('tyre','chrome','mirror','steel')]+[f"tag=steel@b.bodyshell:{K['pipe']}"]
+    r+=[f"style={put['int_a']}:{K['int_a']}",f"style={put['int_b']}:{K['int_b']}",f"tag=int:{K['int_a']}"]+[f"style={put[g]}:{K['int_a']}" for g in put if g=='int_c']+[f'tag={t}:{K[t]}' for t in('tyre','chrome','mirror','steel')]+[f"tag=steel@b.{b}:{K['pipe']}" for b in("bodyshell","bumper_r")]
     r+=[f"tag=chrome@b.door_{s}_f:{K['plastic']}" for s in('dside','pside')]
     # plain finishes on plain spots of the texture, a lamp on the middle of the picture of a bulb or an LED
     r+=['uv=gloss,black,steel,chrome,mirror,tyre:0.0010,0.9993','uv=paint:0.0006,0.9997','uv=lamp:0.183,0.365','uv='+','.join(f'{pre}{k:02d}' for pre,n in LEDS.items() for k in range(n[0]))+':0.7809,0.5311']

@@ -34,5 +34,11 @@ class Looks:
         for o,slot in enumerate(slots):
             b,m,c,u=s.part(slot); q=(u>.045)&(u<.2) if red else u<.02
             for x in np.unique(b[q]): best.append((next((i for i,p in enumerate(prefer) if x.startswith(p)),99),o,-int((b[q]==x).sum()),slot,x))
+        if not best and not red:      # some far models have one look for every lamp: take a front lamp's
+            for o,slot in enumerate(slots):
+                x=s.part(slot)[0]
+                for k in np.unique(x):
+                    if k.startswith('headlight') or k.startswith('indicator') and ('_lf' in k or '_rf' in k): best.append((not k.startswith('headlight'),slot,k))
+            if best: _,slot,x=min(best); return f'{slot}:bone:{x}&COLOR_1.0>0.03'
         if not best: raise SystemExit(f'no {"red" if red else "clear"} lamp glass in {slots}')
         _,_,_,slot,x=min(best); return f'{slot}:bone:{x}&COLOR_1.0'+('>0.045&COLOR_1.0<0.2' if red else '<0.02')
