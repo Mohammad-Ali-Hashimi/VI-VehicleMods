@@ -1,6 +1,6 @@
 """Cut the source car into slot groups for one donor model (hi, mid or low): only triangles that can be seen,
 simplified to one error per group so detail goes where the shape needs it. Usage: cut.py <hi|mid|low> <out dir>"""
-import sys,json
+import sys,json,donor,rims
 from src import *
 import meshoptimizer as mo, ctypes as ct
 from meshoptimizer._loader import lib as _l
@@ -59,13 +59,15 @@ bone[r]=kind[r].astype(object)+side[r].astype(object)
 # the car's own lamp bones: a lamp glows by its bone's number, and one whose name swap_bones.py had given to another bone was dark
 # (m340i_v10). These bones hang on the bumper, so the lid's lamps stay behind when the lid opens. Sections (fin lamptail: the
 # middle one, lampbr1 and lampbr2: the brake lamp's two) are told apart in transplant.sh
+# Another donor's lamps go by its donor.json, which tells the lid's from the fenders' by the bones of the Tulip's v10.
 lid=PT=='boot'; bars=np.where(lid,cen[:,2]>.418,(cen[:,2]>.425)&(np.abs(cen[:,0])<.755)); sd_=side.astype(object)
 q=r&(cen[:,2]>0); bone[q]=np.where(bars[q],'brakelight_','taillight_').astype(object)+sd_[q]
+if donor.DIR: bone[q]=np.where(lid[q],np.where(bars[q],'mod_spoiler_attach','boot_latch'),np.where(bars[q],'neon_f','neon_b')).astype(object)
 fin[q]=np.where(bars[q],np.where(cen[q,2]>.445,'lampbr1','lampbr2'),'lamptail')
-strip=r&(cen[:,2]<0); fin[strip]='lampbr1'; bone[strip]='brakelight_'+sd_[strip]
+strip=r&(cen[:,2]<0); fin[strip]='lampbr1'; bone[strip]='neon_f' if donor.DIR else 'brakelight_'+sd_[strip]
 BRK=(cen[:,1]<-1.5)&(cen[:,2]>.425)&(np.abs(cen[:,0])<.755)  # the glass over the brake lamp glows with it
 # the amber strips in the headlights are the turn signals
-i_=em&(tx=='lights_lod0_a')&(cen[:,1]>1)&(C[:,0]>.55)&(C[:,2]<.25)&(C[:,1]>.25); bone[i_]=np.where(cen[i_,0]<0,'indicator_lf','indicator_rf').astype(object); fin[i_]='lampind'
+i_=em&(tx=='lights_lod0_a')&(cen[:,1]>1)&(C[:,0]>.55)&(C[:,2]<.25)&(C[:,1]>.25); bone[i_]=np.where(cen[i_,0]<0,*(('neon_l','neon_r') if donor.DIR else ('indicator_lf','indicator_rf'))).astype(object); fin[i_]='lampind'
 r=(tx=='lights_red')&(sh=='D963B58B'); grp[r]='lens_r'; fin[r]='lens'; bone[r]='taillight_'+side[r].astype(object)+'_glass'
 grp[glass]='glass'; fin[glass]='glass'
 q=glass&(bone.astype(str)=='steeringwheel'); grp[q]='int'; fin[q]='int'  # the window slot can't hold the steering wheel's bone
@@ -98,9 +100,10 @@ F=np.where(lowimp|under,3.0,1.0); F[(grp=='paint')&(F>1)]=5.0; F[grp=='int']=2.0
 groups={k:[] for k in ('paint','trim','int','glass','lamps','lens_f','lens_r')}
 print({k:int((grp==k).sum()) for k in groups},'of',n)
 # ---- wheels: the car's own, on the wheel bones
-WB=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'wheels.json')))
+WB=donor.J.get('wheels') or json.load(open(donor.path('wheels.json')))
 # where to put them: the game turns the right ones about their bone, so there they sit as the left ones do
 WAT={'lf':(-.831934,1.470317),'rf':(.831934,1.470317),'lr':(-.811957,-1.476118),'rr':(.811957,-1.476118)}
+WAT=donor.pairs(donor.J.get('wheel_bones',WAT))
 WF=dict(WB)
 for e_ in 'fr':
     l,r_=WB['wheel_l'+e_],WB['wheel_r'+e_]; WF['wheel_r'+e_]=[WAT['r'+e_][0]+l[0]-WAT['l'+e_][0],WAT['r'+e_][1]-(l[1]-WAT['l'+e_][1]),*r_[2:]]
@@ -162,33 +165,18 @@ def far_wheels():
         for b in np.arange(10)*np.pi/5:
             d=np.array([0,np.cos(b),np.sin(b)]);w=np.array([0,-np.sin(b),np.cos(b)]); add([d*0-w*.03+[hw*.92*o,0,0],d*0+w*.03+[hw*.92*o,0,0],d*rad*.76+[hw*.97*o,0,0]],ax[:3],[[0,1,2]],'steel')
     return r
-# The game draws the donor's own wheels at these bones too, and nothing in the registry has made them go. So its tyre is the
-# tyre: no tyre of the car's own, and the rim is moved out until its lip (LIP from the bone) stands clear of that tyre's side
-# (bulges to about -.135). A dark disc behind the spokes hides the donor's rim, and in front of it sit a brake disc, turning with
-# the wheel, and the car's caliper, on the caliper's bone, so that the wheel looks open (v10's looked solid).
-LIP=-.141; CAL=.108
+# The game draws the donor's own wheels at these bones too: rims.py puts the car's rims over them. No tyre of ours: one only
+# fights with the donor's (m340i_v9).
 def wheels(et,er):
     # all four face left (-x): the game turns the ones on the right half way round, as the Tulip's far model shows
     if far: return far_wheels()
-    r=[]; p,nr,t=wh[1]
-    for name,(cx,cy,cz,rad) in WF.items():
-        k=rad/.334; bx=WAT[name[-2:]][0]; q=p*[S*WX,k,k]; cx=bx+LIP-q[:,0].min(); rr=np.hypot(q[:,1],q[:,2]); dx=-.108*S*WX
-        # what the disc hides goes: the barrel and the backs
-        tt=t[(q[t][:,:,0].min(1)<dx+.002)&(q[t][:,:,0].max(1)<dx+.06)]; pp,nn,tt=simp(p,nr,tt,er,nw=.03)
-        q=pp*[S*WX,k,k]; m=nn/np.array([S*WX,k,k]); m/=np.linalg.norm(m,axis=1)[:,None]+1e-9
-        r.append((q+[cx,cy,cz],m,tt,'steel@b.'+name))
-        a=np.linspace(0,2*np.pi,49)[:-1]; ring=np.c_[np.full(48,dx),np.cos(a)*.258*k,np.sin(a)*.258*k]; q=np.r_[[[dx,0,0]],ring]+[cx,cy,cz]
-        r.append((q,np.tile([[-1.,0,0]],(49,1)),np.array([[0,1+(i+1)%48,1+i] for i in range(48)]),'black@b.'+name))
-        n_=36; a=np.arange(n_)*2*np.pi/n_; ro=[np.c_[np.full(n_,dx-d_),np.cos(a)*r_*k,np.sin(a)*r_*k]+[cx,cy,cz] for r_,d_ in((.187,.001),(.187,.006),(.112,.006),(.112,.010),(.075,.013))]
-        i=np.arange(n_); j=(i+1)%n_; out_n=np.c_[np.zeros(n_),np.cos(a),np.sin(a)]; ax=np.tile([[-1.,0,0]],(n_,1)); quad=np.r_[np.c_[i,i+n_,j],np.c_[j,i+n_,j+n_]]
-        for u_,v_,nn_ in((0,1,out_n),(1,2,ax),(3,4,ax)):
-            q=np.r_[ro[u_],ro[v_]]; t_=quad.copy(); e_=np.cross(q[t_[:,1]]-q[t_[:,0]],q[t_[:,2]]-q[t_[:,0]]); w_=(e_*np.r_[nn_,nn_][t_[:,0]]).sum(1)<0; t_[w_]=t_[w_][:,::-1]
-            r.append((q,np.r_[nn_,nn_],t_,('steel' if u_<3 else 'black')+'@b.'+name))
-        # the caliper does not turn and is not turned round by the game: it keeps its own side
-        sg=np.sign(bx); hb='hub_'+name[-2:]; tc=T[BN==hb]; u_,iv=np.unique(tc.reshape(-1),return_inverse=True); q=(D[u_]-Q(JP[name]))*[1,k,k]; q[:,0]+=sg*CAL-(q[:,0].max() if sg>0 else q[:,0].min()); m=iv.reshape(-1,3)
-        qf=q[m]; m=m[(np.abs(qf[:,:,0]).max(1)>-dx)]; pp2,nn2,m=simp(q,N[u_],m,er*1.5,weld=True)
-        r.append((pp2+[bx,cy,cz],nn2,m,'gloss@b.caliper_'+name[-2:])); print(name,'caliper',len(m),(pp2.min(0)).round(3),(pp2.max(0)).round(3))
-        print(name,'steel',len(pp),len(tt),'x from the bone',round(cx-bx+pp[:,0].min()*S*WX,3),'disc',round(cx-bx+dx,3))
+    r=[]; unit=donor.J.get('scale',1); shape={**({} if donor.DIR else rims.CLASSIC),**donor.J.get('rims',{})}
+    for name,(_,cy,cz,rad) in WF.items():
+        c=name[-2:]; bx=WAT[c][0]; k=rad/.334; u_,iv=np.unique(T[BN=='hub_'+c].reshape(-1),return_inverse=True)
+        cal=simp((D[u_]-Q(JP[name]))*[1,k,k],N[u_],iv.reshape(-1,3),er*1.5,weld=True) if len(u_) else None
+        for p,m,t,f in rims.build(wh[1],(S*WX,k),lambda p,n,t:simp(p,n,t,er,nw=.03),c[1],shape,unit,cal):
+            f,_,at=f.partition('@'); r.append((p+[bx,cy,cz],m,t,f+'@b.'+(at+'_'+c if at else name)))
+            print(name,f,len(p),len(t),'x from the bone %.3f to %.3f'%(p[:,0].min()*unit,p[:,0].max()*unit))
     return r
 WX=.80
 # ---- simplify a group to its caps
@@ -263,7 +251,7 @@ def fill(parts,slots):
             while len(p[0])>l[1]: p,x=cutp(p,int(len(p[2])*.95)); q.insert(0,x)
         l[1]-=len(p[0]); l[2]-=len(p[2]); l[3].append(p)
     for s,_,_,ps in left: save(s,ps)
-B_=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),f'budget_{which}.json'))); spill=[]
+B_=json.load(open(donor.path(f'budget_{which}.json'))); spill=[]
 order=sorted(B_['groups'].items(),key=lambda x:x[0]!='int')      # the cabin first: what its slots can't hold goes into the trim's
 for gname,slots in order:
     k=B_.get('fill',.985); ex=wheels(*B_['wheel'])+spill if 'trim' in gname else strip_lens() if gname=='lens_r' and not far else reversing() if gname=='lamps' and not far else None

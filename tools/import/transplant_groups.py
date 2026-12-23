@@ -28,6 +28,8 @@ uv:    uv=<finish>[,<finish>...]:<u>,<v> puts these finishes' TEXCOORD_0 at one 
        lies on a single point of the texture, and a stock vertex's own point is often on the painted edge of a part, where
        the normal map leans: the whole finish then shines from the wrong side, and on a wheel it flashes as it turns
        (m340i_v9). Stock parts without artwork of their own all sit on one plain spot, on the Tulip near 0.0025,0.9935.
+section: section=<finish>[,<finish>...]:<u> puts these finishes on one section of their lamp: TEXCOORD_3's u is its middle,
+       (k + 0.5) / N for lamp k of N, and the game lights and breaks each section on its own.
 partbone: partbone=<part>:<bone> binds the vertices tagged "<finish>@<part>" (an opening panel
        cut by tools/research/suzuki_groups.py: door_df, door_pf, door_dr, door_pr, bonnet, boot) to a bone.
 ownuv: ownuv=<mesh>.<prim>:<su>,<sv>,<ou>,<ov> keeps the group's own UV (wrapped into 0..1) in TEXCOORD_0,
@@ -75,7 +77,11 @@ for a in sys.argv[6:]:
     elif a.startswith("uv="):
         names, where = a[3:].split(":")
         for finish in names.split(","):
-            plain[finish] = np.array([float(x) for x in where.split(",")])
+            plain.setdefault(finish, {})["TEXCOORD_0"] = np.array([float(x) for x in where.split(",")])
+    elif a.startswith("section="):
+        names, u = a[8:].split(":")
+        for finish in names.split(","):
+            plain.setdefault(finish, {})["TEXCOORD_3"] = np.array([float(u), 1.0])
     elif a.startswith("partbone="):
         # partbone=<part>:<bone> binds every vertex tagged "<finish>@<part>" to that bone
         part, b = a[9:].split(":")
@@ -333,7 +339,7 @@ for mi, mesh in enumerate(g["meshes"]):
                         values = style_values(sm, sp, selector)
                         overrides.append((mask, {k: values[k] for k in names}))
                     if finish in plain:
-                        overrides.append((mask, {"TEXCOORD_0": plain[finish]}))
+                        overrides.append((mask, plain[finish]))
                     if bone_name:
                         bones[mask] = joints.index(bone_name)
                     if rule or bone_name:

@@ -6,7 +6,7 @@ def load(d,skip=('glass',)):
     for f in sorted(os.listdir(d)):
         if not f.endswith('.npz') or f[:-4] in skip: continue
         z=np.load(f'{d}/{f}'); t=z['idx'].astype(int); P.append(z['pos'].astype(float)); T.append(t+n); n+=len(z['pos'])
-        tg=z['tags'][z['tag'][t[:,0]]]; K.append(np.array([COL[str(x).split('@')[0]] for x in tg])); B.append(np.array([str(x).split('@b.')[1] for x in tg]))
+        tg=z['tags'][z['tag'][t[:,0]]]; K.append(np.array([COL.get(str(x).split('@')[0],(1,.9,.6)) for x in tg])); B.append(np.array([str(x).split('@b.')[1] for x in tg]))
     return np.concatenate(P),np.concatenate(T),np.concatenate(K),np.concatenate(B)
 VV=[((4.2,5.2,1.6),(0,0,0)),((-4.2,-5.2,1.6),(0,0,0)),((6.5,0,.6),(0,0,0)),((0,-6.5,1.2),(0,0,0)),((0,6.5,.8),(0,0,0)),((.01,0,7.5),(0,0,0))]
 if __name__=='__main__':

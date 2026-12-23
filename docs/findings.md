@@ -1316,6 +1316,19 @@ boot lid that stays shut while its lamps and plate lift.
 Known limits: the bonnet does not open; the lamps on the boot lid stay unlit, since no lamp bone hangs on the boot; the
 wipers do not move.
 
+## The stock cars measured, and other tools' Enhanced add-ons (2026-12-23)
+
+- `copy_cars.py` copied 12 car archives from the console (3.9 GB) and `measure_cars.py` measured their 101 cars.
+  Archive names found by hash since: `vehicles_cars_off-road`, `vehicles_cars_hyper`, `_classic`, `_convertible`,
+  `_electric`, `_custom`, and `vehicles_flyers`, `_farm`, `_fire`, `_coastguard`, `_construction`, `_bus`. One
+  between sport and super (`0x6416085843bfe849`, 177,652,752 bytes) has no name yet.
+- Near models hold 102,000 to 207,000 triangles. The '72 Tulip (134,725) is among the smaller; the four-door cars with
+  most room and door slots of their own are impaler6, aleutian, intruder, allander, baller8, gresleyxt and vstr.
+- Four of six downloaded add-ons (all for GTA V Enhanced) were refused: "GrcInstanceDataG9.params: the block is
+  not the one its buffers ... lay out". Patch 0011 reads them; it matters only for writing them back, which we
+  never do.
+- A tuning add-on can keep body panels in its mod archive (`*_mods.rpf`): one M5 has its front fenders and rear
+  quarter panels only there. They have to be added to the body before it is cut.
 **In game:** loads and drives, headlights and indicators work. A small bump opens a gap behind the front doors and
 shifts the boot lid; the right wheels show the Tulip's and cut through them when steering; the rear lamps are one small
 dot; the car looks rough.
@@ -1380,6 +1393,21 @@ solid behind the spokes, and the plate light is a hard spot.
   and the car's own caliper on `caliper_*`, which does not turn with the wheel.
 - **Plate light.** Its glow point lay 7 cm above the plate's middle, on the plate's very edge. The donor's is 9 cm above
   and a little away from the plate; it now sits 10 cm above and 4 cm out.
+
+## 2026-12-23: wheels that hide the donor's (`rims.py`, `m340i_v12`; not tested in game yet)
+
+- **In game (`m340i_intruder`):** the donor's five spokes came through the flat dark disc behind the BMW's, up to the hub, where
+  the two cut into each other. The Tulip's steel wheel did the same on v10 and was taken for a solid look.
+- The far models carry the donor's wheel, which gives its depth: the Tulip's and the Dominator Classic's hub stands .11 m out of
+  the bone and their trim ring .121 to .124 at radius .20 to .24; on the Intruder, V-STR and Dorado only the rim edge (.11 to .128)
+  can be read, since their far wheels have a flat dark middle. **measured** Of the Intruder's spokes the photos say that they lie
+  between the BMW spokes' backs and fronts, so more than .09 and less than .13 at the hub.
+- `rims.py` puts a dark dish outside all of that and the BMW's rim outside the dish; the spokes move out 2 cm at the hub, and a
+  smooth ring of 64 steps covers the rim's edge, which has 40 in the source and looked cornered in the photos. Normals of the dish and
+  the brake disc lean in, so they shade like a hollow at every turn of the wheel.
+- **The wheels themselves are in `data/levels/americas/vehicles/vehicles_wheels.rpf`**: nested `0xa82304007614c489`, 797,232,656 bytes
+  at 201,012,267,184 of `levels_concat.rpf`. The name was found by hash, as were `_trailers`, `_trains`, `_police` and `_quads` beside it.
+  `copy_cars.py wheels` copies it. Not read yet; if a wheel can be replaced there like a car, nothing has to be hidden any more.
 
 ## Can an import carry its own textures? (2026-12-23, read from files, not run on 12.70)
 

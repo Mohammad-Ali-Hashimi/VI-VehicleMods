@@ -20,7 +20,8 @@ kd=cKDTree(sp_); d,i=kd.query(v); near=d<.045; v[near]=sp_[i[near]]*.85+v[near]*
 vl=np.eye(4)[sl[i]]; vl[~near&(v[:,2]<-.1)]=[0,1,0,0]
 print('skin',len(v),len(t))
 t=t[:,::-1] if (np.cross(v[t[:,1]]-v[t[:,0]],v[t[:,2]]-v[t[:,0]])*(v[t].mean(1)-v.mean(0))).sum()<0 else t
-bodyT=2152-sum(len(x[2]) for x in far_wheels()); bodyV=3170-sum(len(x[0]) for x in far_wheels())
+capV,capT=donor.J.get('far',{}).get('body',(3170,2152))
+bodyT=capT-sum(len(x[2]) for x in far_wheels()); bodyV=capV-sum(len(x[0]) for x in far_wheels())
 under_=v[:,2]<-.2
 ix=t.reshape(-1).astype(np.uint32); pp=v.astype(np.float32)
 att=np.hstack([vl[:,:1],vl[:,2:3]]).astype(np.float32); att=np.ascontiguousarray(att)
@@ -61,4 +62,4 @@ def lamps_():
         r.append((P_,np.tile([[0,-1.,0]],(10,1)),tt,'lens@b.taillight_%s_glass'%('l' if sg<0 else 'r')))
     return r
 save('lens',lamps_())
-ps=pool('glass',122,63); save('glass',[(p+n_*.022,n_,t,g_ if 'wind' in g_ else 'glass@b.chassis') for p,n_,t,g_ in ps])  # the skin is on the chassis, so are the door windows
+ps=pool('glass',*donor.J.get('far',{}).get('glass',(122,63))); save('glass',[(p+n_*.022,n_,t,g_ if 'wind' in g_ else 'glass@b.chassis') for p,n_,t,g_ in ps])  # the skin is on the chassis, so are the door windows

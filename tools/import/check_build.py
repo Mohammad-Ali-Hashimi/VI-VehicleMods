@@ -223,7 +223,7 @@ CHROME = (8, 11, 12, 94, 95)    # on the '72 Tulip: wipers, reflectors, trim, gr
 TOUCH = ("exhaust", "exhaust_2", "handle_dside_f", "handle_pside_f", "handle_dside_r", "handle_pside_r", "boot_latch",
          "plate_r")          # places the game puts something at: smoke, a hand, the plate
 FINE = 10000                # vertices of a model whose surface can be measured against
-UNLIT = ("platelight", "interiorlight")
+UNLIT = ("platelight", "platelight1", "interiorlight")
 LAMPS = ("headlight_", "taillight_", "brakelight_", "indicator_", "reversinglight_")
 
 
