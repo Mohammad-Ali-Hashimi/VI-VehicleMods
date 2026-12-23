@@ -427,5 +427,81 @@
    "f": 0.123,
    "r": 0.11
   }
- }
+ },
+ "atlas": {
+  "badge": {
+   "size": [
+    512,
+    512
+   ],
+   "normal": 703
+  },
+  "screen": {
+   "size": [
+    256,
+    128
+   ],
+   "color": 367,
+   "normal": 47
+  }
+ },
+ "pictures": [
+  {
+   "group": "badge",
+   "texture": "bmwlogonew",
+   "from": [
+    0,
+    0,
+    1,
+    1
+   ],
+   "to": [
+    0,
+    0,
+    1,
+    1
+   ],
+   "as": "own",
+   "raise": [
+    "bmwlogospec",
+    "R"
+   ]
+  },
+  {
+   "group": "screen",
+   "texture": "dashboardtrk",
+   "from": [
+    0.01,
+    0.1,
+    0.99,
+    0.92
+   ],
+   "to": [
+    0,
+    0,
+    1,
+    0.5
+   ],
+   "as": "flat",
+   "light": 1.8
+  },
+  {
+   "group": "screen",
+   "texture": "midtrkscrn",
+   "from": [
+    0.165,
+    0.255,
+    0.835,
+    0.735
+   ],
+   "to": [
+    0,
+    0.5,
+    1,
+    1
+   ],
+   "as": "flat",
+   "light": 1.8
+  }
+ ]
 }
