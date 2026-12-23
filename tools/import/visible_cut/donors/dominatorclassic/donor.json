@@ -277,5 +277,13 @@
   "ledt": 2,
   "ledb": 1
  },
- "looks": {}
+ "looks": {},
+ "led": [
+  23
+ ],
+ "hinges": {
+  "door_dside_f": 0.18,
+  "door_pside_f": 0.18,
+  "boot": -0.15
+ }
 }

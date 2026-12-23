@@ -440,5 +440,11 @@
  ],
  "picture_covers": [
   "script_rt_dials_supergt"
- ]
+ ],
+ "led": [
+  23
+ ],
+ "hinges": {
+  "boot": -0.23
+ }
 }

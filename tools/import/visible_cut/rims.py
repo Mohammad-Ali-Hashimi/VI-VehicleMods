@@ -25,6 +25,7 @@ STOCK = {"lip": .141, "hub": .020, "cover": [[0, .119], [.075, .119], [.10, .112
          "caliper": .123}
 # a donor on steel wheels with a trim ring, which stands out .121 at radius .20 to .24 (the '72 Tulip, the Dominator Classic)
 CLASSIC = {"cover": [[0, .119], [.10, .116], [.188, .116], [.198, .127], [.255, .127]]}
+CLEAR = .010                  # the spokes' front stands at least this far out of the cover
 LEAN = np.radians(50)          # of the cover; the brake disc leans half as much
 
 
@@ -51,11 +52,25 @@ def lathe(rings, tilt, mat, n=48):
     return p[u], m[u], inv.reshape(-1, 3), mat
 
 
-def spokes(q, nr, t, mat, shift, hub, big, cover, simplify):
+def forward(parts, shift, hub, big, cover):
+    """How far each radius of a deep wheel has to come out to stand clear of the cover: [(radius, move)]. The hub always
+    comes out by `hub`. On a wheel that is as shallow as the donor's the rest is 0."""
+    r = np.concatenate([np.hypot(p[:, 1], p[:, 2]) for p, _, _, _ in parts])
+    d = np.concatenate([-p[:, 0] for p, _, _, _ in parts]) + shift
+    at = np.arange(0, r.max() + .02, .01)
+    u = np.clip((.13 * big - at) / (.08 * big), 0, 1)
+    base = hub * u * u * (3 - 2 * u)
+    front = np.array([d[np.abs(r - x) < .0075].max(initial=-9) for x in at])
+    front = np.where(front < -8, np.interp(at, at[front > -8], front[front > -8]), front)
+    lack = np.maximum(0, np.interp(at, [c[0] for c in cover], [c[1] for c in cover]) + CLEAR - front - base)
+    pad = np.pad(lack, 2, mode="edge")
+    wide = np.max([pad[i:i + len(pad) - 2] for i in range(3)], 0)
+    return at, base + np.mean([wide[i:i + len(at)] for i in range(3)], 0)
+
+
+def spokes(q, nr, t, mat, shift, move, cover, simplify):
     r = np.hypot(q[:, 1], q[:, 2])
-    q[:, 0] -= shift
-    u = np.clip((.13 * big - r) / (.08 * big), 0, 1)
-    q[:, 0] -= hub * u * u * (3 - 2 * u)
+    q[:, 0] -= shift + np.interp(r, *move)
     deep = np.interp(r, [c[0] for c in cover], [c[1] for c in cover])
     # what the cover hides goes, and so does the rim's back
     seen = -q[:, 0] > deep - .001
@@ -72,12 +87,13 @@ def lips(edge, lip):
                    [edge * 1.006, lip - .034]], None, "steel", 64)]
 
 
-def build(mesh, size, simplify, axle, shape=None, unit=1.0, caliper=None):
+def build(mesh, size, simplify, axle, shape=None, unit=1.0, caliper=None, side="l"):
     """[(positions from the bone, normals, triangles, material)] of one wheel. mesh: the rim's (positions, normals, triangles),
     or a list of such parts with a material each,
     axle along x, face at -x; size: its scale along x and across; axle: 'f' or 'r'; unit: metres of the donor's frame per unit here;
     shape: what differs from STOCK, a number or one
-    per axle ({'f': , 'r': }); caliper: a (positions, normals, triangles) of the wheel's own side, or None."""
+    per axle ({'f': , 'r': }); caliper: a (positions, normals, triangles) of the wheel's own side, or None;
+    side: 'l' or 'r', the side of the car, for the caliper."""
     s = {**STOCK, **{k: v[axle] if isinstance(v, dict) else v for k, v in (shape or {}).items()}}
     lip, hub, face = s["lip"] / unit, s["hub"] / unit, s["caliper"] / unit
     if not isinstance(mesh, list):
@@ -91,8 +107,10 @@ def build(mesh, size, simplify, axle, shape=None, unit=1.0, caliper=None):
     cover = [[c * big, (x + out_by) / unit] for c, x in s["cover"]]
     rim_at = min((p[np.hypot(p[:, 1], p[:, 2]) * size[1] > .85 * edge, 0] * size[0]).min(initial=9) for p, _, _, _ in mesh)
     out = []
+    mesh = [(p * size, nr / size, t, mat) for p, nr, t, mat in mesh]
+    move = forward(mesh, lip + rim_at, hub, big, cover)
     for p, nr, t, mat in mesh:
-        out += spokes(p * size, nr / size, t, mat, lip + rim_at, hub, big, cover, simplify)
+        out += spokes(p, nr, t, mat, lip + rim_at, move, cover, simplify)
     out += lips(edge, lip)
     if cover[0][0] == 0:
         cover[0] = [1e-4, cover[0][1]]
@@ -107,7 +125,7 @@ def build(mesh, size, simplify, axle, shape=None, unit=1.0, caliper=None):
     out.append(lathe([[1e-4, at(0) + .0012], [.064 * big, at(0) + .0012]], LEAN / 4, "steel", 32))
     if caliper is not None and len(caliper[2]):
         c, m, k = caliper
-        c, g = c.copy(), np.sign(c[:, 0].mean())
+        c, g = c.copy(), 1 if side == "r" else -1
         c[:, 0] += g * face - (c[:, 0].max() if g > 0 else c[:, 0].min())
         k = k[np.abs(c[k][:, :, 0]).max(1) > at(b)]
         w, inv = np.unique(k.reshape(-1), return_inverse=True)

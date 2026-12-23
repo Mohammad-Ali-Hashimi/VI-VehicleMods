@@ -15,6 +15,7 @@ out_=W('out')>0; fin[out_&(cs[:,2]>-.30)]='gloss'
 box=(ax<.84)&(cs[:,1]>-2.5)&(cs[:,1]<.98)&(cs[:,2]>-.46)
 INT=['salon','dashboard','dashboard2','seats','belts','backdoor','frontdoorleft','frontdoorright','doorbuttons','frontchrome','sssj','buttons','steeringwheelbuttons','steeringwheel','script_rt_dials_supergt']
 inter=~paint&~glass&~em&box&((W('glass')==0)|has(tx,INT)); sw=BN=='steeringwheel'; inter|=sw&~glass
+inter&=~has(tx,['frame','fram692e']); keep&=~((BN=='bodyshell')&has(tx,['frame','fram692e']))     # the ladder frame, in the file twice (dno_rama)
 grp[inter]='int'; fin[inter]='int'; m=inter&~isdoor&~lid; bone[m]='Interior'; bone[sw]='steeringwheel'; keep&=~(sw&glass)
 grp[paint]='paint'; fin[paint]='paint'
 fin[has(tx,['bodchrom'])]='chrome'; fin[(tx=='fronchromfar')&~em&~inter]='chrome'

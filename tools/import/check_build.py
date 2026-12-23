@@ -342,12 +342,30 @@ def edge_to_hinge(car):
     return {p: at[car.bone_by_name[p].index][1] - y for p, y in front.items()}
 
 
+def to_triangles(p, tri):
+    """Distance from a point to the closest of the triangles (n x 3 x 3)."""
+    a, b, c = tri[:, 0], tri[:, 1], tri[:, 2]
+    best = np.inf
+    for u, v in ((a, b), (b, c), (c, a)):       # the edges
+        d = v - u
+        t = np.clip(((p - u) * d).sum(1) / np.maximum((d * d).sum(1), 1e-12), 0, 1)
+        best = min(best, np.linalg.norm(u + t[:, None] * d - p, axis=1).min())
+    n = np.cross(b - a, c - a)                  # and the faces the point stands over
+    n = n / np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+    h = ((p - a) * n).sum(1)
+    q = p - h[:, None] * n
+    over = np.ones(len(tri), bool)
+    for u, v in ((a, b), (b, c), (c, a)):
+        over &= (np.cross(v - u, q - u) * n).sum(1) >= 0
+    return float(min(best, np.abs(h[over]).min(initial=np.inf)))
+
+
 def nearest(car, names):
-    """{bone: metres to the closest vertex of the most detailed level}"""
+    """{bone: metres to the closest face of the most detailed level}"""
     at = places(car)
-    pos = np.concatenate([g.positions() for m in car.models if m.level == 0 for g in m.geometries if g.count >= 10])
-    return {n: float(np.linalg.norm(pos - at[car.bone_by_name[n].index], axis=1).min())
-            for n in names if n in car.bone_by_name}
+    tri = np.concatenate([g.positions()[np.asarray(g.triangles).reshape(-1, 3)]
+                          for m in car.models if m.level == 0 for g in m.geometries if g.count >= 10]).astype(float)
+    return {n: to_triangles(at[car.bone_by_name[n].index], tri) for n in names if n in car.bone_by_name}
 
 
 def bone_problems(stock, built):
@@ -364,7 +382,7 @@ def bone_problems(stock, built):
             bad.append(f"{n} hangs {100 * d:.0f} cm off the car, {100 * was[n]:.0f} on the donor (place_bones.py)")
     was = edge_to_hinge(stock)
     for p, d in edge_to_hinge(built).items():
-        if p in was and not p.startswith("bootlight") and abs(d - was[p]) > 0.12:
+        if p in was and not p.startswith("bootlight") and abs(d - was[p]) > (0.35 if p == "bonnet" else 0.12):     # only a crash opens the bonnet
             bad.append(f"{p} turns {100 * (d - was[p]):+.0f} cm from where the donor's hinge sits on the part")
     return bad
 

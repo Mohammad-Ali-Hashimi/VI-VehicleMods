@@ -49,10 +49,12 @@ while True:
 save('body',parts+far_wheels()+arches())
 def lamps_():
     r=[]
-    m=trimesh.Trimesh(D,T[(grp=='lens_r')&(cen[:,2]>.3)],process=False); R=RayMeshIntersector(m); zs=m.vertices[np.unique(m.faces)][:,2]; z0,z1=np.percentile(zs,[8,92])
+    m=trimesh.Trimesh(D,T[np.isin(grp,['lens_r','lamps'])&(cen[:,1]<0)&(cen[:,2]>.3)],process=False); R=RayMeshIntersector(m)     # some cars' lamps glow without a glass in front
+    ve=m.vertices[np.unique(m.faces)]; z0,z1=np.percentile(ve[:,2],[8,92]); xs=np.arange(.30,.95,.01)
+    hit=np.array([[len(R.intersects_location([[-x,-4.,z]],[[0,1.,0]],multiple_hits=False)[0])>0 for z in(z0,(z0+z1)/2,z1)] for x in xs]).sum(1)>1; x0,x1=xs[hit][[0,-1]]
     for sg in(-1,1):
         P_=[];ok=[]
-        for x in np.linspace(.36,.80,5):
+        for x in np.linspace(x0,x1,5):
             for z in(z0,z1):
                 o=np.array([[sg*x,-4.,z]]); l,ri,_=R.intersects_location(o,[[0,1.,0]],multiple_hits=False); y=l[0][1] if len(l) else np.nan; P_.append([sg*x,y-.03,z])
         P_=np.array(P_); y=P_[:,1]; bad=np.isnan(y); P_[bad,1]=np.interp(np.abs(P_[bad,0]),np.abs(P_[~bad,0]),y[~bad]) if bad.any() else 0
