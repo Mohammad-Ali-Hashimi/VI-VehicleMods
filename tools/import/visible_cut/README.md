@@ -31,10 +31,9 @@ Then, as for any car:
 - On all three models, with a fresh raw export (`VIMOD_RAW=1`) before each step:
   `finish_car.py --anchors g_hi/anchors.json` (glass, plate, bone lists); `move_hinges.py` (front doors and steering
   wheel only: a part with a moved hinge can't dent, so the rear doors and the boot keep the donor's, 3 and 10 cm off);
-  `place_bones.py ... places.json` (lamps, door handles, exhausts); `swap_bones.py ... plate_r boot_breakin
-  taillight_l boot_latch brakelight_l mod_spoiler_attach taillight_r neon_b brakelight_r neon_f indicator_lf neon_l
-  indicator_rf neon_r` (`cut.py` has put the lamps on those bones); `place_bones.py` with `places_after.json`, then with
-  `places_glass.json` (the latch and the old lamps' glass back to where they belong); `wheel_tangents.py`;
+  `place_bones.py ... places.json` (lamps, door handles, exhausts); `swap_bones.py ... plate_r boot_breakin`
+  (the plate only: a lamp whose name moves to another bone goes dark); `place_bones.py` with `places_glass.json` (the
+  lamps' glass back to where it belongs); `wheel_tangents.py`;
   `fix_cells.py ... <near model's stock export>` (damage lanes, after the hinges); `check_build.py --rt newkey
   --cells <near model's stock export> --glows glows.json`, which must find no problems.
 - `registry_patch.py --wheel-width 0.06 --glows glows.json`: moves lamp glows. The width was meant to hide the

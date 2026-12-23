@@ -26,7 +26,8 @@ Raw exports: `VIMOD_RAW=1 openrage-cli rpf9 export ...` (our patch 0003). Exits 
   whose second tangents do not run round the axle, so they flash as they turn (wheel_tangents.py);
 - bones: the second table of places (skeleton +0x38) differs from the bones' own (move_hinges.py), or a part
   that opens turns about a line far from its edge, or a handle, an exhaust or the plate stands clear of the car;
-- lamps: a lamp bone with nothing in the glowing material, where the donor's has it (its light is then a dot);
+- lamps: a lamp bone with nothing in the glowing material, where the donor's has it, or one that
+  swap_bones.py gave another bone (its light is then a dot);
 - trim: more chrome than the donor has (the last lane of the first colour is the material).
 --cells names the donor's near model for a coarser level of detail (fix_cells.py's last argument).
 With --glows <glows.json> also that every glow point sits on a lamp.
@@ -411,10 +412,14 @@ def look_problems(stock, built, glows=None):
             bad.append(f"level {level}: {100 * chrome / total:.0f}% of the trim is chrome, "
                        f"the donor has {100 * t0[level][0] / t0[level][1]:.0f}%")
     of, has = sections(stock), sections(built)
-    for n in sorted(has):       # an outer section of three stays dark in the game, the middle one lights
-        missing = [u for u in of.get(n, ()) if abs(u - 0.5) < 0.3 and u not in has[n]]
-        if missing:
-            bad.append(f"{n} has nothing on section {', '.join(map(str, sorted(missing)))} of the lamp")
+    for n in sorted(has):
+        strange = [u for u in has[n] if n in of and u not in of[n]]
+        if strange:
+            bad.append(f"{n} has vertices on section {', '.join(map(str, sorted(strange)))}, which the donor's lamp lacks")
+    for n in sorted(n for n in stock.bone_by_name if n.startswith(LAMPS) and n in built.bone_by_name):
+        old, new = stock.bone_by_name[n].index, built.bone_by_name[n].index
+        if old != new:          # the light goes by the bone's index: swap_bones.py on a lamp leaves only its glow point
+            bad.append(f"{n} is bone {new}, the donor's is {old}: it stays dark")
     at = places(built)
     for i, p in enumerate(glows or []):
         near = [np.linalg.norm(at[built.bone_by_name[n].index] - p) for n in UNLIT if p is not None and n in built.bone_by_name]

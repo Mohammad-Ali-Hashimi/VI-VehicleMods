@@ -1340,7 +1340,7 @@ Known limits: as v8's, and the front doors do not dent.
 **In game:** loads and drives; doors, boot and paint hold together and dent well. The wheels flash between silver and
 black as they turn, the right ones show the Tulip's rims, and from behind only two red dots light.
 
-## 2026-12-23: M340i, sixth build (`m340i_v10`): wheel tangents, rear lamps (not tested in game yet)
+## 2026-12-23: M340i, sixth build (`m340i_v10`): wheel tangents, rear lamps
 
 - **The flashing wheels.** Every vertex of a finish has the same texcoords, so the normal map gives the whole wheel one
   leaning normal, in a tangent frame that was built from a fixed axis: as the wheel turns, all of it swings from facing
@@ -1364,6 +1364,22 @@ black as they turn, the right ones show the Tulip's rims, and from behind only t
 
 Known limits: as v9's. If the game uses the tail lamps as turn signals, the lid's follow the left one and the fenders'
 the right one.
+
+**In game:** the wheels keep their color at every angle and both sides show the BMW's rims; the plate stays on the lid;
+headlights and reversing lamps light over their whole surface. Tail, brake and turn lamps are dots again, the wheels look
+solid behind the spokes, and the plate light is a hard spot.
+
+## 2026-12-23: M340i, seventh build (`m340i_v11`): lamps back on their bones, open wheels (not tested in game yet)
+
+- **Swapped lamps go dark.** The lamps that were dots are exactly those whose names `swap_bones.py` had moved; every lamp
+  on its own bone glows, in v10 and in the photos of v8 and v9. **in game** The light goes by the bone's index
+  (**inferred**). All lamps are back on the donor's bones, the lid's strips included, so with the lid open they stay
+  where the closed lid was. `check_build.py` now fails a build with a moved lamp bone.
+- That only the middle section of a lamp lights, as v9's and v10's notes assumed, was wrong.
+- **Open wheels.** Behind the spokes there was only a dark disc. In front of it now sit a brake disc on the wheel's bone
+  and the car's own caliper on `caliper_*`, which does not turn with the wheel.
+- **Plate light.** Its glow point lay 7 cm above the plate's middle, on the plate's very edge. The donor's is 9 cm above
+  and a little away from the plate; it now sits 10 cm above and 4 cm out.
 
 ## Can an import carry its own textures? (2026-12-23, read from files, not run on 12.70)
 

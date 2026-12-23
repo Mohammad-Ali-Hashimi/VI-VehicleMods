@@ -55,18 +55,17 @@ f=em&(tx=='lights_lod0_a')&(cen[:,1]>1); grp[f]='lamps'; fin[f]='lamp'; bone[f]=
 r=(em&np.isin(tx,['lights_lod0_a','lights_red'])&(cen[:,1]<-1.5)); grp[r]='lamps'; fin[r]='lamp'
 kind=np.where(red&((tx=='lights_red')|(np.abs(cen[:,0])<.705)),'brakelight_',np.where(red,'taillight_',np.where(orange,'brakelight_','reversinglight_')))
 bone[r]=kind[r].astype(object)+side[r].astype(object)
-# Rear lamps. The Tulip's all hang on its bumper; here they are on the lid and the fenders. swap_bones.py gives the lamp's
-# name to a free bone of the right parent later, so the geometry goes on that bone now: the scales are the tail lamp,
-# the bars above them the brake lamp. Sections (fin lamptail: the middle one, lampbr1 and lampbr2: the brake lamp's two) are told
-# apart in transplant.sh
-SWAP={'taillight_l':'boot_latch','brakelight_l':'mod_spoiler_attach','taillight_r':'neon_b','brakelight_r':'neon_f','indicator_lf':'neon_l','indicator_rf':'neon_r'}
-lid=PT=='boot'; bars=np.where(lid,cen[:,2]>.418,(cen[:,2]>.425)&(np.abs(cen[:,0])<.755))
-q=r&(cen[:,2]>0); bone[q]=np.where(lid[q],np.where(bars[q],SWAP['brakelight_l'],SWAP['taillight_l']),np.where(bars[q],SWAP['brakelight_r'],SWAP['taillight_r'])).astype(object)
+# Rear lamps: the scales are the tail lamp, the bars above them the brake lamp, on the fenders and on the lid. All of them stay on
+# the car's own lamp bones: a lamp glows by its bone's number, and one whose name swap_bones.py had given to another bone was dark
+# (m340i_v10). These bones hang on the bumper, so the lid's lamps stay behind when the lid opens. Sections (fin lamptail: the
+# middle one, lampbr1 and lampbr2: the brake lamp's two) are told apart in transplant.sh
+lid=PT=='boot'; bars=np.where(lid,cen[:,2]>.418,(cen[:,2]>.425)&(np.abs(cen[:,0])<.755)); sd_=side.astype(object)
+q=r&(cen[:,2]>0); bone[q]=np.where(bars[q],'brakelight_','taillight_').astype(object)+sd_[q]
 fin[q]=np.where(bars[q],np.where(cen[q,2]>.445,'lampbr1','lampbr2'),'lamptail')
-strip=r&(cen[:,2]<0); fin[strip]='lampbr1'; bone[strip]=SWAP['brakelight_r']
+strip=r&(cen[:,2]<0); fin[strip]='lampbr1'; bone[strip]='brakelight_'+sd_[strip]
 BRK=(cen[:,1]<-1.5)&(cen[:,2]>.425)&(np.abs(cen[:,0])<.755)  # the glass over the brake lamp glows with it
 # the amber strips in the headlights are the turn signals
-i_=em&(tx=='lights_lod0_a')&(cen[:,1]>1)&(C[:,0]>.55)&(C[:,2]<.25)&(C[:,1]>.25); bone[i_]=np.where(cen[i_,0]<0,SWAP['indicator_lf'],SWAP['indicator_rf']).astype(object); fin[i_]='lampind'
+i_=em&(tx=='lights_lod0_a')&(cen[:,1]>1)&(C[:,0]>.55)&(C[:,2]<.25)&(C[:,1]>.25); bone[i_]=np.where(cen[i_,0]<0,'indicator_lf','indicator_rf').astype(object); fin[i_]='lampind'
 r=(tx=='lights_red')&(sh=='D963B58B'); grp[r]='lens_r'; fin[r]='lens'; bone[r]='taillight_'+side[r].astype(object)+'_glass'
 grp[glass]='glass'; fin[glass]='glass'
 q=glass&(bone.astype(str)=='steeringwheel'); grp[q]='int'; fin[q]='int'  # the window slot can't hold the steering wheel's bone
@@ -165,8 +164,9 @@ def far_wheels():
     return r
 # The game draws the donor's own wheels at these bones too, and nothing in the registry has made them go. So its tyre is the
 # tyre: no tyre of the car's own, and the rim is moved out until its lip (LIP from the bone) stands clear of that tyre's side
-# (bulges to about -.135). A dark disc behind the spokes hides the donor's rim.
-LIP=-.141
+# (bulges to about -.135). A dark disc behind the spokes hides the donor's rim, and in front of it sit a brake disc, turning with
+# the wheel, and the car's caliper, on the caliper's bone, so that the wheel looks open (v10's looked solid).
+LIP=-.141; CAL=.108
 def wheels(et,er):
     # all four face left (-x): the game turns the ones on the right half way round, as the Tulip's far model shows
     if far: return far_wheels()
@@ -179,6 +179,15 @@ def wheels(et,er):
         r.append((q+[cx,cy,cz],m,tt,'steel@b.'+name))
         a=np.linspace(0,2*np.pi,49)[:-1]; ring=np.c_[np.full(48,dx),np.cos(a)*.258*k,np.sin(a)*.258*k]; q=np.r_[[[dx,0,0]],ring]+[cx,cy,cz]
         r.append((q,np.tile([[-1.,0,0]],(49,1)),np.array([[0,1+(i+1)%48,1+i] for i in range(48)]),'black@b.'+name))
+        n_=36; a=np.arange(n_)*2*np.pi/n_; ro=[np.c_[np.full(n_,dx-d_),np.cos(a)*r_*k,np.sin(a)*r_*k]+[cx,cy,cz] for r_,d_ in((.187,.001),(.187,.006),(.112,.006),(.112,.010),(.075,.013))]
+        i=np.arange(n_); j=(i+1)%n_; out_n=np.c_[np.zeros(n_),np.cos(a),np.sin(a)]; ax=np.tile([[-1.,0,0]],(n_,1)); quad=np.r_[np.c_[i,i+n_,j],np.c_[j,i+n_,j+n_]]
+        for u_,v_,nn_ in((0,1,out_n),(1,2,ax),(3,4,ax)):
+            q=np.r_[ro[u_],ro[v_]]; t_=quad.copy(); e_=np.cross(q[t_[:,1]]-q[t_[:,0]],q[t_[:,2]]-q[t_[:,0]]); w_=(e_*np.r_[nn_,nn_][t_[:,0]]).sum(1)<0; t_[w_]=t_[w_][:,::-1]
+            r.append((q,np.r_[nn_,nn_],t_,('steel' if u_<3 else 'black')+'@b.'+name))
+        # the caliper does not turn and is not turned round by the game: it keeps its own side
+        sg=np.sign(bx); hb='hub_'+name[-2:]; tc=T[BN==hb]; u_,iv=np.unique(tc.reshape(-1),return_inverse=True); q=(D[u_]-Q(JP[name]))*[1,k,k]; q[:,0]+=sg*CAL-(q[:,0].max() if sg>0 else q[:,0].min()); m=iv.reshape(-1,3)
+        qf=q[m]; m=m[(np.abs(qf[:,:,0]).max(1)>-dx)]; pp2,nn2,m=simp(q,N[u_],m,er*1.5,weld=True)
+        r.append((pp2+[bx,cy,cz],nn2,m,'gloss@b.caliper_'+name[-2:])); print(name,'caliper',len(m),(pp2.min(0)).round(3),(pp2.max(0)).round(3))
         print(name,'steel',len(pp),len(tt),'x from the bone',round(cx-bx+pp[:,0].min()*S*WX,3),'disc',round(cx-bx+dx,3))
     return r
 WX=.80
