@@ -27,6 +27,7 @@ weld=np.unique(np.round(P,4),axis=0,return_inverse=True)[1].reshape(-1); TW=weld
 if not far: # one ring more, so no pinholes are left between seen triangles
     for _ in range(1):
         v=np.zeros(weld.max()+1,bool); v[TW[seen]]=1; k=v[TW].sum(1)>=2; seen|=k
+strip=REV=np.zeros(len(T),bool)
 exec(open(donor.car()).read())   # keep, grp (slot group), fin (finish), bone, F-free names: what each triangle is
 bone=bone.astype(str);fin=fin.astype(str);grp=grp.astype(str)
 # ---- the panels that dent and come off by themselves: bonnet, bumpers, wings. On the body's bone they followed the body's damage
@@ -54,7 +55,10 @@ if far:
     keep&=glass|(ca>np.where(grp=='paint',.035,.02))&(dens[lab]>.12*rate)&np.isin(grp,['paint','trim'])&np.isin(fin,['paint','gloss'])
 keep&=glass|(cv>=np.where((grp=='paint'),40,250))&~((grp=='int')&(ca<.0006)); grp[~keep]=''
 soft=(which=='low')|(grp=='int')|((grp=='trim')&lowimp)
+# parts so finely modelled that their hard edges alone fill a slot (a car's `SOFT`): welded first, edges found again after
+soft|=np.isin(grp,['trim','lamps'])&globals().get('SOFT',np.zeros(len(T),bool))
 F=np.where(lowimp|under,3.0,1.0); F[(grp=='paint')&(F>1)]=5.0; F[grp=='int']=2.0; F[(grp=='int')&(bone=='steeringwheel')]=.45; F[(grp=='int')&(bone=='Interior')&(cen[:,1]>.25)&(cen[:,2]>.15)&(~lowimp)]=1.1
+F=F*globals().get('ROUGH',1.)     # a car's own list of parts that may be coarser
 groups={k:[] for k in ('paint','trim','int','glass','lamps','lens_f','lens_r')}
 print({k:int((grp==k).sum()) for k in groups},'of',n)
 # ---- wheels: the car's own, on the wheel bones

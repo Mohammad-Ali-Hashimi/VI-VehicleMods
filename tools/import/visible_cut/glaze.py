@@ -17,6 +17,8 @@ def panes(L,slot):
         if not t.any(): continue
         size=np.bincount(lab[I[t,0]],ar[t],lab.max()+1); up=np.array([N[lab==k,2].mean() for k in range(lab.max()+1)]); big=np.flatnonzero((size>.6*size.max())&(up>0)); q=np.isin(lab,big)&(b==w)
         out[w]=(X[q],{k:L.read(A[k]).astype(float) for k in A if k.startswith(('TEXCOORD','COLOR'))},q)
+    if 'windscreen_r' not in out and 'windscreen' in out:      # an open car: its rear window takes the front one's, the other way round
+        X,T,q=out['windscreen']; out['windscreen_r']=(X*[1,-1,1],T,q)
     return out
 def glaze(stock,slot,folder,stem,to):
     """stock: Looks of the untouched model, slot: its windows; folder/stem.gltf: the new model, whose windows are in slot `to`"""
