@@ -18,10 +18,10 @@ def level(src,stem,groups,dst,put,near,ms):
     doors,trim,lamp=near['trimdoor'],near['trim_b'],near['lamps']; plastic=f'{doors}:bone:mirrorglass_l&{mat(7)}'; bulb=mat(23)
     r=[f'put={s}:{g}' for g,s in put.items()]+['empty='+','.join(f'{m}.{p}' for m in ms for p in range(prims[m]) if (m,p) not in used)]
     r+=[f"style={put[g]}:{near['paint']}:>0.9" for g in('paint','paintdoor')]+[f'style={put[g]}:{plastic}' for g in('trim_a','trim_b','trimdoor')]
-    r+=[f"style={put['glass']}:{near['glass']}:>-5",f"bonestyle=glass:{near['glass']}",f"style={put['lamps']}:{lamp}:>-5&{bulb}",f'bonestyle=lamp:{lamp}:{bulb}',f'tag=lamp@b.boot_latch:{lamp}:bone:reversinglight_l&{bulb}',f'tag=lamp@b.boot_lock:{lamp}:bone:reversinglight_r&{bulb}']
+    r+=[f"style={put['glass']}:{near['glass']}:>-5",f"bonestyle=glass:{near['glass']}",f"style={put['lamps']}:{lamp}:>-5&{bulb}",f'bonestyle=lamp:{lamp}:{bulb}']
     for pre,n in(('led',21),('ledb',12)):
         for k in range(n): r+=[f'tag={pre}{k:02d}:{lamp}:bone:taillight_l&{mat(11)}',f'section={pre}{k:02d}:{(k+.5)/n:.4f}']
-    r+=[f'bonestyle=ledm:{lamp}',f"style={put['lens_r']}:{near['lens_r']}:bone:taillight_l_glass&COLOR_1.0>0.045",f"style={put['lens_f']}:{near['lens_r']}:bone:headlight_l_glass&COLOR_1.0<0.02&COLOR_0.2<0.1"]
+    r+=[f'bonestyle=ledm:{lamp}',f"tag=lensclear:{near['lens_r']}:bone:headlight_l_glass&COLOR_1.0<0.02&COLOR_0.2<0.1",f"style={put['lens_r']}:{near['lens_r']}:bone:taillight_l_glass&COLOR_1.0>0.045",f"style={put['lens_f']}:{near['lens_r']}:bone:headlight_l_glass&COLOR_1.0<0.02&COLOR_0.2<0.1"]
     r+=[f"style={put['int_a']}:{near['int_a']}:bone:steeringcolumn&{mat(44)}&{CLEAN}",f"style={put['int_b']}:{near['int_b']}:bone:doorcard_dside_f&{mat(44)}&{CLEAN}",f"tag=int:{near['int_a']}:bone:steeringcolumn&{mat(44)}&{CLEAN}"]
     r+=[f'tag=tyre:{doors}:bone:door_dside_f&{mat(30)}&{CLEAN}',f'tag=chrome:{doors}:bone:door_dside_f&{mat(12)}&{CLEAN}',f'tag=mirror:{doors}:bone:mirrorglass_l&{mat(34)}',f'tag=steel:{trim}:bone:chassis&{mat(31)}&{CLEAN}',f'tag=steel@b.bodyshell:{trim}:bone:exhaust_pipe_lr&{mat(17)}&{CLEAN}']
     r+=[f'tag=chrome@b.door_{s}_f:{plastic}' for s in('dside','pside')]

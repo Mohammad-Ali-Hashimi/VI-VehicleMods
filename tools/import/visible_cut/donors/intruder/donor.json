@@ -168,7 +168,7 @@
  },
  "lamps": [
   {
-   "from": "lampbr1@brakelight_{s}",
+   "from": "lampbr1@neon_f",
    "when": [
     [
      "z",
@@ -179,37 +179,44 @@
    "to": "ledm@brakelight_m"
   },
   {
-   "from": "lampbr1@brakelight_{s}",
+   "from": "lampbr1@neon_f",
    "to": "lamp@indicator_{s}r"
   },
   {
-   "from": "lampbr2@brakelight_{s}",
+   "from": "lampbr2@neon_f",
    "to": "lamp@indicator_{s}r"
   },
   {
-   "from": "lamptail@taillight_{s}",
+   "from": "lamptail@neon_b",
    "to": "led@taillight_{s}",
    "sections": 21
   },
   {
-   "from": "lampred@boot",
+   "from": "lamptail@boot_latch",
    "to": "ledb@brakelight_{s}",
    "sections": 12
   },
   {
-   "from": "lampclear@boot",
-   "to": "lamp@boot_latch",
-   "when": [
-    [
-     "x",
-     "<",
-     0
-    ]
-   ]
+   "from": "lampbr1@mod_spoiler_attach",
+   "to": "ledb@brakelight_{s}",
+   "sections": 12
   },
   {
-   "from": "lampclear@boot",
-   "to": "lamp@boot_lock"
+   "from": "lampbr2@mod_spoiler_attach",
+   "to": "ledb@brakelight_{s}",
+   "sections": 12
+  },
+  {
+   "from": "lamprev@reversinglight_{s}",
+   "to": "lamp@reversinglight_{s}"
+  },
+  {
+   "from": "lampind@neon_l",
+   "to": "lamp@indicator_lf"
+  },
+  {
+   "from": "lampind@neon_r",
+   "to": "lamp@indicator_rf"
   },
   {
    "from": "lens@brakelight_{s}_glass",
@@ -244,10 +251,6 @@
   {
    "from": "lamp@headlight_{s}",
    "to": "lamp@headlight_{s}"
-  },
-  {
-   "from": "lamp@indicator_{s}f",
-   "to": "lamp@indicator_{s}f"
   }
  ],
  "glows": {
@@ -271,10 +274,6 @@
    1.5,
    -0.05
   ]
- },
- "swap": {
-  "boot_latch": "reversinglight_l",
-  "boot_lock": "reversinglight_r"
  },
  "models": {
   "hi": "hash_489bf0aecd122c10.fragment",

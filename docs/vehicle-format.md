@@ -70,8 +70,8 @@ slots). Channels seen on cars: **measured**
 | Ch | Form | Meaning |
 |---|---|---|
 | 0 | 8-byte quantised (24/24/16 bits), block at vertex data 0x60 | position, model space |
-| 4 | frame word (octahedral normal and tangent angle) | normal and tangent |
-| 9 | 10:10:10 | texcoord 1 tangent |
+| 4 | frame word: octahedral normal (bits 0-9 and 10-19, 0..1023 for -1..1), then the tangent's angle | normal and tangent |
+| 9 | 10:10:10 (0..1023 for -1..1), two bits of sign | texcoord 1 tangent; not in glTF, openrage makes it from the normal |
 | 16 | 4 bytes | weights (only with 4-lane indices) |
 | 20 | `u8x1` (0x3E), `u16x1` (0x39), `u16x4` (0x0C), `8C` (0x03, 16 bytes) | blend indices |
 | 24, 25, 26 | 4 bytes each | colours. 24: rgb is wear and dirt, the last lane is a **material number** (below); 25, 26 not decoded |
@@ -150,6 +150,10 @@ There are two forms, chosen by bit 15 of lane 0. **measured**
 
 - All four wheels of the Tulip's far model face left (-x). A build with mirrored right wheels showed their backs, 5 cm
   out of the arches (`m340i_v8`, **in game**), so the game turns the right ones 180° about their bone. **inferred**
+- The near and mid models hold no wheels; the game draws the donor's at the wheel bones, also when a build brings its own,
+  and a smaller `wheelWidth` in the registry does not change it (`m340i_v9`, **in game**).
+- A wheel's tangents must run round the axle, in channels 4 and 9, when a finish lies on one point of the texture
+  (`wheel_tangents.py`).
 
 ## 7. Meshlets (index data)
 
@@ -196,7 +200,9 @@ There are two forms, chosen by bit 15 of lane 0. **measured**
   its own `<lamp>` and `<lamp>_glass` bones. **measured**
 - Coronas (the glow sprites) come from the registry's `coronaPositions`, mapped to lamp bones by
   `coronaLUT`, at the stock car's lamp positions. **measured**; that a new body keeps the old glow points
-  is **inferred**.
+  is **inferred**. A lamp bone with a glow point and no geometry shows as a dot: `m340i_v9`'s reversing lights. **in game**
+- A lamp can hang on another part than the donor's: it has no physics of its own, so `swap_bones.py` can give its name
+  to a free leaf bone there. **not tested in game yet** (`m340i_v10`)
 
 ## 10. Bounds and LOD
 

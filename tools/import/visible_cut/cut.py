@@ -55,15 +55,18 @@ f=em&(tx=='lights_lod0_a')&(cen[:,1]>1); grp[f]='lamps'; fin[f]='lamp'; bone[f]=
 r=(em&np.isin(tx,['lights_lod0_a','lights_red'])&(cen[:,1]<-1.5)); grp[r]='lamps'; fin[r]='lamp'
 kind=np.where(red&((tx=='lights_red')|(np.abs(cen[:,0])<.705)),'brakelight_',np.where(red,'taillight_',np.where(orange,'brakelight_','reversinglight_')))
 bone[r]=kind[r].astype(object)+side[r].astype(object)
-# rear lamps on the fenders: the whole L is the tail lamp, the block above it the brake lamp. The Tulip's lamps have sections
-# (fin lamptail: the middle one, lampbr1 and lampbr2: the brake lamp's two), told apart in transplant.sh
-q=r&red&(cen[:,2]>0)&(PT!='boot'); up=(cen[:,2]>.425)&(np.abs(cen[:,0])<.755)
-bone[q]=np.where(up[q],'brakelight_','taillight_').astype(object)+side[q].astype(object); fin[q]=np.where(up[q],np.where(cen[q,2]>.445,'lampbr1','lampbr2'),'lamptail')
-strip=r&(cen[:,2]<0); fin[strip]='lampbr1'
-q=r&(fin=='lamp')&np.char.startswith(bone.astype(str),'brakelight'); fin[q]='lampbr1'
+# Rear lamps. The Tulip's all hang on its bumper; here they are on the lid and the fenders. swap_bones.py gives the lamp's
+# name to a free bone of the right parent later, so the geometry goes on that bone now: the scales are the tail lamp,
+# the bars above them the brake lamp. Sections (fin lamptail: the middle one, lampbr1 and lampbr2: the brake lamp's two) are told
+# apart in transplant.sh
+SWAP={'taillight_l':'boot_latch','brakelight_l':'mod_spoiler_attach','taillight_r':'neon_b','brakelight_r':'neon_f','indicator_lf':'neon_l','indicator_rf':'neon_r'}
+lid=PT=='boot'; bars=np.where(lid,cen[:,2]>.418,(cen[:,2]>.425)&(np.abs(cen[:,0])<.755))
+q=r&(cen[:,2]>0); bone[q]=np.where(lid[q],np.where(bars[q],SWAP['brakelight_l'],SWAP['taillight_l']),np.where(bars[q],SWAP['brakelight_r'],SWAP['taillight_r'])).astype(object)
+fin[q]=np.where(bars[q],np.where(cen[q,2]>.445,'lampbr1','lampbr2'),'lamptail')
+strip=r&(cen[:,2]<0); fin[strip]='lampbr1'; bone[strip]=SWAP['brakelight_r']
 BRK=(cen[:,1]<-1.5)&(cen[:,2]>.425)&(np.abs(cen[:,0])<.755)  # the glass over the brake lamp glows with it
 # the amber strips in the headlights are the turn signals
-i_=em&(tx=='lights_lod0_a')&(cen[:,1]>1)&(C[:,0]>.55)&(C[:,2]<.25)&(C[:,1]>.25); bone[i_]='indicator_'+side[i_].astype(object)+'f'
+i_=em&(tx=='lights_lod0_a')&(cen[:,1]>1)&(C[:,0]>.55)&(C[:,2]<.25)&(C[:,1]>.25); bone[i_]=np.where(cen[i_,0]<0,SWAP['indicator_lf'],SWAP['indicator_rf']).astype(object); fin[i_]='lampind'
 r=(tx=='lights_red')&(sh=='D963B58B'); grp[r]='lens_r'; fin[r]='lens'; bone[r]='taillight_'+side[r].astype(object)+'_glass'
 grp[glass]='glass'; fin[glass]='glass'
 q=glass&(bone.astype(str)=='steeringwheel'); grp[q]='int'; fin[q]='int'  # the window slot can't hold the steering wheel's bone
@@ -73,10 +76,10 @@ f=glass&(cen[:,1]>1)&(BN!='windscreen'); grp[f]='lens_f'; fin[f]='lens'; bone[f]
 f=glass&mir; grp[f]='trim'; fin[f]='chrome'; bone[f]=mb[f]
 keep&=~(glass&np.isin(BN,['miscglass','misc_g'])&(np.abs(cen[:,1])<1)&~mir)
 q=(grp=='lens_r')&(PT!='boot')&BRK; bone[q]='brakelight_'+side[q].astype(object)+'_glass'
-# what is on the boot lid goes with the lid: its red lamps glow only if the game lights them there, its lens is red either way
-q=(PT=='boot')&np.isin(grp,['lamps','lens_r'])
-fin[q&(grp=='lamps')]=np.where(np.char.startswith(bone.astype(str),'reversing'),'lampclear','lampred')[q&(grp=='lamps')]
-fin[q&(grp=='lens_r')]='lensred'; bone[q]='boot'
+# the lid's lens goes with the lid
+q=(PT=='boot')&(grp=='lens_r'); fin[q]='lensred'; bone[q]='boot'
+# the reflectors in the bumper become the reversing lamps: clear glass, and a lamp behind it (reversing())
+REV=(grp=='lens_r')&(cen[:,2]>0)&(cen[:,2]<.30); fin[REV]='lensclear'; bone[REV]='reversinglight_'+side[REV].astype(object)+'_glass'
 fin[(grp=='int')&(PT=='boot')&(cen[:,1]<-1.5)]='int'; q=(grp=='int')&(PT=='boot')&(cen[:,1]<-1.78); bone[q]='boot'
 bone=bone.astype(str);fin=fin.astype(str);grp=grp.astype(str)
 grp[~keep]=''
@@ -161,28 +164,31 @@ def far_wheels():
         for b in np.arange(10)*np.pi/5:
             d=np.array([0,np.cos(b),np.sin(b)]);w=np.array([0,-np.sin(b),np.cos(b)]); add([d*0-w*.03+[hw*.92*o,0,0],d*0+w*.03+[hw*.92*o,0,0],d*rad*.76+[hw*.97*o,0,0]],ax[:3],[[0,1,2]],'steel')
     return r
+# The game draws the donor's own wheels at these bones too, and nothing in the registry has made them go. So its tyre is the
+# tyre: no tyre of the car's own, and the rim is moved out until its lip (LIP from the bone) stands clear of that tyre's side
+# (bulges to about -.135). A dark disc behind the spokes hides the donor's rim.
+LIP=-.141
 def wheels(et,er):
     # all four face left (-x): the game turns the ones on the right half way round, as the Tulip's far model shows
     if far: return far_wheels()
-    r=[]
     if 'lip' in donor.J: return rims(er)
+    r=[]; p,nr,t=wh[1]
     for name,(cx,cy,cz,rad) in WF.items():
-        for i,(p,nr,t) in enumerate(wh):
-            pp,nn,tt=simp(p,nr,t,er if i else et,weld=far)
-            k=rad/.334; q=pp*[S,k,k]; q[:,0]*=WX; m=nn/np.array([S*WX,k,k]); m/=np.linalg.norm(m,axis=1)[:,None]+1e-9
-            r.append((q+[cx,cy,cz],m,tt,('steel' if i else 'tyre')+'@b.'+name))
-        if far: continue
-        a=np.linspace(0,2*np.pi,25)[:-1]; o=-1 # a dark disc close behind the spokes hides the donor's rim
-        x=o*.108*S*WX; ring=np.c_[np.full(24,x),np.cos(a)*.262*rad/.334,np.sin(a)*.262*rad/.334]; q=np.r_[[[x,0,0]],ring]+[cx,cy,cz]
-        t=np.array([[0,1+i,1+(i+1)%24] for i in range(24)]); t=t if o>0 else t[:,::-1]
-        r.append((q,np.tile([[o,0,0]],(25,1)).astype(float),t,'black@b.'+name))
+        k=rad/.334; bx=WAT[name[-2:]][0]; q=p*[S*WX,k,k]; cx=bx+LIP-q[:,0].min(); rr=np.hypot(q[:,1],q[:,2]); dx=-.108*S*WX
+        # what the disc hides goes: the barrel and the backs
+        tt=t[(q[t][:,:,0].min(1)<dx+.002)&(q[t][:,:,0].max(1)<dx+.06)]; pp,nn,tt=simp(p,nr,tt,er,nw=.03)
+        q=pp*[S*WX,k,k]; m=nn/np.array([S*WX,k,k]); m/=np.linalg.norm(m,axis=1)[:,None]+1e-9
+        r.append((q+[cx,cy,cz],m,tt,'steel@b.'+name))
+        a=np.linspace(0,2*np.pi,49)[:-1]; ring=np.c_[np.full(48,dx),np.cos(a)*.258*k,np.sin(a)*.258*k]; q=np.r_[[[dx,0,0]],ring]+[cx,cy,cz]
+        r.append((q,np.tile([[-1.,0,0]],(49,1)),np.array([[0,1+(i+1)%48,1+i] for i in range(48)]),'black@b.'+name))
+        print(name,'steel',len(pp),len(tt),'x from the bone',round(cx-bx+pp[:,0].min()*S*WX,3),'disc',round(cx-bx+dx,3))
     return r
 def rims(e):
     """The rim alone, its edge clear of the donor's tyre: the game draws the donor's wheel whatever the registry says, so a
     tyre of ours only fights with it (m340i_v9). The barrel ends at a dark disc that covers the donor's rim."""
     r=[]; k=donor.J['scale']; n_=32; a=np.arange(n_)*2*np.pi/n_
     for name,(_,cy,cz,rad) in WF.items():
-        bx=WAT[name[6:]][0]; lip=donor.J['lip'][name[7]]/k; s=rad/.334; p,nr,t=simp(*wh[1],e)
+        bx=WAT[name[6:]][0]; lip=donor.J['lip'][name[7]]/k; s=rad/.334; p,nr,t=simp(*wh[1],e,nw=.03)
         q=p*[S*WX,s,s]; m=nr/np.array([S*WX,s,s]); m/=np.linalg.norm(m,axis=1)[:,None]+1e-9
         rr=np.hypot(q[:,1],q[:,2]); q[:,0]+=-lip-np.percentile(q[rr>.9*rr.max(),0],1); end=-lip+.055/k
         t=t[(q[t,0]<end).any(1)]; q[:,0]=np.minimum(q[:,0],end); g_=np.cross(q[t[:,1]]-q[t[:,0]],q[t[:,2]]-q[t[:,0]]); t=t[np.linalg.norm(g_,axis=1)>1e-9]
@@ -228,6 +234,14 @@ def strip_lens():
     if not len(t): return []
     u,inv=np.unique(t.reshape(-1),return_inverse=True); p=D[u].copy(); c=p.mean(0); p=c+(p-c)*[1.3,1,1.03]+[0,-.004,0]
     return [(p,np.tile([[0,-1.,0]],(len(p),1)),inv.reshape(-1,3),'lens@b.brakelight_l_glass')]
+def reversing():
+    """a lamp 6 mm behind each reflector's glass, a little smaller, so none of it shows past the edge"""
+    r=[]
+    for sd,sg in(('l',-1),('r',1)):
+        t=T[REV&keep&(np.sign(cen[:,0])==sg)&(fn[:,1]<0)]; u,inv=np.unique(np.round(D[t.reshape(-1)],5),axis=0,return_inverse=True); t=inv.reshape(-1,3); t=t[(t[:,0]!=t[:,1])&(t[:,1]!=t[:,2])&(t[:,0]!=t[:,2])]
+        p,nr,t=simp(u,np.zeros_like(u),t,.0008,weld=True); c=p.mean(0); q=c+(p-c)*[.94,1,.80]; b=nr.mean(0); b/=np.linalg.norm(b)
+        r.append((q-b*.006,np.tile(b,(len(p),1)),t,'lamprev@b.reversinglight_'+sd)); print('reversing',sd,len(t),q.min(0).round(3),q.max(0).round(3))
+    return r
 def save(name,parts):
     if not parts: return
     pos=np.concatenate([p[0] for p in parts]); nr=np.concatenate([p[1] for p in parts]); o=np.cumsum([0]+[len(p[0]) for p in parts]); idx=np.concatenate([p[2]+k for p,k in zip(parts,o)])
@@ -258,7 +272,7 @@ def fill(parts,slots):
 B_=json.load(open(donor.path(f'budget_{which}.json'))); spill=[]
 order=sorted(B_['groups'].items(),key=lambda x:x[0]!='int')      # the cabin first: what its slots can't hold goes into the trim's
 for gname,slots in order:
-    k=B_.get('fill',.985); ex=wheels(*B_['wheel'])+spill if 'trim' in gname else strip_lens() if gname=='lens_r' and not far else None
+    k=B_.get('fill',.985); ex=wheels(*B_['wheel'])+spill if 'trim' in gname else strip_lens() if gname=='lens_r' and not far else reversing() if gname=='lamps' and not far else None
     if ex: print('wheels and cabin',sum(len(x[0]) for x in ex),sum(len(x[2]) for x in ex))
     more=B_.get('spill',[0,0]) if gname=='int' else [0,0]
     while True:
