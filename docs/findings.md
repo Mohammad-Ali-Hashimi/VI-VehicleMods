@@ -1315,3 +1315,17 @@ boot lid that stays shut while its lamps and plate lift.
 
 Known limits: the bonnet does not open; the lamps on the boot lid stay unlit, since no lamp bone hangs on the boot; the
 wipers do not move.
+
+## The stock cars measured, and other tools' Enhanced add-ons (2026-12-23)
+
+- `copy_cars.py` copied 12 car archives from the console (3.9 GB) and `measure_cars.py` measured their 101 cars.
+  Archive names found by hash since: `vehicles_cars_off-road`, `vehicles_cars_hyper`, `_classic`, `_convertible`,
+  `_electric`, `_custom`, and `vehicles_flyers`, `_farm`, `_fire`, `_coastguard`, `_construction`, `_bus`. One
+  between sport and super (`0x6416085843bfe849`, 177,652,752 bytes) has no name yet.
+- Near models hold 102,000 to 207,000 triangles. The '72 Tulip (134,725) is among the smaller; the four-door cars with
+  most room and door slots of their own are impaler6, aleutian, intruder, allander, baller8, gresleyxt and vstr.
+- Four of six downloaded add-ons (all for GTA V Enhanced) were refused: "GrcInstanceDataG9.params: the block is
+  not the one its buffers ... lay out". Patch 0011 reads them; it matters only for writing them back, which we
+  never do.
+- A tuning add-on can keep body panels in its mod archive (`*_mods.rpf`): one M5 has its front fenders and rear
+  quarter panels only there. They have to be added to the body before it is cut.

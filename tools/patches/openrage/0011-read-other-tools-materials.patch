@@ -1,0 +1,20 @@
+diff --git a/crates/io/or-io/src/gta5/drawable_codecs.rs b/crates/io/or-io/src/gta5/drawable_codecs.rs
+index 9afc7f15..e22ea5b5 100644
+--- a/crates/io/or-io/src/gta5/drawable_codecs.rs
++++ b/crates/io/or-io/src/gta5/drawable_codecs.rs
+@@ -1549,8 +1549,14 @@ pub mod gen9 {
+                                 Slot::Null => matches!(got, Value::Ptr { target: None, .. }),
+                             }
+                     });
++            // vimod: add-on cars converted for GTA V Enhanced by other tools lay this block out their own way.
++            // Every buffer, texture and sampler above was still read by its stated place. Only writing the
++            // same bytes back is lost, and an imported car is never written back.
+             if !canonical {
+-                return Err(malformed());
++                static ONCE: std::sync::Once = std::sync::Once::new();
++                ONCE.call_once(|| {
++                    eprintln!("note: material parameters are laid out in another tool's way; read as they state")
++                });
+             }
+             Ok(params)
+         }
