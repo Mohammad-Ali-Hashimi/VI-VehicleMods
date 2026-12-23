@@ -2,7 +2,7 @@
 
 Status 2026-12-23: the emulator fix is confirmed on a 12.70 console. The GPU hang on rebuilt cars came from the way
 openrage cut triangles into meshlets: they reached back past the 32 vertices the GPU keeps (openrage patch 0008,
-**not yet tested on a console**, evidence at the end of [findings.md](findings.md)). Patches 0004 to 0007 fixed other
+**confirmed on a console**: a rebuilt BMW M340i draws and drives; evidence at the end of [findings.md](findings.md)). Patches 0004 to 0007 fixed other
 differences from stock and did not stop the hang.
 
 ## What differs from the normal setup
@@ -11,8 +11,8 @@ differences from stock and did not stop the hang.
   game dies at launch with `0xa0020101`.
 - **The executable:** a package with a backport built in has a changed `eboot.bin`. Put the original one from
   your own copy of the game at `game/eboot.self.bin` before `fetch`; `fetch` checks it.
-- **Rebuilt cars are not ray traced** (`--rt off`, the default), so they are missing from ray traced
-  reflections.
+- **Rebuilt cars are ray traced under a new key** (`--rt newkey`, the default since the build that drew on the
+  console used it). `--rt off` leaves them out of ray traced reflections.
 - `build` ends with a check of the finished model and stops when something is wrong.
 
 ## Steps

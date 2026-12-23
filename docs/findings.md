@@ -1249,3 +1249,5 @@ stock cars from a patched archive draw; any rebuilt geometry hangs the GPU, the 
 - Fix: openrage patch 0008 places a vertex again when it is out of reach, and orders a meshlet's triangles so that this is
   rare (7 repeats in the Dominator slot). `check_build.py` rejects builds that break the rule. The `--anchor` experiment is
   removed.
+- **In game (12.70, 2026-12-23): fixed.** The M340i on the Tulip, built with patches 0004 to 0008 and `--rt newkey`,
+  draws and drives; the log has no GPU hang. Left to do: parts missing or on the wrong bone, plate, wheels.

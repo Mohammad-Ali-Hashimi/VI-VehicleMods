@@ -132,7 +132,7 @@ def openrage(*args, quiet=False, tool_env=None):
 
 def writer_env():
     """What the model writer (openrage patch 0004) is told: how rebuilt models stand to ray tracing."""
-    return {"VIMOD_RT": OPTIONS.get("rt") or "off"}
+    return {"VIMOD_RT": OPTIONS.get("rt") or "newkey"}
 
 
 def blender_exe():
@@ -681,8 +681,8 @@ def main():
                    help="build: keep the donor's seat height even when the new roof is lower")
     p.add_argument("--no-mid", action="store_true",
                    help="build: leave the donor's mid model (15-30 m) as it is instead of writing the car into it")
-    p.add_argument("--rt", choices=["off", "newkey", "keep"], default="off",
-                   help="build: rebuilt models and ray tracing. off: not ray traced (default); newkey: traced under "
+    p.add_argument("--rt", choices=["off", "newkey", "keep"], default="newkey",
+                   help="build: rebuilt models and ray tracing. off: not ray traced; newkey (default): traced under "
                         "a new key; keep: as before 2026-12-22, pointing at the stock shape's data (hung on 12.70)")
     a = p.parse_args()
     OPTIONS.update(breakable_glass=a.breakable_glass, keep_seats=a.keep_seats, keep_hinges=a.keep_hinges,
