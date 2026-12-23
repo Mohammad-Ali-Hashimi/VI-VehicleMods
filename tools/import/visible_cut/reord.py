@@ -1,5 +1,5 @@
 """Order every group's triangles for the 32-vertex window; keep the smallest order that fits its slot and passes the cone check."""
-import sys; from order import *
+import os,sys; from order import *
 def sz(i,p):
     np.asarray(i,np.uint32).tofile('./_i.bin'); np.asarray(p,np.float32).tofile('./_p.bin'); return list(map(int,subprocess.check_output(['./meshlet_count','./_i.bin','./_p.bin']).split()))
 def fuo(i,z):   # what transplant_groups.first_use_order makes of it
@@ -7,6 +7,7 @@ def fuo(i,z):   # what transplant_groups.first_use_order makes of it
 bad=0
 for w in ROOM:
     for k,room in ROOM[w].items():
+        if not os.path.exists(f'g_{w}/{k}.npz') and k in('badge','screen'): continue      # a PLAIN=1 cut has none
         p=f'g_{w}/{k}.npz'; z=dict(np.load(p)); n=len(z['pos']); b=bytag(z['idx'],z['tag']); best=None
         for nm,f in (('vc',lambda a:vc(a,n)),('strip',lambda a:strip(a,n)),*((f'fifo{c}',lambda a,c=c:fifo(a,n,c)) for c in(16,20,24,28,30,31)),*((f'vc>f{c}',lambda a,c=c:fifo(vc(a,n),n,c)) for c in(18,22,26)),*((f'rnd{q}',lambda a,q=q:vc(a[np.random.default_rng(q).permutation(len(a))],n)) for q in range(300))):
             i=fuo(f(b),z); s=sz(i,z['pos'])

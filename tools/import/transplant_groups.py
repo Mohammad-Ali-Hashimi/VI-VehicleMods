@@ -34,6 +34,7 @@ partbone: partbone=<part>:<bone> binds the vertices tagged "<finish>@<part>" (an
        cut by tools/research/suzuki_groups.py: door_df, door_pf, door_dr, door_pr, bonnet, boot) to a bone.
 ownuv: ownuv=<mesh>.<prim>:<su>,<sv>,<ou>,<ov> keeps the group's own UV (wrapped into 0..1) in TEXCOORD_0,
        scaled and offset into a box of the slot's texture, after any style.
+tileuv: tileuv=<mesh>.<prim> keeps the group's own UV as it is, for a texture that repeats (a grille's mesh).
 empty: the primitive keeps only one tiny triangle (its first three vertices, 1 mm apart at the
        bone's origin), so the part disappears.
 The geometry must stay within the old vertex and triangle counts to be patched in place.
@@ -50,6 +51,7 @@ from wheel_tangents import round_the_axle  # noqa: E402
 
 src_dir, stem, groups_dir, out_dir, bone = sys.argv[1:6]
 puts, empties, styles, tag_rules, part_bones, bone_styles, own_uv, looks, plain = {}, set(), {}, {}, {}, {}, {}, {}, {}
+tiled = set()
 for a in sys.argv[6:]:
     if a.startswith("put="):
         where, grp = a[4:].split(":")
@@ -93,6 +95,10 @@ for a in sys.argv[6:]:
         where, xf = a[6:].split(":")
         m, p = map(int, where.split("."))
         own_uv[(m, p)] = tuple(float(x) for x in xf.split(","))
+    elif a.startswith("tileuv="):
+        m, p = map(int, a[7:].split("."))
+        own_uv[(m, p)] = (1.0, 1.0, 0.0, 0.0)
+        tiled.add((m, p))
     elif a.startswith("empty="):
         for w in a[6:].split(","):
             m, p = map(int, w.split("."))
@@ -395,7 +401,9 @@ for mi, mesh in enumerate(g["meshes"]):
                                          np.column_stack([uv[:, 0], 1.0 - uv[:, 1]]) * own_uv[key][:2], arr)
                 if name == "TEXCOORD_0" and key in own_uv:
                     su, sv, ou, ov = own_uv[key]
-                    u, v = uv[:, 0] - np.floor(uv[:, 0]), (1.0 - uv[:, 1]) - np.floor(1.0 - uv[:, 1])
+                    u, v = uv[:, 0], 1.0 - uv[:, 1]
+                    if key not in tiled:
+                        u, v = u - np.floor(u), v - np.floor(v)
                     arr = np.column_stack([u * su + ou, v * sv + ov])
                 new[name] = write(ai, arr)
             prim["attributes"] = new
