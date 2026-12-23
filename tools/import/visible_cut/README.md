@@ -31,10 +31,14 @@ Then, as for any car:
 - On all three models, with a fresh raw export (`VIMOD_RAW=1`) before each step:
   `finish_car.py --anchors g_hi/anchors.json` (glass, plate, bone lists); `move_hinges.py` (front doors and steering
   wheel only: a part with a moved hinge can't dent, so the rear doors and the boot keep the donor's, 3 and 10 cm off);
-  `place_bones.py ... places.json` (lamps, door handles, exhausts); `swap_bones.py ... plate_r boot_breakin`;
+  `place_bones.py ... places.json` (lamps, door handles, exhausts); `swap_bones.py ... plate_r boot_breakin
+  taillight_l boot_latch brakelight_l mod_spoiler_attach taillight_r neon_b brakelight_r neon_f indicator_lf neon_l
+  indicator_rf neon_r` (`cut.py` has put the lamps on those bones); `place_bones.py` with `places_after.json`, then with
+  `places_glass.json` (the latch and the old lamps' glass back to where they belong); `wheel_tangents.py`;
   `fix_cells.py ... <near model's stock export>` (damage lanes, after the hinges); `check_build.py --rt newkey
   --cells <near model's stock export> --glows glows.json`, which must find no problems.
-- `registry_patch.py --wheel-width 0.06 --glows glows.json`: hides the donor's own wheels, moves lamp glows.
+- `registry_patch.py --wheel-width 0.06 --glows glows.json`: moves lamp glows. The width was meant to hide the
+  donor's own wheels and does not (`m340i_v9`).
 
 Learned on the way:
 
@@ -54,10 +58,16 @@ Learned on the way:
 
 - **The game turns the right wheels half way round**, so all four face left (-x) in the file and sit alike about
   their bones. Mirrored ones show their backs and stick out.
+- **The donor's tyre is the tyre.** The game goes on drawing the donor's wheel, so `cut.py` leaves the car's own tyre out
+  and moves the rim until its lip clears the donor's sidewall, with a dark disc behind the spokes over the donor's rim.
+- **`flip.py` must leave wheels alone**: the right ones lie facing the car, and it turned most of their disc round.
+- **A finish is one point of a texture**, so everything that point does to the light happens to the whole part. Stock
+  vertices often sit where the normal map leans; `uv=` in `transplant.sh` puts plain finishes on the spot stock uses for
+  parts without artwork. On wheels the tangents run round the axle, or the light flashes with every turn.
 - **Paint is judged by its reflections.** Thinned by shape alone (0.4 mm off), 16% of the visible paint had normals
   more than 5 degrees off, and reflections broke up at the panel edges. With normals weighed 40 times heavier it is
   0.7 mm off in shape and under 1% in shading.
 
-State: `m340i_v8` drove in game with working headlights, but came apart at the doors and boot after a bump, showed its
-right wheels from behind and lit one dot of its rear lamps (docs/findings.md). `m340i_v9`, built by the steps above,
-passes the offline checks, which flag all of that on v8. It is not tested in game yet.
+State: `m340i_v9` drove in game and dents well, but its wheels flashed between silver and black, showed the Tulip's rims on
+the right, and only its reversing lights lit, as two dots (docs/findings.md). `m340i_v10`, built by the steps above, passes
+the offline checks, which flag all of that on v9. It is not tested in game yet.

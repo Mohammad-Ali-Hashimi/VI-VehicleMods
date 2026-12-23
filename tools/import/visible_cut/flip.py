@@ -17,7 +17,7 @@ outside(~np.char.startswith(B,'door'),30,box=((-.9,.9),(-1.2,1.),(-.25,.9)),up=.
 for e in((-.4,-.2,.68),(.4,-.2,.68),(0,-.9,.7)):
     v=rng.normal(size=(400000,3)); v/=np.linalg.norm(v,axis=1)[:,None]; shoot(A,np.tile(np.array(e,float),(len(v),1)),v)
 print(d,'tris',len(T),'front',(fr>0).sum(),'back only',((bk>2)&(fr<.05*bk)).sum())
-flip=(bk>2)&(fr<.05*bk)
+flip=(bk>2)&(fr<.05*bk)&~np.char.startswith(B,'wheel_') # the right wheels lie the way the left ones do and are turned by the game: seen from behind here
 # whole pieces first, then their unseen neighbours stay as they are
 i=0
 for f in fs:

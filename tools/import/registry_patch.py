@@ -3,8 +3,8 @@
 
 A vehicle archive ends with a resource (hash_286d205ba75accb8 in the muscle one) that lists, per car, how
 large the game draws the wheels and where the lamps' glows sit. The hi and mid models hold no wheels: the
-game draws the donor's from another archive at the wheel bones, sized by this list. A build that brings
-its own wheels makes the donor's thin here, so they vanish inside the new ones.
+game draws the donor's from another archive at the wheel bones, sized by this list. Making them thin
+here (--wheel-width) was meant to hide them inside a build's own wheels, but m340i_v9 still showed them at full width.
 
     python tools/import/registry_patch.py <archive> <registry xml> <car name value>
         [--wheel-width 0.06] [--glows <json: a list of [x, y, z], null keeps one>]

@@ -1320,7 +1320,7 @@ wipers do not move.
 shifts the boot lid; the right wheels show the Tulip's and cut through them when steering; the rear lamps are one small
 dot; the car looks rough.
 
-## 2026-12-23: M340i, fifth build (`m340i_v9`): the damage grid, wheels, lamp sections (not tested in game yet)
+## 2026-12-23: M340i, fifth build (`m340i_v9`): the damage grid, wheels, lamp sections
 
 - **The gap was the moved hinges.** Cells hang on a part's bone at the donor's place, so front doors (15 cm), boot
   (10 cm) and rear doors (4 cm) jumped by what `move_hinges.py` had moved them. Now the front doors keep the BMW's
@@ -1336,3 +1336,31 @@ dot; the car looks rough.
   Displacing the solved grid by a made-up dent draws v8's door gap and boot as in the photos, and leaves v9 whole.
 
 Known limits: as v8's, and the front doors do not dent.
+
+**In game:** loads and drives; doors, boot and paint hold together and dent well. The wheels flash between silver and
+black as they turn, the right ones show the Tulip's rims, and from behind only two red dots light.
+
+## 2026-12-23: M340i, sixth build (`m340i_v10`): wheel tangents, rear lamps (not tested in game yet)
+
+- **The flashing wheels.** Every vertex of a finish has the same texcoords, so the normal map gives the whole wheel one
+  leaning normal, in a tangent frame that was built from a fixed axis: as the wheel turns, all of it swings from facing
+  the light to facing away. **inferred** Stock parts without artwork of their own sit on one plain spot of the
+  texture (0.0025, 0.9935 on the trim texture and 0.0005, 0.9996 on the paint's: tens of thousands of cm2 in every
+  material), **measured**; ours sat on other parts' edges. Now they use that spot, and the wheels' tangents run round
+  the axle in channel 4 and, after the import, in channel 9 (`wheel_tangents.py`).
+- **The Tulip's rims on the right** were our own doing: `flip.py` had turned 15 to 17 of the 24 triangles of the dark
+  disc behind the spokes, since the right wheels lie facing the car in the file. **measured**
+- **The game draws the donor's wheel at full width** whatever `registry_patch.py --wheel-width` wrote. Its sidewall hid
+  the BMW's rim lip and cut the spokes short. **in game** (photos) The build now has no tyre of its own and a rim that
+  stands clear of the donor's.
+- **The red dots were the reversing lights**: they are at the registry's glow points 3 and 4, seen through the red lens.
+  Standing still, the brake button reverses. Their bones had no geometry, and `check_build.py` had only noted it.
+- **Lamps on the boot lid.** All of the Tulip's rear lamps hang on `bumper_r`. `swap_bones.py` now gives `taillight_l`
+  and `brakelight_l` to free bones of the lid and `taillight_r`, `brakelight_r` and both indicators to free bones of the
+  chassis, so the lid's lamps are real lamps and none hangs on a bumper that is no longer there. The bumper's reflectors
+  became the reversing lamps. Each brake lamp has faces on both of its sections, each tail lamp on the middle one.
+- **`check_build.py`** tests second tangents, which way each material of a wheel faces, and that every rear lamp glows.
+  It finds 12 and 24 problems on v9's two near models and none on v10's.
+
+Known limits: as v9's. If the game uses the tail lamps as turn signals, the lid's follow the left one and the fenders'
+the right one.

@@ -24,6 +24,10 @@ bonestyle: bonestyle=<finish>:<src_mesh>.<src_prim>[:<condition>] gives vertices
 look:  look=<finish>:<src_mesh>.<src_prim>:<selector>:<attribute>[,<attribute>...] then takes only the named
        attributes from other source vertices, over the finish's tag= or bonestyle=. For a lamp whose own bone
        has no glowing vertex in this level of detail: its bone's look, but the glowing material.
+uv:    uv=<finish>[,<finish>...]:<u>,<v> puts these finishes' TEXCOORD_0 at one place of the texture, last of all. A finish
+       lies on a single point of the texture, and a stock vertex's own point is often on the painted edge of a part, where
+       the normal map leans: the whole finish then shines from the wrong side, and on a wheel it flashes as it turns
+       (m340i_v9). Stock parts without artwork of their own all sit on one plain spot, on the Tulip near 0.0025,0.9935.
 partbone: partbone=<part>:<bone> binds the vertices tagged "<finish>@<part>" (an opening panel
        cut by tools/research/suzuki_groups.py: door_df, door_pf, door_dr, door_pr, bonnet, boot) to a bone.
 ownuv: ownuv=<mesh>.<prim>:<su>,<sv>,<ou>,<ov> keeps the group's own UV (wrapped into 0..1) in TEXCOORD_0,
@@ -39,8 +43,11 @@ from pathlib import Path
 
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from wheel_tangents import round_the_axle  # noqa: E402
+
 src_dir, stem, groups_dir, out_dir, bone = sys.argv[1:6]
-puts, empties, styles, tag_rules, part_bones, bone_styles, own_uv, looks = {}, set(), {}, {}, {}, {}, {}, {}
+puts, empties, styles, tag_rules, part_bones, bone_styles, own_uv, looks, plain = {}, set(), {}, {}, {}, {}, {}, {}, {}
 for a in sys.argv[6:]:
     if a.startswith("put="):
         where, grp = a[4:].split(":")
@@ -65,6 +72,10 @@ for a in sys.argv[6:]:
         finish, src, rest = a[5:].split(":", 2)
         selector, names = rest.rsplit(":", 1)
         looks[finish] = (*map(int, src.split(".")), selector, names.split(","))
+    elif a.startswith("uv="):
+        names, where = a[3:].split(":")
+        for finish in names.split(","):
+            plain[finish] = np.array([float(x) for x in where.split(",")])
     elif a.startswith("partbone="):
         # partbone=<part>:<bone> binds every vertex tagged "<finish>@<part>" to that bone
         part, b = a[9:].split(":")
@@ -84,7 +95,7 @@ for a in sys.argv[6:]:
 g = json.load(open(f"{src_dir}/{stem}.gltf"))
 buf = bytearray(open(f"{src_dir}/{stem}.bin", "rb").read())
 DT = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32, 5120: np.int8, 5122: np.int16}
-NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 
 joints = [g["nodes"][j].get("name") for j in g["skins"][0]["joints"]]
 # styles are read from the car as it was, not from slots this run has already replaced
@@ -244,9 +255,23 @@ def style_values(sm, sp, selector):
     return out
 
 
-def tangents(n):
+def bone_places():
+    """{joint number: its place in the car's frame}, from the inverse bind matrices"""
+    inverse = read(g["skins"][0]["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
+    return {k: np.linalg.inv(m)[:3, 3] for k, m in enumerate(inverse)}
+
+
+def tangents(n, pos, bones):
     up = np.where(np.abs(n[:, 2:3]) < 0.9, [[0, 0, 1]], [[1, 0, 0]])
     t = np.cross(up, n)
+    # On a wheel they run round the axle, the same for every spoke: with a fixed direction for the whole wheel the light
+    # on it changes as it turns (m340i_v9 went from silver to black). Only where that is the normal's own direction
+    # (the flanks of a spoke) they run along the axle.
+    for k in np.unique(bones):
+        if not joints[k].startswith("wheel_"):
+            continue
+        on = np.flatnonzero(bones == k)
+        t[on] = round_the_axle(n[on], pos[on] - PLACES[k])
     t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-9
     return np.hstack([t, np.ones((len(n), 1))])
 
@@ -263,6 +288,7 @@ def joints_weights(a_j, a_w, n, bones=None, mi=None):
 
 # a group the car has nothing for (no lamp lenses, say) leaves its slot empty
 MODEL_BONES = model_bones()
+PLACES = bone_places()
 for key, grp_name in list(puts.items()):
     if not (Path(groups_dir) / f"{grp_name}.npz").exists():
         print(f"no group {grp_name}: slot {key[0]}.{key[1]} left empty")
@@ -306,6 +332,8 @@ for mi, mesh in enumerate(g["meshes"]):
                         sm, sp, selector, names = looks[finish]
                         values = style_values(sm, sp, selector)
                         overrides.append((mask, {k: values[k] for k in names}))
+                    if finish in plain:
+                        overrides.append((mask, {"TEXCOORD_0": plain[finish]}))
                     if bone_name:
                         bones[mask] = joints.index(bone_name)
                     if rule or bone_name:
@@ -320,7 +348,7 @@ for mi, mesh in enumerate(g["meshes"]):
                 elif name == "NORMAL":
                     arr = nrm / (np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-9)
                 elif name == "TANGENT":
-                    arr = tangents(nrm)
+                    arr = tangents(nrm / (np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-9), pos, bones)
                 elif name.startswith("TEXCOORD_"):
                     arr = np.column_stack([uv[:, 0], 1.0 - uv[:, 1]])  # Blender UV origin is bottom-left
                     arr = np.where(np.abs(arr) > 3.9, arr - np.floor(arr), arr)  # the game stores -4..4
