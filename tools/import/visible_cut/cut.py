@@ -55,15 +55,24 @@ f=em&(tx=='lights_lod0_a')&(cen[:,1]>1); grp[f]='lamps'; fin[f]='lamp'; bone[f]=
 r=(em&np.isin(tx,['lights_lod0_a','lights_red'])&(cen[:,1]<-1.5)); grp[r]='lamps'; fin[r]='lamp'
 kind=np.where(red&((tx=='lights_red')|(np.abs(cen[:,0])<.705)),'brakelight_',np.where(red,'taillight_',np.where(orange,'brakelight_','reversinglight_')))
 bone[r]=kind[r].astype(object)+side[r].astype(object)
+# rear lamps on the fenders: the whole L is the tail lamp, the block above it the brake lamp. The Tulip's lamps have sections
+# (fin lamptail: the middle one, lampbr1 and lampbr2: the brake lamp's two), told apart in transplant.sh
+q=r&red&(cen[:,2]>0)&(PT!='boot'); up=(cen[:,2]>.425)&(np.abs(cen[:,0])<.755)
+bone[q]=np.where(up[q],'brakelight_','taillight_').astype(object)+side[q].astype(object); fin[q]=np.where(up[q],np.where(cen[q,2]>.445,'lampbr1','lampbr2'),'lamptail')
+strip=r&(cen[:,2]<0); fin[strip]='lampbr1'
+q=r&(fin=='lamp')&np.char.startswith(bone.astype(str),'brakelight'); fin[q]='lampbr1'
+BRK=(cen[:,1]<-1.5)&(cen[:,2]>.425)&(np.abs(cen[:,0])<.755)  # the glass over the brake lamp glows with it
 # the amber strips in the headlights are the turn signals
 i_=em&(tx=='lights_lod0_a')&(cen[:,1]>1)&(C[:,0]>.55)&(C[:,2]<.25)&(C[:,1]>.25); bone[i_]='indicator_'+side[i_].astype(object)+'f'
 r=(tx=='lights_red')&(sh=='D963B58B'); grp[r]='lens_r'; fin[r]='lens'; bone[r]='taillight_'+side[r].astype(object)+'_glass'
 grp[glass]='glass'; fin[glass]='glass'
+q=glass&(bone.astype(str)=='steeringwheel'); grp[q]='int'; fin[q]='int'  # the window slot can't hold the steering wheel's bone
 for a,b in (('windscreen','windscreen'),('windscreen_r','windscreen_r')): bone[glass&(BN==a)]=b
 r=glass&(cen[:,1]<-1.5)&~np.isin(BN,['windscreen_r','window_lr','window_rr']); grp[r]='lens_r'; fin[r]='lens'; bone[r]='taillight_'+side[r].astype(object)+'_glass'
 f=glass&(cen[:,1]>1)&(BN!='windscreen'); grp[f]='lens_f'; fin[f]='lens'; bone[f]='headlight_'+side[f].astype(object)+'_glass'
 f=glass&mir; grp[f]='trim'; fin[f]='chrome'; bone[f]=mb[f]
 keep&=~(glass&np.isin(BN,['miscglass','misc_g'])&(np.abs(cen[:,1])<1)&~mir)
+q=(grp=='lens_r')&(PT!='boot')&BRK; bone[q]='brakelight_'+side[q].astype(object)+'_glass'
 # what is on the boot lid goes with the lid: its red lamps glow only if the game lights them there, its lens is red either way
 q=(PT=='boot')&np.isin(grp,['lamps','lens_r'])
 fin[q&(grp=='lamps')]=np.where(np.char.startswith(bone.astype(str),'reversing'),'lampclear','lampred')[q&(grp=='lamps')]
@@ -83,11 +92,17 @@ if far:
     keep&=glass|(ca>np.where(grp=='paint',.035,.02))&(dens[lab]>.12*rate)&np.isin(grp,['paint','trim'])&np.isin(fin,['paint','gloss'])
 keep&=glass|(cv>=np.where((grp=='paint'),40,250))&~((grp=='int')&(ca<.0006)); grp[~keep]=''
 soft=(which=='low')|(grp=='int')|((grp=='trim')&lowimp)
-F=np.where(lowimp|under,3.0,1.0); F[grp=='int']=2.0; F[(grp=='int')&(bone=='steeringwheel')]=.45; F[(grp=='int')&(bone=='Interior')&(cen[:,1]>.25)&(cen[:,2]>.15)&(~lowimp)]=1.1
+F=np.where(lowimp|under,3.0,1.0); F[(grp=='paint')&(F>1)]=5.0; F[grp=='int']=2.0; F[(grp=='int')&(bone=='steeringwheel')]=.45; F[(grp=='int')&(bone=='Interior')&(cen[:,1]>.25)&(cen[:,2]>.15)&(~lowimp)]=1.1
 groups={k:[] for k in ('paint','trim','int','glass','lamps','lens_f','lens_r')}
 print({k:int((grp==k).sum()) for k in groups},'of',n)
 # ---- wheels: the car's own, on the wheel bones
 WB=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'wheels.json')))
+# where to put them: the game turns the right ones about their bone, so there they sit as the left ones do
+WAT={'lf':(-.831934,1.470317),'rf':(.831934,1.470317),'lr':(-.811957,-1.476118),'rr':(.811957,-1.476118)}
+WF=dict(WB)
+for e_ in 'fr':
+    l,r_=WB['wheel_l'+e_],WB['wheel_r'+e_]; WF['wheel_r'+e_]=[WAT['r'+e_][0]+l[0]-WAT['l'+e_][0],WAT['r'+e_][1]-(l[1]-WAT['l'+e_][1]),*r_[2:]]
+print('wheels',WF)
 WG=Glb('wheel.glb'); wh=[]
 for i,p in enumerate(WG.g['meshes'][1]['primitives']):
     a=p['attributes']; wh.append((WG.acc(a['POSITION']).astype(float),WG.acc(a['NORMAL']).astype(float),WG.acc(p['indices']).reshape(-1,3).astype(int)))
@@ -104,7 +119,16 @@ def crease(p,t,ang=62 if which=='low' else 40):
             if k not in key: key[k]=len(P2); P2.append(p[v]); N2.append(m)
             T2[f,c]=key[k]
     return np.array(P2),np.array(N2),T2
-def simp(p,nr,t,e,nw=.004,weld=False):
+def shade(p,n,t,src=[]):
+    """The original car's own normals back on corners that are still its vertices: crease() sees one part at a time, so
+    reflections broke up along the panel edges (v8). Corners that then agree become one."""
+    from scipy.spatial import cKDTree
+    if not src:
+        ok=np.unique(T); src.append((cKDTree(D[ok]),N[ok]/(np.linalg.norm(N[ok],axis=1)[:,None]+1e-12)))
+    tr,sn=src[0]; d,i=tr.query(p,k=24,distance_upper_bound=2e-4); hit=np.isfinite(d); i=np.where(hit,i,0); g=np.where(hit,(sn[i]*n[:,None]).sum(2),-2); b=g.argmax(1); r=np.arange(len(p)); q=g[r,b]>.7
+    n=n.copy(); n[q]=sn[i[r,b]][q]
+    _,f,inv=np.unique(np.hstack([np.round(p,5),np.round(n,2)]),axis=0,return_index=True,return_inverse=True); return p[f],n[f],inv.reshape(-1)[t]
+def simp(p,nr,t,e,nw=.004,weld=False,ang=62 if which=='low' else 40):
     if not len(t): return p[:0],nr[:0],t
     if weld:
         _,f,inv=np.unique(np.round(p[t.reshape(-1)],4),axis=0,return_index=True,return_inverse=True); pp=p[t.reshape(-1)[f]].astype(np.float32); ix=inv.reshape(-1,3); ix=ix[(ix[:,0]!=ix[:,1])&(ix[:,1]!=ix[:,2])&(ix[:,0]!=ix[:,2])]
@@ -113,7 +137,7 @@ def simp(p,nr,t,e,nw=.004,weld=False):
         c=mo.simplify(d,ix,pp,target_index_count=0,target_error=float(e),options=mo.SIMPLIFY_ERROR_ABSOLUTE|mo.SIMPLIFY_PRUNE); ix=d[:c].reshape(-1,3).astype(int)
         q=pp[ix]; ix=ix[np.linalg.norm(np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0]),axis=1)>1e-8]
         if not len(ix): return p[:0],nr[:0],ix
-        u,inv=np.unique(ix.reshape(-1),return_inverse=True); return crease(pp[u].astype(float),inv.reshape(-1,3))
+        u,inv=np.unique(ix.reshape(-1),return_inverse=True); r=crease(pp[u].astype(float),inv.reshape(-1,3),ang); return shade(*r) if which!='low' else r
     k=np.hstack([np.round(p,5),np.round(nr,2)]); _,f,inv=np.unique(k[t.reshape(-1)],axis=0,return_index=True,return_inverse=True)
     ids=t.reshape(-1)[f]; pp=p[ids].astype(np.float32); nn=nr[ids].astype(np.float32); ix=inv.reshape(-1).astype(np.uint32)
     d=np.zeros_like(ix); c=mo.simplify_with_attributes(d,ix,pp,nn,np.array([nw]*3,np.float32),target_index_count=0,target_error=float(e),options=mo.SIMPLIFY_ERROR_ABSOLUTE|mo.SIMPLIFY_PRUNE)
@@ -122,8 +146,8 @@ def simp(p,nr,t,e,nw=.004,weld=False):
 def far_wheels():
     """plain wheels for the far model: tread, sidewall, dark face, ten spokes"""
     r=[]; k=16; a=np.arange(k)*2*np.pi/k
-    for name,(cx,cy,cz,rad) in WB.items():
-        o=-1 if name.startswith('wheel_l') else 1; hw=.177*S*WX; c=np.cos(a);s_=np.sin(a); i=np.arange(k); j=(i+1)%k
+    for name,(cx,cy,cz,rad) in WF.items():
+        o=-1; hw=.177*S*WX; c=np.cos(a);s_=np.sin(a); i=np.arange(k); j=(i+1)%k
         ring=lambda x,q:np.c_[np.full(k,x*o),c*q,s_*q]
         def add(p,n_,t,f):
             p=np.asarray(p,float);n_=np.asarray(n_,float);t=np.array(t,int); q=p[t]; g_=np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0]); bad=(g_*n_[t[:,0]]).sum(1)<0; t[bad]=t[bad][:,::-1]
@@ -137,16 +161,16 @@ def far_wheels():
             d=np.array([0,np.cos(b),np.sin(b)]);w=np.array([0,-np.sin(b),np.cos(b)]); add([d*0-w*.03+[hw*.92*o,0,0],d*0+w*.03+[hw*.92*o,0,0],d*rad*.76+[hw*.97*o,0,0]],ax[:3],[[0,1,2]],'steel')
     return r
 def wheels(et,er):
+    # all four face left (-x): the game turns the ones on the right half way round, as the Tulip's far model shows
     if far: return far_wheels()
     r=[]
-    for name,(cx,cy,cz,rad) in WB.items():
+    for name,(cx,cy,cz,rad) in WF.items():
         for i,(p,nr,t) in enumerate(wh):
             pp,nn,tt=simp(p,nr,t,er if i else et,weld=far)
             k=rad/.334; q=pp*[S,k,k]; q[:,0]*=WX; m=nn/np.array([S*WX,k,k]); m/=np.linalg.norm(m,axis=1)[:,None]+1e-9
-            if name.startswith('wheel_r'): q=q*[-1,-1,1]; m=m*[-1,-1,1]
             r.append((q+[cx,cy,cz],m,tt,('steel' if i else 'tyre')+'@b.'+name))
         if far: continue
-        a=np.linspace(0,2*np.pi,25)[:-1]; o=-1 if name.startswith('wheel_l') else 1 # a dark disc close behind the spokes hides the donor's rim
+        a=np.linspace(0,2*np.pi,25)[:-1]; o=-1 # a dark disc close behind the spokes hides the donor's rim
         x=o*.108*S*WX; ring=np.c_[np.full(24,x),np.cos(a)*.262*rad/.334,np.sin(a)*.262*rad/.334]; q=np.r_[[[x,0,0]],ring]+[cx,cy,cz]
         t=np.array([[0,1+i,1+(i+1)%24] for i in range(24)]); t=t if o>0 else t[:,::-1]
         r.append((q,np.tile([[o,0,0]],(25,1)).astype(float),t,'black@b.'+name))
@@ -166,7 +190,8 @@ def pool(gname,vcap,tcap,extra=None,emin=.0002,emax=.4):
     for it in range(14):
         e=np.sqrt(lo*hi) if it else emin; r=[]
         for tg,f,t,w_ in ch:
-            p,nr,tt=simp(D,N,t,e*f,weld=w_)
+            # a paint normal off by 0.1 counts as 1.5 cm: reflections show it long before the shape does
+            p,nr,tt=simp(D,N,t,e*f,nw={'paint':.15,'trim':.03}.get(gname,.004),weld=w_,ang=60 if gname=='int' else 40)
             if len(tt): r.append((p,nr,tt,tg))
         if extra: r+=extra
         if far and 'trim' in gname:
@@ -182,6 +207,12 @@ def pool(gname,vcap,tcap,extra=None,emin=.0002,emax=.4):
         if ok and it==0: break
     if best is None: raise SystemExit(sorted([(len(x[2]),len(x[0]),x[3]) for x in r])[-12:])
     print(f'{gname}: error {best[0]*1000:.2f} mm, {best[1]}/{vcap} v {best[2]}/{tcap} t'); return best[3]
+def strip_lens():
+    """red glass just behind the third brake lamp in the diffuser"""
+    t=T[strip&keep]
+    if not len(t): return []
+    u,inv=np.unique(t.reshape(-1),return_inverse=True); p=D[u].copy(); c=p.mean(0); p=c+(p-c)*[1.3,1,1.03]+[0,-.004,0]
+    return [(p,np.tile([[0,-1.,0]],(len(p),1)),inv.reshape(-1,3),'lens@b.brakelight_l_glass')]
 def save(name,parts):
     if not parts: return
     pos=np.concatenate([p[0] for p in parts]); nr=np.concatenate([p[1] for p in parts]); o=np.cumsum([0]+[len(p[0]) for p in parts]); idx=np.concatenate([p[2]+k for p,k in zip(parts,o)])
@@ -209,12 +240,22 @@ def fill(parts,slots):
             while len(p[0])>l[1]: p,x=cutp(p,int(len(p[2])*.95)); q.insert(0,x)
         l[1]-=len(p[0]); l[2]-=len(p[2]); l[3].append(p)
     for s,_,_,ps in left: save(s,ps)
-B_=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),f'budget_{which}.json')))
-for gname,slots in B_['groups'].items():
-    k=B_.get('fill',.985); ex=wheels(*B_['wheel']) if 'trim' in gname else None
-    if ex: print('wheels',sum(len(x[0]) for x in ex),sum(len(x[2]) for x in ex))
+B_=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),f'budget_{which}.json'))); spill=[]
+order=sorted(B_['groups'].items(),key=lambda x:x[0]!='int')      # the cabin first: what its slots can't hold goes into the trim's
+for gname,slots in order:
+    k=B_.get('fill',.985); ex=wheels(*B_['wheel'])+spill if 'trim' in gname else strip_lens() if gname=='lens_r' and not far else None
+    if ex: print('wheels and cabin',sum(len(x[0]) for x in ex),sum(len(x[2]) for x in ex))
+    more=B_.get('spill',[0,0]) if gname=='int' else [0,0]
     while True:
-        parts=pool(gname,int(sum(s[1] for s in slots)*k),int(sum(s[2] for s in slots)*k),ex)
+        parts=pool(gname,int((sum(s[1] for s in slots)+more[0])*k),int((sum(s[2] for s in slots)+more[1])*k),ex)
+        if more[0]:
+            # doors and steering wheel stay in the cabin's slots, the fixed cabin is cut by length
+            fixed=[p for p in parts if p[3].endswith('@b.Interior')]; own=[p for p in parts if not p[3].endswith('@b.Interior')]
+            pos=np.concatenate([p[0] for p in fixed]); nr=np.concatenate([p[1] for p in fixed]); of=np.cumsum([0]+[len(p[0]) for p in fixed]); t=np.concatenate([p[2]+q for p,q in zip(fixed,of)])
+            rv=sum(s[1] for s in slots)*k-sum(len(p[0]) for p in own); rt=sum(s[2] for s in slots)*k-sum(len(p[2]) for p in own); n_=int(min(1,rv/len(pos),rt/len(t))*len(t)*.97)
+            keep_,rest=cutp((pos,nr,t,'int@b.Interior'),n_); 
+            while len(keep_[0])>rv: n_=int(n_*.98); keep_,rest=cutp((pos,nr,t,'int@b.Interior'),n_)
+            spill=[rest]; parts=own+[keep_]; print('spilled into the trim',len(rest[0]),len(rest[2]))
         try: fill(parts,[tuple(s) for s in slots]); break
         except SystemExit as x: print(x); k-=.012
 pl=P[T[(BN=='extra_1')]].reshape(-1,3); pl=Q(pl)

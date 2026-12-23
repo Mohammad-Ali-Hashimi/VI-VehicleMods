@@ -61,4 +61,4 @@ def lamps_():
         r.append((P_,np.tile([[0,-1.,0]],(10,1)),tt,'lens@b.taillight_%s_glass'%('l' if sg<0 else 'r')))
     return r
 save('lens',lamps_())
-ps=pool('glass',122,63); save('glass',[(p+n_*.022,n_,t,g_) for p,n_,t,g_ in ps])
+ps=pool('glass',122,63); save('glass',[(p+n_*.022,n_,t,g_ if 'wind' in g_ else 'glass@b.chassis') for p,n_,t,g_ in ps])  # the skin is on the chassis, so are the door windows
