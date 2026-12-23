@@ -103,4 +103,28 @@ cars, `../texture_pack.py`. Without that pack the emblems show scraps of the sto
 `"mesh"` (grilles on the donor's own cut-out grille material, which needs no changed texture). `PLAIN=1` before `cut.py` leaves out everything that
 needs the changed pack; build that one too, as a fallback.
 
-State: `m340i_intruder` passes the offline checks and is not tested in game yet.
+## Another car: `CAR=<car>`
+
+`cut.py` holds the steps that every car shares; `cars/<car>.py` says which part of the source car is what. It is run inside `cut.py`, so it sees
+the triangles as arrays (`T`, `cs` their middles in metres, `BN` bone, `PT` moving part, `tx` texture, `sh` shader, `area`) and fills in
+`grp` (slot group), `fin` (finish), `bone` and `keep`. `cars/m5.py` is a good one to start from. It may also set:
+
+- `PANELS(ax,y,z)`: which triangles are bonnet, bumpers and wings. Every panel gets the damage cells of the stock panel, so it dents and falls
+  off as that one does. A bumper left on the body never falls off.
+- `WHEEL` (parts of the wheel file and their finish) and `WHEEL_R` (its radius), for `rims.py`.
+- `PLATE`: the number plates. They are left out, because the game hangs its own there.
+- `SOFT`: parts so finely modelled that hard edges alone fill a slot, such as a honeycomb grille. They are welded before they are simplified.
+- `ROUGH`: a factor on the allowed error, for parts nobody sees up close (insides of lamps).
+- `ONE_FINISH=True`: one finish per small piece. Trim is gloss outside and black behind it, and every change of finish is a seam that can't be
+  simplified away. It took the M5's trim from 10.4 to 1.4 mm in the mid model, and the Land Cruiser's from 4.7 to 0.5 mm in the near one.
+
+A downloaded car that comes in several fragments (body, wide arches, grille) is put into one file first: `merge_parts.py`.
+`vis.py` works out what can be seen; `PLATES=<bones>` tells it what to look through.
+
+For a new donor, `donors/<car>/bones.json` lists the slots that number their bones in one byte and the bones past 255, which must stay out of
+them. The importer also refuses a bone that no stock part of the same model uses, so door parts go in the slots where the donor has doors.
+
+`glaze.py` gives the windscreens the stock look vertex by vertex: the pane's black edge has a texture spot of its own, and one look for the whole
+pane turns it solid grey. `donor_places.py` moves the seats together with the steering wheel, because the driver is posed by both.
+
+`../build_cars.py <spec.json>` imports every car of one archive into one file, finishes it and checks it. State of each build: `docs/findings.md`.

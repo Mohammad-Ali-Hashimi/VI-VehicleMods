@@ -57,6 +57,10 @@ keep&=glass|(cv>=np.where((grp=='paint'),40,250))&~((grp=='int')&(ca<.0006)); gr
 soft=(which=='low')|(grp=='int')|((grp=='trim')&lowimp)
 # parts so finely modelled that their hard edges alone fill a slot (a car's `SOFT`): welded first, edges found again after
 soft|=np.isin(grp,['trim','lamps'])&globals().get('SOFT',np.zeros(len(T),bool))
+# gloss outside and black behind it, but one finish for a small piece: every change of finish is a seam simplifying can't cross
+if globals().get('ONE_FINISH'):
+    q=(grp=='trim')&np.isin(fin,['gloss','black']); g_=np.bincount(lab,area*(q&(fin=='gloss')),lab.max()+1)[lab]; b_=np.bincount(lab,area*(q&(fin=='black')),lab.max()+1)[lab]
+    q&=(g_+b_<.35); fin[q]=np.where(g_[q]>=b_[q]*.6,'gloss','black')
 F=np.where(lowimp|under,3.0,1.0); F[(grp=='paint')&(F>1)]=5.0; F[grp=='int']=2.0; F[(grp=='int')&(bone=='steeringwheel')]=.45; F[(grp=='int')&(bone=='Interior')&(cen[:,1]>.25)&(cen[:,2]>.15)&(~lowimp)]=1.1
 F=F*globals().get('ROUGH',1.)     # a car's own list of parts that may be coarser
 groups={k:[] for k in ('paint','trim','int','glass','lamps','lens_f','lens_r')}

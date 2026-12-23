@@ -35,3 +35,6 @@ print('reflectors',int(REV.sum()),cs[REV].min(0) if REV.any() else '',cs[REV].ma
 PLATE=has(BN,plates)
 WHEEL=[([4,5,6,10,11],'black'),([13],'steel'),([7],'chrome')]; WHEEL_R=.340
 def PANELS(ax,y,z): return {'bonnet':PT=='bonnet','bumper_f':(BN=='bodyshell_f')|((y>1.95)&(z<.12)&(grp=='trim')&(BN!='lightsolid')),'bumper_r':(y<-1.82)&(z<.26),'wing':(y>.84)&(y<=1.95)&(ax>.6)&(z>-.25)&(z<.55)}
+
+ONE_FINISH=True
+SOFT=np.full(len(T),which=='mid')

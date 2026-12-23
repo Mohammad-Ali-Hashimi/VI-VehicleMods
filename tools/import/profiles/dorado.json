@@ -1,0 +1,21 @@
+{
+  "name": "Dorado (Bravado)",
+  "about": "Donor car: the Bravado Dorado. Used by install and restore only: its cars are built with tools/import/visible_cut (DONOR=donors/dorado) and build_cars.py, not with `import_car.py build`. No other imported car shares this archive so far.",
+  "game": {
+    "title_id": "PPSA38500",
+    "version": "01.002.001"
+  },
+  "archive": {
+    "name": "vehicles_cars_suv.rpf",
+    "app0_path": "data/levels/americas/vehicles/vehicles_cars_suv.rpf",
+    "container": "levels_concat.rpf",
+    "offset": 196731024896,
+    "size": 667338416,
+    "sha256": "29fa6cb49d47878df238e3e1ccf5be98217a7f04707ff2fcffa7457b27a21458"
+  },
+  "fragment": "hash_084ecad4ef4f7cbe",
+  "mid": {
+    "fragment": "hash_60b9849650ea1147"
+  },
+  "bone": "bodyshell"
+}

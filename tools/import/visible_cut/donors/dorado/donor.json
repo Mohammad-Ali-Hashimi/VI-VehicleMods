@@ -22,7 +22,9 @@
   "reversinglight_r_glass": "reversinglight_glass_r",
   "brakelight_m_glass": "brakelight_glass_m",
   "foglight_lf_glass": "foglight_glass_lf",
-  "foglight_rf_glass": "foglight_glass_rf"
+  "foglight_rf_glass": "foglight_glass_rf",
+  "caliper_lr": "camber_lr",
+  "caliper_rr": "camber_rr"
  },
  "wheels": {
   "wheel_lf": [
