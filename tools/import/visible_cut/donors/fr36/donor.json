@@ -362,5 +362,6 @@
    ],
    "fine": 0.6
   }
- ]
+ ],
+ "avoid_order": {"mid trim_a": ["fifo16"]}
 }

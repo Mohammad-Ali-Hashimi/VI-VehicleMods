@@ -1,6 +1,6 @@
 """Cut the source car into slot groups for one donor model (hi, mid or low): only triangles that can be seen,
 simplified to one error per group so detail goes where the shape needs it. Usage: cut.py <hi|mid|low> <out dir>"""
-import sys,json,donor,rims
+import sys,json,donor,rims,multiprocessing
 from src import *
 import meshoptimizer as mo, ctypes as ct
 from meshoptimizer._loader import lib as _l
@@ -267,14 +267,16 @@ def chunks(gname):
             q=(np.isin(grp,gname.split('+')))&(tags==tg)&(soft==w_)
             for f in np.unique(F[q]): r.append((tg,f,T[q&(F==f)],w_))
     return r
+def thinned(a):
+    gname,e,(tg,f,t,w_)=a
+    # a paint normal off by 0.1 counts as 1.5 cm: reflections show it long before the shape does
+    return simp(D,N,t,e*f,nw={'paint':.15,'trim':.03}.get(gname,.004),weld=w_,ang=(60 if which=='hi' else 85) if gname=='int' else 40)+(tg,)
+LAST={}      # a group that is cut again for a little less room starts from the error it had
 def pool(gname,vcap,tcap,extra=None,emin=.0002,emax=.4):
-    ch=chunks(gname); lo,hi=emin,emax; best=None
-    for it in range(14):
-        e=np.sqrt(lo*hi) if it else emin; r=[]
-        for tg,f,t,w_ in ch:
-            # a paint normal off by 0.1 counts as 1.5 cm: reflections show it long before the shape does
-            p,nr,tt=simp(D,N,t,e*f,nw={'paint':.15,'trim':.03}.get(gname,.004),weld=w_,ang=(60 if which=='hi' else 85) if gname=='int' else 40)
-            if len(tt): r.append((p,nr,tt,tg))
+    ch=sorted(chunks(gname),key=lambda c:-len(c[2])); lo=LAST.get(gname,emin); hi=min(emax,lo*1.15) if gname in LAST else emax; best=None; again=gname in LAST
+    for it in range(24):
+        e=(hi if again else emin) if it==0 or (again and best is None) else np.sqrt(lo*hi)
+        with multiprocessing.get_context('fork').Pool(min(4,os.cpu_count() or 1)) as work: r=[x for x in work.map(thinned,[(gname,e,c) for c in ch],1) if len(x[2])]
         if extra: r+=extra
         if far and 'trim' in gname:
             for b_ in np.unique(bone[grp=='glass']):
@@ -285,9 +287,10 @@ def pool(gname,vcap,tcap,extra=None,emin=.0002,emax=.4):
         nv=sum(len(x[0]) for x in r); nt=sum(len(x[2]) for x in r)
         ok=nv<=vcap and nt<=tcap
         if ok: best=(e,nv,nt,r); hi=e
-        else: lo=e
-        if ok and it==0: break
+        else: lo=e; hi=min(emax,e*1.3) if best is None and again else hi
+        if (ok and it==0 and not again) or hi<lo*1.01 or (best is None and e>=emax): break
     if best is None: raise SystemExit(sorted([(len(x[2]),len(x[0]),x[3]) for x in r])[-12:])
+    LAST[gname]=best[0]
     print(f'{gname}: error {best[0]*1000:.2f} mm, {best[1]}/{vcap} v {best[2]}/{tcap} t'); return best[3]
 def strip_lens():
     """red glass just behind the third brake lamp in the diffuser"""
