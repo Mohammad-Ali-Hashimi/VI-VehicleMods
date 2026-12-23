@@ -1,6 +1,6 @@
 """The mid model's second level (from about 30 m): every slot of the first level thinned to its own second-level slot.
 The game changes level model by model, so each model must hold the same parts in both levels, or parts double up or vanish."""
-import sys,json,os,donor; sys.argv=['x','mid','g_l1']
+import sys,json,os,shutil,donor; sys.argv=['x','mid','g_l1']
 src=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'cut.py')).read(); a=src.index("def crease("); b=src.index("def far_wheels("); 
 import numpy as np, meshoptimizer as mo, ctypes as ct
 from meshoptimizer._loader import lib as _l
@@ -10,7 +10,9 @@ _l.meshopt_simplifyWithAttributes.argtypes=[_u,_u,_z,_f,_z,_z,_f,_z,_f,_z,ct.POI
 which='mid'; exec(src[a:b].replace("shade(*r) if which!='low' else r",'r'))
 CAP={'paint':(2999,2726),'paintdoor':(925,682),'trim_a':(7997,5230),'trim_b':(5845,4220),'trimdoor':(2491,1462),'lamps':(446,290),'lens_r':(223,144),'lens_f':(167,127),'glass':(433,266),'int_a':(1600,1011),'int_b':(1794,1360)}
 CAP=donor.pairs(donor.J.get('l1',CAP))
-o='g_l1'; os.makedirs(o,exist_ok=True); [os.remove(f'{o}/{f}') for f in os.listdir(o)]; k=float(os.environ.get('K','.97'))
+o='g_l1'; os.makedirs(o,exist_ok=True); [os.remove(f'{o}/{f}') for f in os.listdir(o)]
+if os.path.exists('g_mid/badge.npz'): shutil.copy('g_mid/badge.npz',o)   # small enough as it is, and it has to keep its UVs
+k=float(os.environ.get('K','.97'))
 for n,(vc_,tc_) in CAP.items():
     z=np.load(f'g_mid/{n}.npz'); P,N,T,tg=z['pos'].astype(float),z['nrm'].astype(float),z['idx'].astype(int),z['tag']; ft=tg[T[:,0]]; lo,hi,best=.0005,.6,None
     kk=json.load(open('l1k.json')).get(n,k) if os.path.exists('l1k.json') else k

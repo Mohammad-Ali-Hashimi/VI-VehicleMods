@@ -27,6 +27,7 @@ def level(src,stem,groups,dst,put,near,ms):
     r+=[f'tag=chrome@b.door_{s}_f:{plastic}' for s in('dside','pside')]
     # plain finishes on plain spots of the texture, a lamp on the middle of the picture of a bulb or an LED
     r+=['uv=gloss,black,steel,chrome,mirror,tyre:0.0010,0.9993','uv=paint:0.0006,0.9997','uv=lamp:0.183,0.365','uv='+','.join([f'led{k:02d}' for k in range(21)]+[f'ledb{k:02d}' for k in range(12)])+':0.7809,0.5311']
+    if 'badge' in put: r+=[f"style={put['badge']}:{plastic}",f"ownuv={put['badge']}:1,1,0,0"]      # badge_atlas.py's map
     run(src,stem,groups,dst,'bodyshell',r)
 h,m,f=(J['models'][k] for k in('hi','mid','far')); st=lambda n:n.split('.')[0]; S=J['slots']
 level(HI,st(h),'g_hi',f'out/{h}',S['hi'],S['hi'],range(3))

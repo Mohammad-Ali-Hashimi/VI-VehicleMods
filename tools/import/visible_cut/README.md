@@ -92,4 +92,9 @@ first), and the scripts read it when `DONOR` names it: `donor.json` (archive mod
 **A lamp made of LEDs** lights section by section: TEXCOORD_3.u is (k+.5)/N, and the registry's glow points carry the same
 number in `w`. The `section=` rule of `transplant_groups.py` writes it.
 
+**Emblems with the donor's own normal map**: `"badge"` in `budget_hi/mid.json` names the slot's group, its room and the box of the map the
+emblem fills (`"texture"`: the emblem's texture in the source, `bmwlogonew` if left out). `cut.py` writes that group with its UVs, `cutl1.py`
+copies it, `transplant_donor.py` puts it in `slots`' `badge`. The map comes from `../badge_atlas.py` and reaches the console in one pack for all
+cars, `../texture_pack.py`. Without that pack the emblems show scraps of the stock lettering, nothing worse.
+
 State: `m340i_intruder` passes the offline checks and is not tested in game yet.
