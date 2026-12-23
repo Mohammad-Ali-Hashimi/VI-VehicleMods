@@ -32,6 +32,7 @@ def level(src,stem,groups,dst,put,near,ms,K):
     r+=[f"tag=chrome@b.door_{s}_f:{K['plastic']}" for s in('dside','pside')]
     # plain finishes on plain spots of the texture, a lamp on the middle of the picture of a bulb or an LED
     r+=['uv=gloss,black,steel,chrome,mirror,tyre:0.0010,0.9993','uv=paint:0.0006,0.9997','uv=lamp:0.183,0.365','uv='+','.join(f'{pre}{k:02d}' for pre,n in LEDS.items() for k in range(n[0]))+':0.7809,0.5311']
+    if 'badge' in put: r+=[f"style={put['badge']}:{K['plastic']}",f"ownuv={put['badge']}:1,1,0,0"]      # badge_atlas.py's map
     run(src,stem,groups,dst,'bodyshell',r); glaze(Looks(src,stem) if put is near else Looks(MID,stem),near['glass'],dst,stem,put['glass'])
 h,m,f=(J['models'][k] for k in('hi','mid','far')); st=lambda n:n.split('.')[0]; S=J['slots']
 K={w:looks(d,st(J['models'][w]),S[w]) for w,d in(('hi',HI),('mid',MID))}; print(json.dumps(K,indent=1))

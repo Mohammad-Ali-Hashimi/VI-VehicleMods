@@ -126,7 +126,8 @@
    "glass": 26736,
    "lamps": 28512,
    "lens_r": 13312,
-   "lens_f": 8288
+   "lens_f": 8288,
+   "badge": 7500
   },
   "mid": {
    "paint": 82528,
@@ -139,7 +140,8 @@
    "glass": 17600,
    "lamps": 11824,
    "lens_r": 7888,
-   "lens_f": 4960
+   "lens_f": 4960,
+   "badge": 4200
   },
   "l1": {
    "paint": 16640,
@@ -152,7 +154,8 @@
    "glass": 3232,
    "lamps": 3712,
    "lens_r": 2608,
-   "lens_f": 848
+   "lens_f": 848,
+   "badge": 4200
   },
   "low": {
    "body": 15680,
@@ -313,7 +316,8 @@
    "glass": "0.13",
    "lamps": "0.2",
    "lens_r": "0.10",
-   "lens_f": "0.12"
+   "lens_f": "0.12",
+   "badge": "1.5"
   },
   "mid": {
    "paint": "1.0",
@@ -326,7 +330,8 @@
    "glass": "0.12",
    "lamps": "0.2",
    "lens_r": "0.9",
-   "lens_f": "0.11"
+   "lens_f": "0.11",
+   "badge": "1.5"
   },
   "l1": {
    "paint": "4.0",
@@ -339,7 +344,8 @@
    "glass": "3.12",
    "lamps": "3.2",
    "lens_r": "3.9",
-   "lens_f": "3.11"
+   "lens_f": "3.11",
+   "badge": "4.5"
   }
  },
  "mirror_strip": {

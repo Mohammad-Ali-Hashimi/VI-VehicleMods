@@ -282,6 +282,24 @@ def tangents(n, pos, bones):
     return np.hstack([t, np.ones((len(n), 1))])
 
 
+def tangents_of_uv(n, pos, idx, uv, other):
+    """Along u, with the sign that makes the bitangent run along v, as on stock badges. `other` where a UV has no area."""
+    t = idx.reshape(-1, 3)
+    e1, e2 = pos[t[:, 1]] - pos[t[:, 0]], pos[t[:, 2]] - pos[t[:, 0]]
+    d1, d2 = uv[t[:, 1]] - uv[t[:, 0]], uv[t[:, 2]] - uv[t[:, 0]]
+    area = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]
+    sign = np.sign(area)[:, None]
+    along_u, along_v = (e1 * d2[:, 1:] - e2 * d1[:, 1:]) * sign, (e2 * d1[:, :1] - e1 * d2[:, :1]) * sign
+    u, v = np.zeros_like(n, dtype=float), np.zeros_like(n, dtype=float)
+    for k in range(3):
+        np.add.at(u, t[:, k], along_u)
+        np.add.at(v, t[:, k], along_v)
+    u -= (u * n).sum(1, keepdims=True) * n
+    long = np.linalg.norm(u, axis=1, keepdims=True)
+    w = np.where((np.cross(n, u) * v).sum(1) < 0, -1.0, 1.0)
+    return np.where(long > 1e-12, np.column_stack([u / (long + 1e-30), w]), other)
+
+
 def joints_weights(a_j, a_w, n, bones=None, mi=None):
     jt = np.zeros((n, NC[g["accessors"][a_j]["type"]]))
     jt[:, 0] = bone_index if bones is None else bones
@@ -372,6 +390,9 @@ for mi, mesh in enumerate(g["meshes"]):
                 for mask, values in overrides:
                     if name in values:
                         arr[mask] = values[name]
+                if name == "TANGENT" and key in own_uv:
+                    arr = tangents_of_uv(nrm / (np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-9), pos, idx,
+                                         np.column_stack([uv[:, 0], 1.0 - uv[:, 1]]) * own_uv[key][:2], arr)
                 if name == "TEXCOORD_0" and key in own_uv:
                     su, sv, ou, ov = own_uv[key]
                     u, v = uv[:, 0] - np.floor(uv[:, 0]), (1.0 - uv[:, 1]) - np.floor(1.0 - uv[:, 1])

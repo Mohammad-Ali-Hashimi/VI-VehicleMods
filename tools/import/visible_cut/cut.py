@@ -148,6 +148,15 @@ def tyre_band(name,bx,cy,cz,rad,x0,x1,ri):
     t=np.concatenate([np.r_[np.c_[i+h*n_,j+h*n_,i+h*n_+n_],np.c_[j+h*n_,j+h*n_+n_,i+h*n_+n_]] for h in range(4)]); p=np.concatenate(P_); m=np.concatenate(nr); m/=np.linalg.norm(m,axis=1)[:,None]
     g_=np.cross(p[t[:,1]]-p[t[:,0]],p[t[:,2]]-p[t[:,0]]); b_=(g_*m[t[:,0]]).sum(1)<0; t[b_]=t[b_][:,::-1]; return [(p,m,t,'tyre@b.'+name)]
 WX=.80
+# ---- the badge slot: the emblems, which keep their UVs on the donor's own badge map, redrawn by badge_atlas.py. box: how much of its
+# width and height the emblem takes. Its vertices hold bone numbers up to 255 only, which the wheels' are past on every donor so far
+BADGE=json.load(open(donor.path(f'budget_{which}.json'))).get('badge'); BADGES=[]
+if BADGE:
+    e_=(tx==BADGE.get('texture','bmwlogonew'))&keep&np.isin(grp,['trim','int']); fin[e_&(grp=='int')]=np.where(lum[e_&(grp=='int')]>.35,'chrome','gloss')
+    for w_ in sorted({(b_,f_) for b_,f_ in zip(bone[e_],fin[e_])}):
+        q=e_&(bone==w_[0])&(fin==w_[1]); u_,iv=np.unique(T[q].reshape(-1),return_inverse=True)
+        BADGES.append((D[u_],N[u_],iv.reshape(-1,3),f'{w_[1]}@b.{w_[0]}',(UV[u_]-np.floor(UV[u_]))*BADGE['box']))
+    grp[e_]=''; print('emblems',[(b[3],len(b[2])) for b in BADGES])
 # ---- simplify a group to its caps
 tags=np.char.add(np.char.add(fin,'@b.'),bone)
 def chunks(gname):
@@ -201,13 +210,13 @@ def backing():
     for q,nn in(([[-.7,y0+.40,-.2],[.7,y0+.40,-.2],[.7,y0+.40,.10],[-.7,y0+.40,.10]],[0,-1.,0]),([[-.66,y1-.34,-.2],[.66,y1-.34,-.2],[.66,y1-.34,.26],[-.66,y1-.34,.26]],[0,1.,0]),([[-.6,.98,.22],[.6,.98,.22],[.6,y1-.34,.22],[-.6,y1-.34,.22]],[0,0,1.])):
         q=np.array(q); t=np.array([[0,1,2],[0,2,3]]); t=t if np.cross(q[1]-q[0],q[2]-q[0])@nn>0 else t[:,::-1]; r.append((q,np.tile([nn],(4,1)),t,'black@b.chassis'))
     return r
-def save(name,parts):
+def save(name,parts,uv=None):
     if not parts: return
     pos=np.concatenate([p[0] for p in parts]); nr=np.concatenate([p[1] for p in parts]); o=np.cumsum([0]+[len(p[0]) for p in parts]); idx=np.concatenate([p[2]+k for p,k in zip(parts,o)])
     tl=sorted({p[3] for p in parts}); tag=np.concatenate([np.full(len(p[0]),tl.index(p[3])) for p in parts])
     nr=nr/(np.linalg.norm(nr,axis=1)[:,None]+1e-9)
     # triangles in a local order, so meshlets are compact
-    np.savez(f'{out}/{name}.npz',pos=pos.astype(np.float32),nrm=nr.astype(np.float32),uv=np.zeros((len(pos),2),np.float32),idx=idx.astype(np.uint32),tag=tag.astype(np.uint8 if len(tl)<256 else np.uint16),tags=np.array(tl))
+    np.savez(f'{out}/{name}.npz',pos=pos.astype(np.float32),nrm=nr.astype(np.float32),uv=np.zeros((len(pos),2),np.float32) if uv is None else uv.astype(np.float32),idx=idx.astype(np.uint32),tag=tag.astype(np.uint8 if len(tl)<256 else np.uint16),tags=np.array(tl))
     print('  ',name,len(pos),len(idx))
 def cutp(p,k):
     """first k triangles (by y) and the rest"""
@@ -215,16 +224,18 @@ def cutp(p,k):
     for s in (o[:k],o[k:]):
         u,inv=np.unique(t[s].reshape(-1),return_inverse=True); r.append((pos[u],nr[u],inv.reshape(-1,3),tg))
     return r
+BONES=json.load(open(donor.path('bones.json'))) if donor.DIR and os.path.exists(donor.path('bones.json')) else {}
 def fill(parts,slots):
     """spread parts over slots [(name,vcap,tcap)], splitting a part where a slot is full"""
     parts=sorted(parts,key=lambda p:-len(p[2])); left=[[s,v,t,[]] for s,v,t in slots]; q=list(parts)
     while q:
         p=q.pop(0); fit=[l for l in left if l[1]>=len(p[0]) and l[2]>=len(p[2])]
         # doors go where the donor has its own: the importer looks a bone up in the masks of the donor's slots
-        door='@b.door_' in p[3]
+        door='@b.door_' in p[3]; big=p[3].partition('@b.')[2] in BONES.get('far_bones',[])
+        if big: fit=[l for l in fit if l[0] not in BONES.get(which,[])]      # these slots number their bones in one byte
         if fit: l=min(fit,key=lambda l:(door!=('door' in l[0] or l[0]=='int_b'),l[2]))
         else:
-            l=max(left,key=lambda l:min(l[1],l[2])); k=int(min(l[1]/len(p[0]),l[2]/len(p[2]))*len(p[2])*.93)
+            l=max([l for l in left if not(big and l[0] in BONES.get(which,[]))],key=lambda l:min(l[1],l[2])); k=int(min(l[1]/len(p[0]),l[2]/len(p[2]))*len(p[2])*.93)
             if k<20: raise SystemExit(f'slots full: {p[3]} {len(p[2])} left')
             p,rest=cutp(p,k); q.insert(0,rest)
             while len(p[0])>l[1]: p,x=cutp(p,int(len(p[2])*.95)); q.insert(0,x)
@@ -248,6 +259,10 @@ for gname,slots in order:
             spill=[rest]; parts=own+[keep_]; print('spilled into the trim',len(rest[0]),len(rest[2]))
         try: fill(parts,[tuple(s) for s in slots]); break
         except SystemExit as x: print(x); k-=.012
+if BADGE:   # Blender's v, up, as in every group
+    uv=np.concatenate([b[4] for b in BADGES]); nv,nt=len(uv),sum(len(b[2]) for b in BADGES)
+    if nv>BADGE['slot'][1] or nt>BADGE['slot'][2]: raise SystemExit(f"badge slot full: {nv} v {nt} t, room for {BADGE['slot'][1:]}")
+    save(BADGE['slot'][0],[b[:4] for b in BADGES],np.c_[uv[:,0],1-uv[:,1]])
 pl=P[T[PLATE]].reshape(-1,3); pl=Q(pl)
 json.dump({'plate_r':[0.0,float(pl[:,1].min()),float((pl[:,2].min()+pl[:,2].max())/2)],'body_rear_y':float(D[T[keep]][:,:,1].min()),
  'hinges':{k:Q(JP[k]).tolist() for k in('door_dside_f','door_pside_f','door_dside_r','door_pside_r','boot','steeringwheel') if k in JP},'lamps':{k:Q(JP[k]).tolist() for k in JP if 'light' in k},'marks':{k:Q(JP[k]).tolist() for k in JP if k.startswith(('exhaust','handle_','seat_'))}},open(f'{out}/anchors.json','w'),indent=1)

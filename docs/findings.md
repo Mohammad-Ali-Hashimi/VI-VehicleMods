@@ -1426,3 +1426,26 @@ solid behind the spokes, and the plate light is a hard spot.
   keeping its own UVs (`ownuv=`). How much fits depends on the pair's size, which only the pack tells.
 - Not known: whether the paint's normal map, which is shared, can be pointed at the private one by changing the key in
   the model's material. Never write over a shared texture: it changes every car that uses it.
+
+## Which textures are a car's own (2026-12-23, read from files; the patched pack is not tested in game yet)
+
+- **measured** `ttdb_vehicles.ttpf` holds 776 textures. The models of the 14 car archives name 393 of them; the other 383 may belong to
+  trucks and vans, which were not searched, so they are not free. `ttpf replace '#703'` changed one block of 0.35 MB and nothing else.
+- Textures that only one of the cars we replace names (number in the pack, key, size, format):
+
+| Car | Color | Normal map | Badge geometry, hi model |
+|---|---|---|---|
+| Intruder | none (shared `791610A0630895EB`) | 703 `E9FA232CB9475BF9` 512x512 BC5 | 1.5, 2.3 |
+| Intruder, key logo, cut out by alpha | 367 `81550270D680B0EB` 256x128 BC7 | 47 `0F951109D41AB117` 256x128 BC5 | 2.10 (8 vertices) |
+| V-STR | 649 `D835D0C9840C3DF4` 512x256 BC1 | 433 `95361FF96F943A5A` 512x256 BC5 | 1.3, 2.2 (1.5 and 2.6 without the color) |
+| FR36 | 666 `DBCFA8D3296EA021` 512x512 BC7 | 127 `2B412DD462C25CAB` 512x512 BC5 | 1.2, 2.2 |
+| Dorado | 173 `3BDAF42AB0F62775` 512x512 BC1 | 66 `163910EDF2DE41AB` 512x512 BC5 | 1.5, 2.5 (0.2, 1.2 and 2.2 without the color) |
+| '72 Tulip | 769 `FF02811CDB0B9317` 1024x512 BC7 | 578 `C03C89519A1EE1BF` 1024x512 BC5 | 0.2, 1.2 |
+
+  The Dominator Classic shares its badges with the Dominator Buggy; only sheets for dirt and the cabin are its own.
+- **measured** The badge material is the body's (`4AA38282`) with another normal map in slots 13 and, on some, 21. The map is read with
+  TEXCOORD_0; the tangent runs along u, and its sign makes the bitangent run along v, down the image. x is right and y down, 0.5 flat:
+  raised letters have low green on their upper edges and low red on their left ones. `transplant_groups.py ownuv=` now makes such tangents.
+- **A badge slot takes no wheels.** Its bone numbers are bytes, and the front wheels' bones are past 255 on the Intruder, V-STR and Dorado
+  (`channel 20 is not written`). So the emblem goes there, and brake discs keep a plain finish.
+- `badge_atlas.py` draws the emblem's normal map, `texture_pack.py` installs the pack and takes it off again.
