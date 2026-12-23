@@ -12,7 +12,9 @@ first bone keeps its place under the second's name, so the physics that hang on 
 children stay with the old one (a lamp's `_glass`, bound to its own place), and the second must have none. The
 names are swapped everywhere the file holds them: bone record (hash at +0x1C, name pointer +0x30, tag
 +0x4A), the hash map at skeleton +0x20, the w of the second table of locals (+0x38, move_hinges.py), and
-the physics groups, whose hash at +0x08 must be that of the bone they name at +0x10."""
+the physics groups, whose hash at +0x08 must be that of the bone they name at +0x10.
+
+Not for lamps: a lamp whose name moved goes dark in the game, all but its glow point."""
 import struct
 import sys
 

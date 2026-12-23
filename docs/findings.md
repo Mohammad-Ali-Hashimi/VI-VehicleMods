@@ -1353,7 +1353,7 @@ Known limits: as v8's, and the front doors do not dent.
 **In game:** loads and drives; doors, boot and paint hold together and dent well. The wheels flash between silver and
 black as they turn, the right ones show the Tulip's rims, and from behind only two red dots light.
 
-## 2026-12-23: M340i, sixth build (`m340i_v10`): wheel tangents, rear lamps (not tested in game yet)
+## 2026-12-23: M340i, sixth build (`m340i_v10`): wheel tangents, rear lamps
 
 - **The flashing wheels.** Every vertex of a finish has the same texcoords, so the normal map gives the whole wheel one
   leaning normal, in a tangent frame that was built from a fixed axis: as the wheel turns, all of it swings from facing
@@ -1377,3 +1377,37 @@ black as they turn, the right ones show the Tulip's rims, and from behind only t
 
 Known limits: as v9's. If the game uses the tail lamps as turn signals, the lid's follow the left one and the fenders'
 the right one.
+
+**In game:** the wheels keep their color at every angle and both sides show the BMW's rims; the plate stays on the lid;
+headlights and reversing lamps light over their whole surface. Tail, brake and turn lamps are dots again, the wheels look
+solid behind the spokes, and the plate light is a hard spot.
+
+## 2026-12-23: M340i, seventh build (`m340i_v11`): lamps back on their bones, open wheels (not tested in game yet)
+
+- **Swapped lamps go dark.** The lamps that were dots are exactly those whose names `swap_bones.py` had moved; every lamp
+  on its own bone glows, in v10 and in the photos of v8 and v9. **in game** The light goes by the bone's index
+  (**inferred**). All lamps are back on the donor's bones, the lid's strips included, so with the lid open they stay
+  where the closed lid was. `check_build.py` now fails a build with a moved lamp bone.
+- That only the middle section of a lamp lights, as v9's and v10's notes assumed, was wrong.
+- **Open wheels.** Behind the spokes there was only a dark disc. In front of it now sit a brake disc on the wheel's bone
+  and the car's own caliper on `caliper_*`, which does not turn with the wheel.
+- **Plate light.** Its glow point lay 7 cm above the plate's middle, on the plate's very edge. The donor's is 9 cm above
+  and a little away from the plate; it now sits 10 cm above and 4 cm out.
+
+## Can an import carry its own textures? (2026-12-23, read from files, not run on 12.70)
+
+- **No signed table is involved.** The texture packs are loose files under `data/ttdb`, not entries of an archive. On the
+  PS5 a pack is a bare `ETPF` file: a directory and the tiled pixels, no row table and no checksum that openrage's
+  reader knows of. `ttpf replace` writes a 2D texture over its own bytes, so the size stays and ampr_emu's index, which
+  already lists `/app0/data/ttdb/vehicles/ttdb_vehicles.ttpf`, stays as well. It is the backport route of the car
+  archives, and the Coquette's roundel (2026-12-17) came through it. Still to be seen on a 12.70 console.
+- **A PS5 pack takes only the same size, format and mips.** openrage refuses anything else there.
+- **What a car has to itself.** Over the muscle archive's models (1,158 names, 144 textures), most textures are shared
+  by many cars, but the '72 Tulip has a pair no other model of the archive names: `hash_FF02811CDB0B9317`
+  (`texture_slot_0` and `_8`, color) and `hash_C03C89519A1EE1BF` (`texture_slot_13` and `_21`, by its place the normal
+  map). They are on its badge material, shader `4AA38282`, geometries 0.2 and 1.2 of the hi and mid models. Pixels put
+  there show on that car alone, as far as this archive goes; the other car archives were not searched.
+- So the plan: pack the import's badges, grille and trim detail into that pair, with geometry on the badge material
+  keeping its own UVs (`ownuv=`). How much fits depends on the pair's size, which only the pack tells.
+- Not known: whether the paint's normal map, which is shared, can be pointed at the private one by changing the key in
+  the model's material. Never write over a shared texture: it changes every car that uses it.

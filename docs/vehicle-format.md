@@ -194,15 +194,17 @@ There are two forms, chosen by bit 15 of lane 0. **measured**
   while other cars' lit, and with 23 (`m340i_v8`) headlights and indicators lit. **in game**
 - **A lamp has sections.** The last texcoord (channel 31) of a lamp vertex holds the middle of its section in u: 0.17,
   0.5 and 0.83 on the Tulip's tail lamps, 0.25 and 0.75 on its brake lamps, 0.5 on single lamps. A corona's w holds the
-  same number. **measured** On `m340i_v8` tail lamps wholly on 0.83 stayed dark and only the corona with 0.5 showed.
-  **in game** That the middle section is the one that lights is **inferred**.
+  same number. **measured** Every section lights: tail lamps on 0.83 (`m340i_v8`) and 0.5 and brake lamps on
+  0.25 and 0.75 (`m340i_v9`) all glow in the photos. **in game**
 - Lamp shader `03B27476` (housings and emitters) and lens shader `389206D1` (lamp glass); each lamp has
   its own `<lamp>` and `<lamp>_glass` bones. **measured**
 - Coronas (the glow sprites) come from the registry's `coronaPositions`, mapped to lamp bones by
   `coronaLUT`, at the stock car's lamp positions. **measured**; that a new body keeps the old glow points
   is **inferred**. A lamp bone with a glow point and no geometry shows as a dot: `m340i_v9`'s reversing lights. **in game**
-- A lamp can hang on another part than the donor's: it has no physics of its own, so `swap_bones.py` can give its name
-  to a free leaf bone there. **not tested in game yet** (`m340i_v10`)
+- **A lamp must stay on the donor's own lamp bone.** On `m340i_v10` `swap_bones.py` had given the tail, brake and indicator
+  names to other bones: all of those went dark but for their coronas, while the headlights and reversing lamps, on their own
+  bones, lit over their whole surface. **in game** So the material's light goes by the bone's index, not its name
+  (**inferred**), and a lamp on the boot lid of a car whose donor has none there can't open with the lid.
 
 ## 10. Bounds and LOD
 

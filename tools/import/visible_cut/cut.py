@@ -125,8 +125,9 @@ def far_wheels():
     return r
 # The game draws the donor's own wheels at these bones too, and nothing in the registry has made them go. So its tyre is the
 # tyre: no tyre of the car's own, and the rim is moved out until its lip (LIP from the bone) stands clear of that tyre's side
-# (bulges to about -.135). A dark disc behind the spokes hides the donor's rim.
-LIP=-.141
+# (bulges to about -.135). A dark disc behind the spokes hides the donor's rim, and in front of it sit a brake disc, turning with
+# the wheel, and the car's caliper, on the caliper's bone, so that the wheel looks open (v10's looked solid).
+LIP=-.141; CAL=.108
 def wheels(et,er):
     # all four face left (-x): the game turns the ones on the right half way round, as the Tulip's far model shows
     if far: return far_wheels()
@@ -140,6 +141,15 @@ def wheels(et,er):
         r.append((q+[cx,cy,cz],m,tt,'steel@b.'+name))
         a=np.linspace(0,2*np.pi,49)[:-1]; ring=np.c_[np.full(48,dx),np.cos(a)*.258*k,np.sin(a)*.258*k]; q=np.r_[[[dx,0,0]],ring]+[cx,cy,cz]
         r.append((q,np.tile([[-1.,0,0]],(49,1)),np.array([[0,1+(i+1)%48,1+i] for i in range(48)]),'black@b.'+name))
+        n_=36; a=np.arange(n_)*2*np.pi/n_; ro=[np.c_[np.full(n_,dx-d_),np.cos(a)*r_*k,np.sin(a)*r_*k]+[cx,cy,cz] for r_,d_ in((.187,.001),(.187,.006),(.112,.006),(.112,.010),(.075,.013))]
+        i=np.arange(n_); j=(i+1)%n_; out_n=np.c_[np.zeros(n_),np.cos(a),np.sin(a)]; ax=np.tile([[-1.,0,0]],(n_,1)); quad=np.r_[np.c_[i,i+n_,j],np.c_[j,i+n_,j+n_]]
+        for u_,v_,nn_ in((0,1,out_n),(1,2,ax),(3,4,ax)):
+            q=np.r_[ro[u_],ro[v_]]; t_=quad.copy(); e_=np.cross(q[t_[:,1]]-q[t_[:,0]],q[t_[:,2]]-q[t_[:,0]]); w_=(e_*np.r_[nn_,nn_][t_[:,0]]).sum(1)<0; t_[w_]=t_[w_][:,::-1]
+            r.append((q,np.r_[nn_,nn_],t_,('steel' if u_<3 else 'black')+'@b.'+name))
+        # the caliper does not turn and is not turned round by the game: it keeps its own side
+        sg=np.sign(bx); hb='hub_'+name[-2:]; tc=T[BN==hb]; u_,iv=np.unique(tc.reshape(-1),return_inverse=True); q=(D[u_]-Q(JP[name]))*[1,k,k]; q[:,0]+=sg*CAL-(q[:,0].max() if sg>0 else q[:,0].min()); m=iv.reshape(-1,3)
+        qf=q[m]; m=m[(np.abs(qf[:,:,0]).max(1)>-dx)]; pp2,nn2,m=simp(q,N[u_],m,er*1.5,weld=True)
+        r.append((pp2+[bx,cy,cz],nn2,m,'gloss@b.caliper_'+name[-2:])); print(name,'caliper',len(m),(pp2.min(0)).round(3),(pp2.max(0)).round(3))
         print(name,'steel',len(pp),len(tt),'x from the bone',round(cx-bx+pp[:,0].min()*S*WX,3),'disc',round(cx-bx+dx,3))
     return r
 def rims(e):
