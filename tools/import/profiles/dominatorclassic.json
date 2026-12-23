@@ -1,0 +1,21 @@
+{
+  "name": "Dominator Classic (Vapid)",
+  "about": "Donor car: the Vapid Dominator Classic. Used by install and restore only: its cars are built with tools/import/visible_cut (DONOR=donors/dominatorclassic) and build_cars.py, not with `import_car.py build`. The '72 Tulip shares this archive, so both go into one patched copy.",
+  "game": {
+    "title_id": "PPSA38500",
+    "version": "01.002.001"
+  },
+  "archive": {
+    "name": "vehicles_cars_muscle.rpf",
+    "app0_path": "data/levels/americas/vehicles/vehicles_cars_muscle.rpf",
+    "container": "levels_concat.rpf",
+    "offset": 192625288592,
+    "size": 825162848,
+    "sha256": "3a50382dcce2d335d11caaa900d8a2e336b8d883a5f6eed1f3279560b6f29561"
+  },
+  "fragment": "hash_bf0f3cd3cd6374a9",
+  "mid": {
+    "fragment": "hash_b8f9a188a1bc6489"
+  },
+  "bone": "bodyshell"
+}

@@ -143,6 +143,9 @@ There are two forms, chosen by bit 15 of lane 0. **measured**
 - **An undented car goes by the blend index, a dented one by channel 33.** On `m340i_v7`, door and boot vertices in
   other parts' cells, and wheels in cells, stayed behind their part in the photos of a dented car: shards at the open
   door, a painted lid that stayed shut, a second wheel. **inferred** from the photos; `fix_cells.py` gives each part its own cells and `check_build.py` tests it.
+- **Bumpers, wings, bonnet and boot have cells of their own as well.** On the Intruder a bumper cut as body trim, in the body's cells, took no
+  damage and never came off, and lamps on the lid stayed on the body when it opened. **in game** (`m340i_intruder`) With the panel's own bone and
+  cells it follows the panel's rule offline; not tested in game yet.
 - A vertex in another part's cell still follows its own bone on an undented car: test A moved the stock Tulip's driver-door vertices into a body cell and the door opened normally. **in game** Our builds' mixed cells (40% of
   M3 door vertices in body cells) are not why the M3's doors failed. **inferred**
 
@@ -187,6 +190,10 @@ There are two forms, chosen by bit 15 of lane 0. **measured**
 - New glass outside a window's plane or map is not covered by the window's damage map. What the game
   draws for such glass is not known; the shattered look in our builds may be this. **unknown**
 
+- **A windscreen's look changes over the pane.** The black edge and the clear middle differ in vertex colour and texture coordinates. One look for
+  the whole pane drew it solid grey from the front. **in game** (`m340i_intruder`) `glaze.py` copies the look per vertex from the nearest stock spot.
+- The driver sits by the `seat_*` bones and holds the `steeringwheel` bone. Moving only the wheel put a hand through the roof. **in game**
+
 ## 9. Lamps
 
 - A lamp lights by its bone (`headlight_l`, `indicator_lf`, ...) **and its material**: in all 16 cars of the archive the
@@ -201,6 +208,9 @@ There are two forms, chosen by bit 15 of lane 0. **measured**
 - Coronas (the glow sprites) come from the registry's `coronaPositions`, mapped to lamp bones by
   `coronaLUT`, at the stock car's lamp positions. **measured**; that a new body keeps the old glow points
   is **inferred**. A lamp bone with a glow point and no geometry shows as a dot: `m340i_v9`'s reversing lights. **in game**
+- A lamp's entry in `coronaLUT` is: low 16 bits the first corona, next 16 the count, and bit 34 set where a lamp has more than about 20 sections
+  (the V-STR's tail lamps have 141, its rear indicators 98). **measured**
+- The V-STR and the Dominator Classic have no lamp bone that opens with the boot; the FR36 and the Dorado have `brakelight_m` there. **measured**
 - **A lamp must stay on the donor's own lamp bone.** On `m340i_v10` `swap_bones.py` had given the tail, brake and indicator
   names to other bones: all of those went dark but for their coronas, while the headlights and reversing lamps, on their own
   bones, lit over their whole surface. **in game** So the material's light goes by the bone's index, not its name

@@ -1464,3 +1464,17 @@ solid behind the spokes, and the plate light is a hard spot.
 - Texture numbers are finest near 0, so a repeating part's UVs are moved by whole tiles to lie round it.
 - `PLAIN=1 cut.py` leaves out the emblem and screen slots, for a build that does not need the changed pack.
 - The material's `texture_slot_0` is a color where the texture is sRGB (badges, decals) and a packed mask where it is not (grille).
+
+## 2026-12-23: four more cars (not tested in game yet)
+
+| Archive | Stock car | Import | Build |
+|---|---|---|---|
+| sedan | Intruder, V-STR | BMW M340i, BMW M5 2021 | `sedan_bmws` |
+| coupe | FR36 | BMW M8 Mansory | `m8_fr36` |
+| suv | Dorado | Toyota Land Cruiser 200 | `toyota_dorado` |
+| muscle | Dominator Classic | BMW M4 G82 | `m4_dominator` |
+
+- The console uses one patched copy per archive, so the two sedans are in one file, and the '72 Tulip is stock again in the M4's.
+- On the V-STR and the Dominator Classic the lamps on the boot lid are red glass without light: the donor has no lamp that opens with the lid.
+- **A false pointer.** openrage refused to write the FR36 because "another object's pointer aims into the buffer's bytes". The eight bytes were a
+  name's hash followed by zeros. Real pointers are multiples of 8, so patch 0012 counts only those.

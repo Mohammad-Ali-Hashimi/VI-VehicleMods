@@ -38,3 +38,5 @@ keep&=~(glass&~v&(cs[:,1]>=-1.2)&(cs[:,1]<=1))
 PLATE=(sh=='8A7A2BEF')&(cs[:,1]<0)
 WHEEL=[([0],'black'),([1],'steel')]; WHEEL_R=.417
 def PANELS(ax,y,z): return {'bonnet':PT=='bonnet','bumper_f':(BN=='bumper_f')|((y>1.95)&(z<.10)&(grp=='trim')&(BN!='chassis')),'bumper_r':BN=='bumper_r','wing':(y>.84)&(y<=2.0)&(ax>.66)&(z>-.30)&(z<.60)}
+ONE_FINISH=True
+SOFT=has(BN,['bumper_f','bumper_r','boot','fari.001'])&has(tx,['black','vehicle_generic_detail2'])|(which=='mid')     # honeycomb grilles, modelled hole by hole

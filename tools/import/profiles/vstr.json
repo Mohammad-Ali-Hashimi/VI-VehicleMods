@@ -1,0 +1,21 @@
+{
+  "name": "V-STR (Albany)",
+  "about": "Donor car: the Albany V-STR. Used by install and restore only: its cars are built with tools/import/visible_cut (DONOR=donors/vstr) and build_cars.py, not with `import_car.py build`. The Intruder shares this archive, so both go into one patched copy.",
+  "game": {
+    "title_id": "PPSA38500",
+    "version": "01.002.001"
+  },
+  "archive": {
+    "name": "vehicles_cars_sedan.rpf",
+    "app0_path": "data/levels/americas/vehicles/vehicles_cars_sedan.rpf",
+    "container": "levels_concat.rpf",
+    "offset": 195211042528,
+    "size": 879892080,
+    "sha256": "17ec41e75b1bec4b21fa940887c0c197e220ba46408a89b6f2d6d3f783550414"
+  },
+  "fragment": "hash_7e11205ba517be12",
+  "mid": {
+    "fragment": "hash_06cd3e43f799b66f"
+  },
+  "bone": "bodyshell"
+}

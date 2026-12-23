@@ -1,0 +1,21 @@
+{
+  "name": "FR36 (Fathom)",
+  "about": "Donor car: the Fathom FR36. Used by install and restore only: its cars are built with tools/import/visible_cut (DONOR=donors/fr36) and build_cars.py, not with `import_car.py build`. No other imported car shares this archive so far.",
+  "game": {
+    "title_id": "PPSA38500",
+    "version": "01.002.001"
+  },
+  "archive": {
+    "name": "vehicles_cars_coupe.rpf",
+    "app0_path": "data/levels/americas/vehicles/vehicles_cars_coupe.rpf",
+    "container": "levels_concat.rpf",
+    "offset": 191955340960,
+    "size": 312258096,
+    "sha256": "bf12db3f28bf087c9cd7894469f5c7905b2f98e813f04796d47deb0cbc2cb90c"
+  },
+  "fragment": "hash_de746d2e32ca9db6",
+  "mid": {
+    "fragment": "hash_978e3a130cca9533"
+  },
+  "bone": "bodyshell"
+}
