@@ -170,6 +170,19 @@ A car can be built for several donors; each build goes to `game/custom/<car>/out
 Asterope GZ and the Bogan are in the same archive, so only one of them can be replaced at a time.
 `VIMOD_DONOR` in `vimod.env` changes the default.
 
+## Measuring the stock cars
+
+To see which stock car suits an import, copy the game's car archives and measure them:
+
+```sh
+python tools/import/copy_cars.py --list    # what there is and how big, copies no cars
+python tools/import/copy_cars.py           # only reads from the console; run again to carry on
+python tools/research/measure_cars.py      # room, doors, wheelbase and size of every car
+```
+
+Pickups, vans, trucks and work vehicles are left out. Leave the game paused at the main menu while it copies.
+The measurements go to `game/research/cars.json`; `measure_cars.py --show` prints them again.
+
 ## Other donor cars
 
 The donor is a profile: [tools/import/profiles/tulip.json](../tools/import/profiles/tulip.json).
