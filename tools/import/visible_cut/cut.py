@@ -14,8 +14,9 @@ W=lambda k:V[k]
 sh=np.array(SHD)[PR]; tx=np.array(TEXN)[PR].astype(str); prim=PR
 # ---- frame
 A=G.acc(g['skins'][0]['inverseBindMatrices']).reshape(-1,4,4).transpose(0,2,1); JP={nm[k]:np.linalg.inv(m)[:3,3] for k,m in zip(sk,A)}
-fr=(JP['wheel_lf']+JP['wheel_rf'])/2; re_=(JP['wheel_lr']+JP['wheel_rr'])/2; S=2.946/(fr[1]-re_[1]); sc=(fr+re_)/2; dc=np.array([0,-.003,-.0525])
+fr=(JP['wheel_lf']+JP['wheel_rf'])/2; re_=(JP['wheel_lr']+JP['wheel_rr'])/2; S=donor.J.get('wheelbase',2.946)/(fr[1]-re_[1]); sc=(fr+re_)/2; dc=np.array([0,-.003,-.0525])
 sc[0]=0; Q=lambda p:(p-sc)*S+dc
+SX=np.array([donor.J.get('sx',1.),1,1]); Q0=Q; Q=lambda p:Q0(p)*SX; N=N/SX; N/=np.linalg.norm(N,axis=1)[:,None]+1e-12   # a car too wide for the donor is made narrower
 D=Q(P); cen=D[T].mean(1); fn=np.cross(D[T[:,1]]-D[T[:,0]],D[T[:,2]]-D[T[:,0]]); area=np.linalg.norm(fn,axis=1)/2
 # ---- what is seen
 seen=W('out')>0; far=which=='low'
@@ -26,62 +27,20 @@ weld=np.unique(np.round(P,4),axis=0,return_inverse=True)[1].reshape(-1); TW=weld
 if not far: # one ring more, so no pinholes are left between seen triangles
     for _ in range(1):
         v=np.zeros(weld.max()+1,bool); v[TW[seen]]=1; k=v[TW].sum(1)>=2; seen|=k
-decal=sh=='FFE6FBEA'; drop=decal|np.char.startswith(BN,'hub_')|(BN=='extra_1')|np.isin(BN,['misc_o','misc_p','misc_u','misc_z'])|np.isin(tx,['b20','RAZIK_EXTRA','snowperf'])
-keep=seen&~drop&(area>1e-9)
-side=np.where(cen[:,0]<0,'l','r'); dp=np.where(cen[:,0]<0,'dside','pside')
-n=len(T); grp=np.full(n,'',object); fin=np.full(n,'black',object); bone=np.full(n,'bodyshell',object)
-isdoor=np.char.startswith(PT,'door_'); bone[isdoor]=PT[isdoor]; bone[PT=='boot']='boot'
-lum=C.mean(1); red=(C[:,0]>.25)&(C[:,0]>2.2*C[:,1]); orange=(C[:,0]>.4)&(C[:,1]>.3*C[:,0])&(C[:,2]<.6*C[:,1])
-paint=sh=='F9FB7331'; glass=sh=='7C98D207'; em=np.isin(sh,['E515A6E7'])
-# mirrors hang on the steering bone or the glass bones in this car: put them on their door
-mir=(np.abs(cen[:,0])>.84)&(cen[:,1]>.15)&(cen[:,1]<.85)&(cen[:,2]>.42)&~np.isin(PT,['bonnet'])
-mb=np.array(['door_dside_f','door_pside_f'],object)[(cen[:,0]>0).astype(int)]
-bone[mir]=mb[mir]
-INT={'leather','leather_black','carpetblk','alcsn','grille6_diff','speakersd','harmankardonlg','dashboardtrk','midtrkscrn','aclow','mbelts','belt','beltunder','script_rt_dials_race','bmw_3_20_knopki','slip','rgbab60000ff'}
-box=(np.abs(cen[:,0])<.80)&(cen[:,1]>-1.75)&(cen[:,1]<.95)&(cen[:,2]>-.2)
-inter=(np.isin(tx,list(INT))&(cen[:,1]<1)&(cen[:,1]>-2.3))|(~paint&~glass&np.isin(BN,['misc_i','misc_j','dials','steeringwheel'])&box)|(~paint&~glass&box&(W('glass')==0))
-inter&=~mir
-sw=(BN=='misc_f')&~mir&(np.linalg.norm(cen-Q(JP['steeringwheel']),axis=1)<.32)
-grp[:]='trim'
-out_=W('out')>0
-fin[(out_)&(cen[:,2]>-.12)]='gloss'
-fin[np.isin(tx,['7','27','bronze','exhpipedown'])]='steel'
-fin[np.isin(tx,['bmwlogonew'])&(lum>.35)]='chrome'
-fin[(BN=='misclights')&(tx=='7')]='chrome'
-grp[inter]='int'; fin[inter]='int'; m=inter&~isdoor; bone[m]='Interior'; bone[sw]='steeringwheel'; grp[sw]='int'; fin[sw]='int'
-grp[paint]='paint'; fin[paint]='paint'
-m=em&~inter; grp[m]='trim'; fin[m]='chrome'
-f=em&(tx=='lights_lod0_a')&(cen[:,1]>1); grp[f]='lamps'; fin[f]='lamp'; bone[f]='headlight_'+side[f].astype(object)
-r=(em&np.isin(tx,['lights_lod0_a','lights_red'])&(cen[:,1]<-1.5)); grp[r]='lamps'; fin[r]='lamp'
-kind=np.where(red&((tx=='lights_red')|(np.abs(cen[:,0])<.705)),'brakelight_',np.where(red,'taillight_',np.where(orange,'brakelight_','reversinglight_')))
-bone[r]=kind[r].astype(object)+side[r].astype(object)
-# Rear lamps. The Tulip's all hang on its bumper; here they are on the lid and the fenders. swap_bones.py gives the lamp's
-# name to a free bone of the right parent later, so the geometry goes on that bone now: the scales are the tail lamp,
-# the bars above them the brake lamp. Sections (fin lamptail: the middle one, lampbr1 and lampbr2: the brake lamp's two) are told
-# apart in transplant.sh
-SWAP={'taillight_l':'boot_latch','brakelight_l':'mod_spoiler_attach','taillight_r':'neon_b','brakelight_r':'neon_f','indicator_lf':'neon_l','indicator_rf':'neon_r'}
-lid=PT=='boot'; bars=np.where(lid,cen[:,2]>.418,(cen[:,2]>.425)&(np.abs(cen[:,0])<.755))
-q=r&(cen[:,2]>0); bone[q]=np.where(lid[q],np.where(bars[q],SWAP['brakelight_l'],SWAP['taillight_l']),np.where(bars[q],SWAP['brakelight_r'],SWAP['taillight_r'])).astype(object)
-fin[q]=np.where(bars[q],np.where(cen[q,2]>.445,'lampbr1','lampbr2'),'lamptail')
-strip=r&(cen[:,2]<0); fin[strip]='lampbr1'; bone[strip]=SWAP['brakelight_r']
-BRK=(cen[:,1]<-1.5)&(cen[:,2]>.425)&(np.abs(cen[:,0])<.755)  # the glass over the brake lamp glows with it
-# the amber strips in the headlights are the turn signals
-i_=em&(tx=='lights_lod0_a')&(cen[:,1]>1)&(C[:,0]>.55)&(C[:,2]<.25)&(C[:,1]>.25); bone[i_]=np.where(cen[i_,0]<0,SWAP['indicator_lf'],SWAP['indicator_rf']).astype(object); fin[i_]='lampind'
-r=(tx=='lights_red')&(sh=='D963B58B'); grp[r]='lens_r'; fin[r]='lens'; bone[r]='taillight_'+side[r].astype(object)+'_glass'
-grp[glass]='glass'; fin[glass]='glass'
-q=glass&(bone.astype(str)=='steeringwheel'); grp[q]='int'; fin[q]='int'  # the window slot can't hold the steering wheel's bone
-for a,b in (('windscreen','windscreen'),('windscreen_r','windscreen_r')): bone[glass&(BN==a)]=b
-r=glass&(cen[:,1]<-1.5)&~np.isin(BN,['windscreen_r','window_lr','window_rr']); grp[r]='lens_r'; fin[r]='lens'; bone[r]='taillight_'+side[r].astype(object)+'_glass'
-f=glass&(cen[:,1]>1)&(BN!='windscreen'); grp[f]='lens_f'; fin[f]='lens'; bone[f]='headlight_'+side[f].astype(object)+'_glass'
-f=glass&mir; grp[f]='trim'; fin[f]='chrome'; bone[f]=mb[f]
-keep&=~(glass&np.isin(BN,['miscglass','misc_g'])&(np.abs(cen[:,1])<1)&~mir)
-q=(grp=='lens_r')&(PT!='boot')&BRK; bone[q]='brakelight_'+side[q].astype(object)+'_glass'
-# the lid's lens goes with the lid
-q=(PT=='boot')&(grp=='lens_r'); fin[q]='lensred'; bone[q]='boot'
-# the reflectors in the bumper become the reversing lamps: clear glass, and a lamp behind it (reversing())
-REV=(grp=='lens_r')&(cen[:,2]>0)&(cen[:,2]<.30); fin[REV]='lensclear'; bone[REV]='reversinglight_'+side[REV].astype(object)+'_glass'
-fin[(grp=='int')&(PT=='boot')&(cen[:,1]<-1.5)]='int'; q=(grp=='int')&(PT=='boot')&(cen[:,1]<-1.78); bone[q]='boot'
+exec(open(donor.car()).read())   # keep, grp (slot group), fin (finish), bone, F-free names: what each triangle is
 bone=bone.astype(str);fin=fin.astype(str);grp=grp.astype(str)
+# ---- the panels that dent and come off by themselves: bonnet, bumpers, wings. On the body's bone they followed the body's damage
+# cells, which hardly move at the back, and never fell off (m340i_intruder)
+PANELS=globals().get('PANELS')
+if PANELS and not far:
+    own=(bone=='bodyshell')&np.isin(grp,['paint','trim'])&(PT!='boot'); ax_=np.abs(cen[:,0]); bone=bone.astype(object)
+    for name,q in PANELS(ax_,cen[:,1],cen[:,2]).items():
+        q=q&own
+        if name=='wing':
+            for sd,sg in(('l',-1),('r',1)): bone[q&(cen[:,0]*sg>0)]='wing_'+sd+'f'
+        else: bone[q]=name
+        own&=~q
+    bone=bone.astype(str); print('panels',{str(k):int((bone==k).sum()) for k in np.unique(bone) if k.startswith(('bumper','wing','bonnet'))})
 grp[~keep]=''
 # importance: whole connected pieces hardly seen from outside get a coarser error
 import scipy.sparse as sp, scipy.sparse.csgraph as cg
@@ -185,17 +144,28 @@ def wheels(et,er):
     return r
 def rims(e):
     """The rim alone, its edge clear of the donor's tyre: the game draws the donor's wheel whatever the registry says, so a
-    tyre of ours only fights with it (m340i_v9). The barrel ends at a dark disc that covers the donor's rim."""
-    r=[]; k=donor.J['scale']; n_=32; a=np.arange(n_)*2*np.pi/n_
+    tyre of ours only fights with it (m340i_v9). The barrel ends at a dark disc that covers the donor's rim. Where the new car
+    is wider than the donor's track, the rim stands further out and a band of tyre fills the gap from the donor's sidewall."""
+    r=[]; k=donor.J['scale']; n_=32; a=np.arange(n_)*2*np.pi/n_; depth=donor.J.get('rim_depth',.055)
+    parts=[(simp(np.concatenate([wh[i][0] for i in ids]),np.concatenate([wh[i][1] for i in ids]),np.concatenate([wh[i][2]+o for i,o in zip(ids,np.cumsum([0]+[len(wh[j][0]) for j in ids]))]),e,nw=.03),f) for ids,f in WHEEL]
     for name,(_,cy,cz,rad) in WF.items():
-        bx=WAT[name[6:]][0]; lip=donor.J['lip'][name[7]]/k; s=rad/.334; p,nr,t=simp(*wh[1],e,nw=.03)
-        q=p*[S*WX,s,s]; m=nr/np.array([S*WX,s,s]); m/=np.linalg.norm(m,axis=1)[:,None]+1e-9
-        rr=np.hypot(q[:,1],q[:,2]); q[:,0]+=-lip-np.percentile(q[rr>.9*rr.max(),0],1); end=-lip+.055/k
-        t=t[(q[t,0]<end).any(1)]; q[:,0]=np.minimum(q[:,0],end); g_=np.cross(q[t[:,1]]-q[t[:,0]],q[t[:,2]]-q[t[:,0]]); t=t[np.linalg.norm(g_,axis=1)>1e-9]
-        u,inv=np.unique(t.reshape(-1),return_inverse=True); r.append((q[u]+[bx,cy,cz],m[u],inv.reshape(-1,3),'steel@b.'+name))
-        x=end-.004; R=rr.max()*.985; ring=np.c_[np.full(n_,x),np.cos(a)*R,np.sin(a)*R]; c=np.r_[[[x,0,0]],ring]+[bx,cy,cz]
+        bx=WAT[name[6:]][0]; lip=donor.J['lip'][name[7]]/k; s=rad/WHEEL_R; q=np.concatenate([p for (p,_,_),_ in parts])*[S*WX,s,s]; rr=np.hypot(q[:,1],q[:,2]); R0=rr.max(); dx=-lip-np.percentile(q[rr>.9*R0,0],1); end=-lip+depth/k
+        for (p,nr,t),f in parts:
+            q=p*[S*WX,s,s]; m=nr/np.array([S*WX,s,s]); m/=np.linalg.norm(m,axis=1)[:,None]+1e-9; q[:,0]+=dx
+            t=t[(q[t,0]<end).any(1)]; q[:,0]=np.minimum(q[:,0],end); g_=np.cross(q[t[:,1]]-q[t[:,0]],q[t[:,2]]-q[t[:,0]]); t=t[np.linalg.norm(g_,axis=1)>1e-9]
+            if not len(t): continue
+            u,inv=np.unique(t.reshape(-1),return_inverse=True); r.append((q[u]+[bx,cy,cz],m[u],inv.reshape(-1,3),f+'@b.'+name))
+        x=end-.004; R=R0*.985; ring=np.c_[np.full(n_,x),np.cos(a)*R,np.sin(a)*R]; c=np.r_[[[x,0,0]],ring]+[bx,cy,cz]
         r.append((c,np.tile([[-1.,0,0]],(n_+1,1)),np.array([[0,1+(i+1)%n_,1+i] for i in range(n_)]),'black@b.'+name))
+        side=donor.J.get('sidewall',{}).get(name[7])
+        if side and lip-side/k>.025: r+=tyre_band(name,bx,cy,cz,rad,-side/k+.01,-lip+.004,R0*.985)
     return r
+def tyre_band(name,bx,cy,cz,rad,x0,x1,ri):
+    """tread from the donor's sidewall (x0) out to the rim's edge (x1), then the sidewall down to the rim"""
+    n_=40; a=np.arange(n_)*2*np.pi/n_; c=np.cos(a); s_=np.sin(a); R=rad*.997; row=lambda x,q:np.c_[np.full(n_,x),c*q,s_*q]+[bx,cy,cz]; rd=np.c_[np.zeros(n_),c,s_]; i=np.arange(n_); j=(i+1)%n_
+    P_=[row(x0,R),row(x1+.018,R),row(x1+.004,R-.012),row(x1,(R+ri)/2),row(x1+.008,ri)]; out=np.array([-1.,0,0]); nr=[rd,rd*.95+out*.3,rd*.5+out*.85,np.tile(out,(n_,1)),-rd*.3+out*.95]
+    t=np.concatenate([np.r_[np.c_[i+h*n_,j+h*n_,i+h*n_+n_],np.c_[j+h*n_,j+h*n_+n_,i+h*n_+n_]] for h in range(4)]); p=np.concatenate(P_); m=np.concatenate(nr); m/=np.linalg.norm(m,axis=1)[:,None]
+    g_=np.cross(p[t[:,1]]-p[t[:,0]],p[t[:,2]]-p[t[:,0]]); b_=(g_*m[t[:,0]]).sum(1)<0; t[b_]=t[b_][:,::-1]; return [(p,m,t,'tyre@b.'+name)]
 WX=.80
 # ---- simplify a group to its caps
 tags=np.char.add(np.char.add(fin,'@b.'),bone)
@@ -236,11 +206,19 @@ def strip_lens():
     return [(p,np.tile([[0,-1.,0]],(len(p),1)),inv.reshape(-1,3),'lens@b.brakelight_l_glass')]
 def reversing():
     """a lamp 6 mm behind each reflector's glass, a little smaller, so none of it shows past the edge"""
+    if not REV.any(): return []
     r=[]
     for sd,sg in(('l',-1),('r',1)):
         t=T[REV&keep&(np.sign(cen[:,0])==sg)&(fn[:,1]<0)]; u,inv=np.unique(np.round(D[t.reshape(-1)],5),axis=0,return_inverse=True); t=inv.reshape(-1,3); t=t[(t[:,0]!=t[:,1])&(t[:,1]!=t[:,2])&(t[:,0]!=t[:,2])]
         p,nr,t=simp(u,np.zeros_like(u),t,.0008,weld=True); c=p.mean(0); q=c+(p-c)*[.94,1,.80]; b=nr.mean(0); b/=np.linalg.norm(b)
         r.append((q-b*.006,np.tile(b,(len(p),1)),t,'lamprev@b.reversinglight_'+sd)); print('reversing',sd,len(t),q.min(0).round(3),q.max(0).round(3))
+    return r
+def backing():
+    """plain black sheets behind the bumpers and under the bonnet, so that a car without them can't be looked through"""
+    if not PANELS or far: return []
+    y=D[T[keep]][:,:,1]; y0,y1=float(y.min()),float(y.max()); r=[]
+    for q,nn in(([[-.7,y0+.40,-.2],[.7,y0+.40,-.2],[.7,y0+.40,.10],[-.7,y0+.40,.10]],[0,-1.,0]),([[-.66,y1-.34,-.2],[.66,y1-.34,-.2],[.66,y1-.34,.26],[-.66,y1-.34,.26]],[0,1.,0]),([[-.6,.98,.22],[.6,.98,.22],[.6,y1-.34,.22],[-.6,y1-.34,.22]],[0,0,1.])):
+        q=np.array(q); t=np.array([[0,1,2],[0,2,3]]); t=t if np.cross(q[1]-q[0],q[2]-q[0])@nn>0 else t[:,::-1]; r.append((q,np.tile([nn],(4,1)),t,'black@b.chassis'))
     return r
 def save(name,parts):
     if not parts: return
@@ -272,7 +250,7 @@ def fill(parts,slots):
 B_=json.load(open(donor.path(f'budget_{which}.json'))); spill=[]
 order=sorted(B_['groups'].items(),key=lambda x:x[0]!='int')      # the cabin first: what its slots can't hold goes into the trim's
 for gname,slots in order:
-    k=B_.get('fill',.985); ex=wheels(*B_['wheel'])+spill if 'trim' in gname else strip_lens() if gname=='lens_r' and not far else reversing() if gname=='lamps' and not far else None
+    k=B_.get('fill',.985); ex=wheels(*B_['wheel'])+spill+backing() if 'trim' in gname else strip_lens() if gname=='lens_r' and not far else reversing() if gname=='lamps' and not far else None
     if ex: print('wheels and cabin',sum(len(x[0]) for x in ex),sum(len(x[2]) for x in ex))
     more=B_.get('spill',[0,0]) if gname=='int' else [0,0]
     while True:
@@ -287,7 +265,7 @@ for gname,slots in order:
             spill=[rest]; parts=own+[keep_]; print('spilled into the trim',len(rest[0]),len(rest[2]))
         try: fill(parts,[tuple(s) for s in slots]); break
         except SystemExit as x: print(x); k-=.012
-pl=P[T[(BN=='extra_1')]].reshape(-1,3); pl=Q(pl)
+pl=P[T[PLATE]].reshape(-1,3); pl=Q(pl)
 json.dump({'plate_r':[0.0,float(pl[:,1].min()),float((pl[:,2].min()+pl[:,2].max())/2)],'body_rear_y':float(D[T[keep]][:,:,1].min()),
- 'hinges':{k:Q(JP[k]).tolist() for k in('door_dside_f','door_pside_f','door_dside_r','door_pside_r','boot','steeringwheel')},'lamps':{k:Q(JP[k]).tolist() for k in JP if 'light' in k}},open(f'{out}/anchors.json','w'),indent=1)
+ 'hinges':{k:Q(JP[k]).tolist() for k in('door_dside_f','door_pside_f','door_dside_r','door_pside_r','boot','steeringwheel') if k in JP},'lamps':{k:Q(JP[k]).tolist() for k in JP if 'light' in k}},open(f'{out}/anchors.json','w'),indent=1)
 print(open(f'{out}/anchors.json').read())

@@ -9,3 +9,6 @@ def path(name):
     """a data file, the donor's own if it has one"""
     p=os.path.join(DIR or HERE,name); return p if os.path.exists(p) else os.path.join(HERE,name)
 def pairs(d): return {k:tuple(v) for k,v in d.items()}
+def car():
+    """the script that says what is what on the source car: cars/<CAR>.py, the M340i's without CAR"""
+    return os.path.join(HERE,'cars',os.environ.get('CAR','m340i')+'.py')

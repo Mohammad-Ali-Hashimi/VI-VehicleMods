@@ -4,6 +4,7 @@
 donor.json "lamps" lists rules: {"from": "<finish>@<bone>" as cut.py tags it, {s} for the side, "to": the same for the donor,
 "when": [axis, "<" or ">", limit] on a triangle's middle, "sections": N}. A lamp of N sections (an LED each, or a bulb) has
 its number in the last texcoord's u, (k+.5)/N, and the game lights and breaks them one by one, each with its own glow.
+With "whole": true it is one lamp across the car (a third brake lamp).
 Triangles are dealt out by x so that the sections cover equal areas; the finish gets the number: led07@b.taillight_l.
 Writes sections.json: the middle of every section in the cut's frame, for donor_glows.py."""
 import sys,json,os,numpy as np,donor
@@ -13,14 +14,14 @@ for d in sys.argv[1:]:
         p=f'{d}/{f}.npz'; z=dict(np.load(p)); I=z['idx'].astype(int); P=z['pos'].astype(float); t=z['tags'][z['tag'][I[:,0]]].astype(object); c=P[I].mean(1)
         A=np.linalg.norm(np.cross(P[I[:,1]]-P[I[:,0]],P[I[:,2]]-P[I[:,0]]),axis=1)/2; new=t.copy(); taken=np.zeros(len(t),bool)
         for r in RULES:
-            for s,m in(('l',c[:,0]<0),('r',c[:,0]>=0)):
+            for s,m in((('',np.ones(len(t),bool)),) if r.get('whole') else (('l',c[:,0]<0),('r',c[:,0]>=0))):
                 src=r['from'].replace('{s}',s); fin,_,bone=src.partition('@'); q=(t==f'{fin}@b.{bone}')&~taken
                 if '{s}' not in r['from'] and '{s}' in r['to']: q&=m
                 for ax,op,lim in r.get('when',[]): v=np.abs(c[:,0]) if ax=='|x|' else c[:,'xyz'.index(ax)]; q&=(v<lim) if op=='<' else (v>lim)
                 if not q.any(): continue
                 taken|=q; to=r['to'].replace('{s}',s); fin,_,bone=to.partition('@'); n=r.get('sections',0)
                 if not n: new[q]=f'{fin}@b.{bone}'; places.setdefault(bone,{}).setdefault('.5',[]).append((c[q],A[q])) if d==sys.argv[1] and f=='lamps' else None; continue
-                x=np.abs(c[q,0]); key=(bone[:-2],n)
+                x=c[q,0] if r.get('whole') else np.abs(c[q,0]); key=(bone if r.get('whole') else bone[:-2],n)
                 if key not in edges: o=np.argsort(x); a=np.cumsum(A[q][o]); edges[key]=np.interp(np.arange(1,n)/n*a[-1],a,x[o])
                 k=np.searchsorted(edges[key],x); ix=np.flatnonzero(q)
                 for j in np.unique(k):

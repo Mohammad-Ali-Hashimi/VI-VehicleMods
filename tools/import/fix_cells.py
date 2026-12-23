@@ -59,6 +59,30 @@ def part(name):
     return None
 
 
+def cell_part(car, owners):
+    """A function: bone name -> the part whose cells its vertices belong in, or None for the body's grid.
+
+    Besides the parts that open, the bumpers and wings have cells of their own in stock, and so has what hangs on a part: the
+    brake lamps of a boot lid lie in the lid's cells. In the body's grid the lamps stayed behind when the lid opened, and a
+    rear bumper took no damage (m340i_intruder, 2026-12-23)."""
+    own = collections.defaultdict(set)
+    for cell, name in owners.items():
+        own[name.replace("_mesh", "")].add(cell)
+    has = {name for name, cells in own.items() if cells}
+
+    def find(name):
+        if part(name):
+            return part(name)
+        b = car.bone_by_name.get(name)
+        while b is not None:
+            base = b.name.replace("_mesh", "").rstrip("2") if b.name.startswith("bumper") else b.name.replace("_mesh", "")
+            if part(b.name) or base.startswith(("bumper_", "wing_")) and base in has:
+                return part(b.name) or base
+            b = car.bones[b.parent] if b.parent >= 0 else None
+        return None
+    return find
+
+
 def one_bone(car, m, g):
     """Per vertex its first bone's name; None for a geometry without blend indices or four-lane cells."""
     lanes, on = g.ch33(), vertex_bones(car, m, g)
@@ -126,15 +150,15 @@ def lattice(car):
     return cells
 
 
-def cells_of(cells, owners):
-    """{opening part, or None for the body: its cells}. The body's are the grid, numbered from 0 without a gap."""
+def cells_of(cells, owners, part_of=part):
+    """{part, or None for the body: its cells}. The body's are the grid, numbered from 0 without a gap."""
     out = collections.defaultdict(list)
     for cell in cells:
-        p = part(owners.get(cell, "?"))
+        p = part_of(owners.get(cell, "?"))
         if p:
             out[p].append(cell)
     n = 0
-    while n in cells and not part(owners.get(n, "?")):
+    while n in cells and not part_of(owners.get(n, "?")):
         out[None].append(n)
         n += 1
     return dict(out)
@@ -181,7 +205,7 @@ def moved_parts(built, donor):
     """Opening parts whose hinge is not where the donor's is."""
     a, b = places(built), places(donor)
     return {n: float(np.linalg.norm(a[x.index] - b[donor.bone_by_name[n].index])) for n, x in built.bone_by_name.items()
-            if part(n) == n and n in donor.bone_by_name
+            if (part(n) == n or n.startswith(("bumper_", "wing_"))) and n in donor.bone_by_name
             and np.linalg.norm(a[x.index] - b[donor.bone_by_name[n].index]) > SAME_PLACE}
 
 
@@ -214,12 +238,12 @@ def bone_lanes(bones, positions):
     return np.column_stack([BONE | np.asarray(bones), np.clip(np.round(positions * 8192) + 32768, 0, 65535)]).astype(np.int64)
 
 
-def wanted_form(name, count, free, tied, cells, moved):
+def wanted_form(name, count, free, tied, cells, moved, part_of=part):
     """"bone", an opening part's name (its cells), or None (the body's)."""
     if count < 10 or free or tied.get(name, name.startswith("wheel_")):
         return "bone"
-    panel = part(name)
-    if panel is None:
+    panel = part_of(name)
+    if panel is None or panel not in cells and not part(panel):
         return None
     return panel if panel in cells and panel not in moved else "bone"
 
@@ -229,7 +253,9 @@ def main():
     built, donor = vehfmt.Car(built_raw, archive, start), vehfmt.load(donor_raw)
     near = vehfmt.load(sys.argv[5]) if len(sys.argv) > 5 else donor
     corners = lattice(near)
-    cells = cells_of(corners, cell_owners(near))
+    owners = cell_owners(near)
+    part_of = cell_part(near, owners)
+    cells = cells_of(corners, owners, part_of)
     tied, free, moved = tied_bones(donor), cell_free(donor), moved_parts(built, donor)
     for n, d in sorted(moved.items()):
         print(f"{n}: hinge {100 * d:.1f} cm from the donor's, so the part does not dent")
@@ -245,7 +271,7 @@ def main():
                 c = was.copy()
                 for n in sorted(set(names.tolist())):
                     on = np.flatnonzero(names == n)
-                    form = wanted_form(n, g.count, (m.level, m.index, g.index) in free, tied, cells, moved)
+                    form = wanted_form(n, g.count, (m.level, m.index, g.index) in free, tied, cells, moved, part_of)
                     if form == "bone":
                         c[on] = bone_lanes(np.full(len(on), built.bone_by_name[n].index), pos[on])
                         total["to their bone"] += len(on)

@@ -355,5 +355,14 @@
   "z": 0.655,
   "height": 0.01,
   "steps": 6
+ },
+ "leds": {
+  "led": 21,
+  "ledb": 12
+ },
+ "far_slots": {
+  "body": "0.0",
+  "lens": "0.1",
+  "glass": "0.2"
  }
 }

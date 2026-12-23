@@ -1,5 +1,5 @@
 from car import *
-G=Glb('m340i.glb');g=G.g
+G=Glb('m340i.glb' if os.path.exists('m340i.glb') else 'car.glb');g=G.g
 sk=g['skins'][0]['joints'];nm=[n.get('name') for n in g['nodes']]
 lower={f.lower():f for f in os.listdir('tex')}; TX={}
 def tex(t):
