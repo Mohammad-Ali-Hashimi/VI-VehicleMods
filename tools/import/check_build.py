@@ -10,6 +10,8 @@ Raw exports: `VIMOD_RAW=1 openrage-cli rpf9 export ...` (our patch 0003). Exits 
   hold its vertices;
 - bones: an index data header that tells the game to read the vertices' bones in another form than they are
   stored in, or that leaves a geometry without blend indices no bone (openrage patch 0005);
+- normal cones: a meshlet whose triangles can all face away from one view, without the cone every such stock
+  meshlet has, or with one its normals do not fit in (openrage patch 0006);
 - buffers: vertex or index data past the section's end, or over another buffer.
 It also lists index-data bits the stock car uses and the built one always leaves 0, for research.
 """
@@ -71,6 +73,31 @@ def geometry_problems(car, g):
         if c.offset + c.size * g.count > len(g.data):
             bad.append(f"channel {c.index} runs past the vertex data")
     return bad
+
+
+def cone_problems(g):
+    pos, tris, bare, wrong = g.positions(), np.asarray(g.triangles).reshape(-1, 3), 0, 0
+    for k in g.meshlets:
+        t = tris[k.first_triangle:k.first_triangle + k.nt]
+        n = np.cross(pos[t[:, 1]] - pos[t[:, 0]], pos[t[:, 2]] - pos[t[:, 0]])
+        size = np.linalg.norm(n, axis=1)
+        n = n[size > 1e-12] / size[size > 1e-12][:, None]
+        if not len(n):
+            continue
+        w = k.words[3]
+        if w >> 14 == 0:
+            mean = n.sum(0)
+            bare += np.linalg.norm(mean) > 1e-6 and (n @ (mean / np.linalg.norm(mean))).min() > 0.25
+            continue
+        x, y = ((w >> 14) & 63) / 31 - 1, ((w >> 20) & 63) / 31 - 1
+        z = 1 - abs(x) - abs(y)
+        if z < 0:
+            x, y = (1 - abs(y)) * np.copysign(1, x), (1 - abs(x)) * np.copysign(1, y)
+        axis = np.array([x, y, z]) / np.linalg.norm([x, y, z])
+        sine = np.sqrt(max(0.0, 1 - min((n @ axis).min(), 1.0) ** 2))
+        wrong += (n @ axis).min() <= 0 or sine > (4 * (31 - (w >> 26 & 31)) + 3) / 127 + 0.02
+    out = [f"{bare} meshlets can face away whole and state no normal cone"] if bare else []
+    return out + ([f"{wrong} meshlets have normals outside their cone"] if wrong else [])
 
 
 def bone_form_problems(stock, g):
@@ -139,7 +166,8 @@ def compare(stock, built, rt="off"):
             if a.index_data == b.index_data and a.count == b.count:
                 continue
             changed += 1
-            bad += [f"{here}: {p}" for p in geometry_problems(built, b) + bone_form_problems(a, b)]
+            bad += [f"{here}: {p}" for p in geometry_problems(built, b) + bone_form_problems(a, b)
+                    + cone_problems(b)]
             counts_same = a.count == b.count and len(a.triangles) == len(b.triangles)
             if rt != "keep" and m.render_mask & TRACED and same_key and not counts_same:
                 bad.append(f"{here}: rebuilt, but the game would trace rays through the stock shape's data")

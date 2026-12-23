@@ -1,0 +1,130 @@
+diff --git a/crates/io/or-io/src/gta6/headerless/geometry_encode.rs b/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
+index 613c5f92..909355a3 100644
+--- a/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
++++ b/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
+@@ -278,6 +278,82 @@ pub(super) fn meshlet_bounds(points: &[[f64; 3]]) -> Result<(u32, u32, u32), &'s
+     Ok((u32::from(half) << 16, x | y << 12 | (e as u32) << 28, z))
+ }
+ 
++/// The least cosine between a meshlet's normals and its cone's axis for which a cone is stored.
++const CONE_FLOOR: f64 = 0.166;
++
++/// The normal cone in bits 14 to 30 of a meshlet record's last word, 0 for none: the axis as an
++/// octahedral pair in six bits each (from bits 14 and 20, `31 + 31 x`), and from bit 26
++/// `31 - (c >> 2)`, `c` being the sine of the cone's half angle over 127, rounded up. Measured on the
++/// 389 cones of a vehicle's 1,139 meshlets, which are the ones whose triangles can all face away from
++/// one view: a meshlet with none is one some triangle of which faces any view, or all but.
++pub(super) fn meshlet_cone(triangles: &[[u8; 3]], points: &[[f64; 3]]) -> u32 {
++    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
++    let unit = |v: [f64; 3]| {
++        let length = dot(v, v).sqrt();
++        (length > 1e-12).then(|| v.map(|x| x / length))
++    };
++    let normals: Vec<[f64; 3]> = (triangles.iter())
++        .filter_map(|t| {
++            let [a, b, c] = t.map(|i| points[usize::from(i)]);
++            let e: [f64; 3] = std::array::from_fn(|i| b[i] - a[i]);
++            let f: [f64; 3] = std::array::from_fn(|i| c[i] - a[i]);
++            unit(std::array::from_fn(|i| {
++                e[(i + 1) % 3] * f[(i + 2) % 3] - e[(i + 2) % 3] * f[(i + 1) % 3]
++            }))
++        })
++        .collect();
++    // The centre of a sphere about the normals, grown from their widest pair along an axis.
++    let distance = |a: [f64; 3], b: [f64; 3]| {
++        let d: [f64; 3] = std::array::from_fn(|i| a[i] - b[i]);
++        dot(d, d).sqrt()
++    };
++    let widest = (0..3)
++        .filter_map(|a| {
++            let low = normals.iter().min_by(|m, n| m[a].total_cmp(&n[a]))?;
++            let high = normals.iter().max_by(|m, n| m[a].total_cmp(&n[a]))?;
++            Some((*low, *high))
++        })
++        .max_by(|m, n| distance(m.0, m.1).total_cmp(&distance(n.0, n.1)));
++    let Some((low, high)) = widest else {
++        return 0;
++    };
++    let mut centre: [f64; 3] = std::array::from_fn(|i| (low[i] + high[i]) / 2.0);
++    let mut radius = distance(low, high) / 2.0;
++    for n in &normals {
++        let d = distance(*n, centre);
++        if d > radius {
++            let k = 0.5 + radius / d / 2.0;
++            centre = std::array::from_fn(|i| centre[i] * k + n[i] * (1.0 - k));
++            radius = (radius + d) / 2.0;
++        }
++    }
++    let Some(axis) = unit(centre) else {
++        return 0;
++    };
++    let pair = octahedral_pair(axis.map(|x| x as f32));
++    let [x, y] = pair.map(|p| (31.0 + 31.0 * f64::from(p)).round().clamp(0.0, 62.0));
++    // The axis as it is stored, so that its rounding widens the cone.
++    let [u, v] = [x, y].map(|q| (q - 31.0) / 31.0);
++    let up = 1.0 - u.abs() - v.abs();
++    let stored = match up < 0.0 {
++        true => [
++            (1.0 - v.abs()) * 1f64.copysign(u),
++            (1.0 - u.abs()) * 1f64.copysign(v),
++            up,
++        ],
++        false => [u, v, up],
++    };
++    let Some(stored) = unit(stored) else {
++        return 0;
++    };
++    let least = normals.iter().map(|n| dot(*n, stored)).fold(1.0, f64::min);
++    let sine = (127.0 * (1.0 - least * least).max(0.0).sqrt()).ceil() as u32 + 1;
++    if least <= CONE_FLOOR || sine > 127 {
++        return 0;
++    }
++    (x as u32) << 14 | (y as u32) << 20 | (31 - (sine >> 2)) << 26
++}
++
+ /// The index data of `meshlets` over `positions`: the header, four words a meshlet, the triangle
+ /// words, the vertex list two entries a word, and zero words to a multiple of four.
+ ///
+@@ -307,6 +383,11 @@ pub(super) fn index_words(
+     let mut words = Vec::with_capacity((3 + 4 * m + t + list.div_ceil(2)).next_multiple_of(4));
+     let flag = if bones.is_some() { 0x4000_0000 } else { 0 };
+     words.extend([0x8000_0000 | flag | m as u32, t as u32, list as u32]);
++    // `VIMOD_CONES=off` leaves them out, as before, for a test on the console.
++    let cone = match std::env::var_os("VIMOD_CONES").is_some_and(|v| v == "off") {
++        true => |_: &[[u8; 3]], _: &[[f64; 3]]| 0,
++        false => meshlet_cone,
++    };
+     let (mut first_vertex, mut first_triangle) = (0usize, 0usize);
+     for k in meshlets {
+         if first_triangle > 0xFFFF {
+@@ -322,7 +403,7 @@ pub(super) fn index_words(
+             counts | radius,
+             first_vertex as u32 | (first_triangle as u32) << 16,
+             centre,
+-            z,
++            z | cone(&k.triangles, &points),
+         ]);
+         first_vertex += k.vertices.len();
+         first_triangle += k.triangles.len();
+diff --git a/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs b/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs
+index b9e306d2..9818cd50 100644
+--- a/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs
++++ b/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs
+@@ -370,3 +370,17 @@ fn rebuilt_meshlets_keep_the_form_their_bones_are_read_in() {
+         }
+     }
+ }
++
++#[test]
++fn a_meshlet_that_can_face_away_whole_states_its_cone_and_another_none() {
++    use super::super::geometry_encode::meshlet_cone;
++    let points = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
++    // Flat, facing +z: the axis's pair at its middle and the narrowest cone.
++    assert_eq!(meshlet_cone(&[[0, 1, 2]], &points), 31 << 14 | 31 << 20 | 31 << 26);
++    // A closed tetrahedron shows some face to every view, and so does a triangle and its back.
++    let closed = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];
++    assert_eq!(meshlet_cone(&closed, &points), 0);
++    assert_eq!(meshlet_cone(&[[0, 1, 2], [0, 2, 1]], &points), 0);
++    // Triangles of no area have no normal.
++    assert_eq!(meshlet_cone(&[[0, 1, 1]], &points), 0);
++}

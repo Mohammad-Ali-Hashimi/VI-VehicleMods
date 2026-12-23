@@ -1196,3 +1196,18 @@ stock cars from a patched archive draw; any rebuilt geometry hangs the GPU, the 
 - Fix: openrage patch 0005 keeps the bits as read and gives each meshlet of a one-bone geometry that bone.
   `check_build.py` now refuses a build without it. The control build with and without the fix differs in **one
   byte** (0 to 2 in that word). Not yet run on a console; that this causes the hang is **inferred**.
+
+### 2026-12-22, second round: patch 0005 still hangs; normal cones are next
+
+- In game: an M340i built with patch 0005 hung the GPU 2 s after the spawn, same signature as before.
+- Stock Tulip hi: 389 of 1139 meshlets state a normal cone (record word 3, bits 14-30). They are the ones whose
+  triangles can all face away from one view, with 1 to 2 exceptions. openrage wrote none: in the rebuilt control 111
+  of 128 meshlets can face away whole and state no cone.
+- Encoding: octahedral axis, 6 bits each at bits 14 and 20 (`31 + 31x`); bits 26-30 are `31 - (c >> 2)` with
+  `c = ceil(127 sin) + 1`; 0 is no cone. Our encoder agrees with stock on which meshlets have one in 387 of 389 cases
+  (2 missed, 1 extra), 152 of them bit for bit.
+- **Inferred, not proven:** a meshlet that is culled whole after it was launched may hang this GPU generation, and the
+  cone is what lets the game skip it earlier. Mesa carries a workaround for a hang on fully culled NGG subgroups.
+- Fix: openrage patch 0006. `VIMOD_CONES=off` leaves the cones out. `check_build.py` rejects a build without them.
+- Ruled out: the counts next to the index buffer pointer and in the vertex declaration match the data in stock and in
+  the rebuilt control.
