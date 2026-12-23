@@ -14,6 +14,6 @@ for d in sys.argv[1:]:
     p=f'{d}/anchors.json'
     if os.path.exists(p):
         A=json.load(open(p)); A['plate_r']=f(A['plate_r']).tolist(); A['body_rear_y']=float(f([0,A['body_rear_y'],0])[1])
-        for g in('hinges','lamps'): A[g]={n:f(v).tolist() for n,v in A[g].items()}
+        for g in[g for g in('hinges','lamps','marks') if g in A]: A[g]={n:f(v).tolist() for n,v in A[g].items()}
         json.dump(A,open(p,'w'),indent=1)
     open(done,'w').write('done\n'); print(d,'moved')

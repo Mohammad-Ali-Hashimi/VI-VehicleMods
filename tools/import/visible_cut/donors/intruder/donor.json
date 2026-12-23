@@ -167,7 +167,7 @@
   }
  },
  "name": 17895539926965321927,
- "wheels_note": "rims: what differs from rims.py's STOCK, donor's frame; the rear wheel lies 2 cm deeper than the front one",
+ "wheels_note": "lip: how far out of its bone a rim's edge stands, clear of the donor's tyre, which stays (front, rear; donor's frame)",
  "lamps": [
   {
    "from": "lampbr1@neon_f",
@@ -363,6 +363,15 @@
   "z": 0.655,
   "height": 0.01,
   "steps": 6
+ },
+ "leds": {
+  "led": 21,
+  "ledb": 12
+ },
+ "far_slots": {
+  "body": "0.0",
+  "lens": "0.1",
+  "glass": "0.2"
  },
  "rims": {
   "lip": {

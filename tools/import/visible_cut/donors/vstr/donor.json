@@ -1,0 +1,278 @@
+{
+ "about": "V-STR (sedan archive), for the BMW M5 F90. The cut is made at the donor's size with the axles where the Tulip's are; to_donor.py only moves it.",
+ "scale": 1.0,
+ "wheelbase": 2.92166,
+ "sx": 0.98,
+ "from": [
+  0.0,
+  -0.003,
+  -0.0525
+ ],
+ "to": [
+  0.0,
+  -0.01784,
+  -0.20778
+ ],
+ "rename": {
+  "Interior": "interior",
+  "boot": "boot"
+ },
+ "wheels": {
+  "wheel_lf": [
+   -0.7519,
+   1.4578,
+   -0.0498,
+   0.3583
+  ],
+  "wheel_rf": [
+   0.7519,
+   1.4578,
+   -0.0498,
+   0.3583
+  ],
+  "wheel_lr": [
+   -0.7521,
+   -1.4638,
+   -0.0552,
+   0.353
+  ],
+  "wheel_rr": [
+   0.7521,
+   -1.4638,
+   -0.0552,
+   0.353
+  ]
+ },
+ "wheel_bones": {
+  "lf": [
+   -0.7519,
+   1.4578
+  ],
+  "rf": [
+   0.7519,
+   1.4578
+  ],
+  "lr": [
+   -0.7521,
+   -1.4638
+  ],
+  "rr": [
+   0.7521,
+   -1.4638
+  ]
+ },
+ "sidewall": {
+  "f": 0.1203,
+  "r": 0.1247
+ },
+ "rims": {
+  "lip": 0.141
+ },
+ "l1": {
+  "paint": [
+   5341,
+   4787
+  ],
+  "paintdoor": [
+   1568,
+   1340
+  ],
+  "trim_a": [
+   7078,
+   4690
+  ],
+  "trim_b": [
+   3353,
+   2589
+  ],
+  "trimdoor": [
+   4603,
+   3399
+  ],
+  "int_a": [
+   2533,
+   1628
+  ],
+  "int_b": [
+   3055,
+   2105
+  ],
+  "glass": [
+   582,
+   438
+  ],
+  "lamps": [
+   1055,
+   947
+  ],
+  "lens_r": [
+   874,
+   648
+  ],
+  "lens_f": [
+   90,
+   108
+  ]
+ },
+ "far": {
+  "body": [
+   4102,
+   3059
+  ],
+  "glass": [
+   100,
+   60
+  ]
+ },
+ "far_slots": {
+  "body": "0.0",
+  "lens": "0.2",
+  "glass": "0.3"
+ },
+ "room": {
+  "hi": {
+   "paint": 234672,
+   "paintdoor": 82720,
+   "trim_a": 231312,
+   "trim_b": 69856,
+   "trimdoor": 102432,
+   "int_a": 95024,
+   "int_b": 72912,
+   "glass": 24000,
+   "lamps": 33616,
+   "lens_r": 38368,
+   "lens_f": 6512
+  },
+  "mid": {
+   "paint": 137120,
+   "paintdoor": 48016,
+   "trim_a": 121872,
+   "trim_b": 44016,
+   "trimdoor": 69232,
+   "int_a": 42976,
+   "int_b": 45920,
+   "glass": 15440,
+   "lamps": 18416,
+   "lens_r": 18672,
+   "lens_f": 4896
+  },
+  "l1": {
+   "paint": 31008,
+   "paintdoor": 8832,
+   "trim_a": 34112,
+   "trim_b": 17680,
+   "trimdoor": 23632,
+   "int_a": 12048,
+   "int_b": 15072,
+   "glass": 3040,
+   "lamps": 7072,
+   "lens_r": 4512,
+   "lens_f": 656
+  },
+  "low": {
+   "body": 21152,
+   "lens": 352,
+   "glass": 480
+  }
+ },
+ "name": 18250738448383028753,
+ "lamps": [
+  {
+   "from": "lamptail@taillight_{s}",
+   "to": "ledt@taillight_{s}",
+   "sections": 141,
+   "bins": 12
+  },
+  {
+   "from": "lampblink@indicator_{s}r",
+   "to": "ledi@indicator_{s}r",
+   "sections": 98,
+   "bins": 8
+  },
+  {
+   "from": "lampdrl@drlight_{s}f",
+   "to": "ledd@drlight_{s}f",
+   "sections": 49,
+   "bins": 8
+  },
+  {
+   "from": "lampturn@indicator_{s}f",
+   "to": "ledf@indicator_{s}f",
+   "sections": 8
+  },
+  {
+   "from": "lampmid@brakelight_m",
+   "to": "ledm@brakelight_m",
+   "sections": 20,
+   "bins": 4,
+   "whole": true
+  }
+ ],
+ "glows": {},
+ "models": {
+  "hi": "hash_7e11205ba517be12.fragment",
+  "mid": "hash_06cd3e43f799b66f.fragment",
+  "far": "vstr"
+ },
+ "slots": {
+  "hi": {
+   "paint": "1.0",
+   "paintdoor": "0.0",
+   "trim_a": "2.1",
+   "trim_b": "1.1",
+   "trimdoor": "0.1",
+   "int_a": "2.3",
+   "int_b": "0.4",
+   "glass": "0.13",
+   "lamps": "0.2",
+   "lens_r": "0.10",
+   "lens_f": "0.12"
+  },
+  "mid": {
+   "paint": "1.0",
+   "paintdoor": "0.0",
+   "trim_a": "2.1",
+   "trim_b": "1.1",
+   "trimdoor": "0.1",
+   "int_a": "2.3",
+   "int_b": "0.4",
+   "glass": "0.12",
+   "lamps": "0.2",
+   "lens_r": "0.9",
+   "lens_f": "0.11"
+  },
+  "l1": {
+   "paint": "4.0",
+   "paintdoor": "3.0",
+   "trim_a": "5.1",
+   "trim_b": "4.1",
+   "trimdoor": "3.1",
+   "int_a": "5.3",
+   "int_b": "3.4",
+   "glass": "3.12",
+   "lamps": "3.2",
+   "lens_r": "3.9",
+   "lens_f": "3.11"
+  }
+ },
+ "leds": {
+  "ledt": [
+   12,
+   141
+  ],
+  "ledi": [
+   8,
+   98
+  ],
+  "ledd": [
+   8,
+   49
+  ],
+  "ledf": 8,
+  "ledm": [
+   4,
+   20
+  ]
+ },
+ "looks": {}
+}

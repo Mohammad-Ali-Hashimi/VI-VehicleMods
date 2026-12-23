@@ -1,0 +1,247 @@
+{
+ "about": "Fathom FR36 (coupe archive), for the BMW M8 Mansory. The cut is made at the donor's size with the axles where the Tulip's are; to_donor.py only moves it. sx: the wide body is made narrower, or its arches would stand 14 cm outside the FR36's wheels.",
+ "scale": 1.0,
+ "wheelbase": 2.84397,
+ "sx": 0.93,
+ "from": [
+  0.0,
+  -0.003,
+  -0.0525
+ ],
+ "to": [
+  0.0,
+  0.1148,
+  -0.19328
+ ],
+ "rename": {
+  "Interior": "interior",
+  "boot": "boot"
+ },
+ "wheels": {
+  "wheel_lf": [
+   -0.7635,
+   1.419,
+   -0.0519,
+   0.3407
+  ],
+  "wheel_rf": [
+   0.7635,
+   1.419,
+   -0.0519,
+   0.3407
+  ],
+  "wheel_lr": [
+   -0.7643,
+   -1.425,
+   -0.0531,
+   0.3418
+  ],
+  "wheel_rr": [
+   0.7643,
+   -1.425,
+   -0.0531,
+   0.3418
+  ]
+ },
+ "wheel_bones": {
+  "lf": [
+   -0.7635,
+   1.419
+  ],
+  "rf": [
+   0.7635,
+   1.419
+  ],
+  "lr": [
+   -0.7643,
+   -1.425
+  ],
+  "rr": [
+   0.7643,
+   -1.425
+  ]
+ },
+ "sidewall": {
+  "f": 0.124,
+  "r": 0.1233
+ },
+ "l1": {
+  "paint": [
+   3093,
+   3218
+  ],
+  "paintdoor": [
+   863,
+   870
+  ],
+  "trim_a": [
+   10994,
+   7287
+  ],
+  "trim_b": [
+   3998,
+   3227
+  ],
+  "trimdoor": [
+   1351,
+   830
+  ],
+  "int_a": [
+   1639,
+   1191
+  ],
+  "int_b": [
+   1391,
+   1141
+  ],
+  "glass": [
+   534,
+   472
+  ],
+  "lamps": [
+   777,
+   469
+  ],
+  "lens_r": [
+   266,
+   238
+  ],
+  "lens_f": [
+   87,
+   77
+  ]
+ },
+ "far": {
+  "body": [
+   2675,
+   1831
+  ],
+  "glass": [
+   84,
+   52
+  ]
+ },
+ "far_slots": {
+  "body": "0.0",
+  "lens": "0.2",
+  "glass": "0.3"
+ },
+ "room": {
+  "hi": {
+   "paint": 161536,
+   "paintdoor": 49232,
+   "trim_a": 303792,
+   "trim_b": 92048,
+   "trimdoor": 52288,
+   "int_a": 57168,
+   "int_b": 31584,
+   "glass": 14384,
+   "lamps": 28144,
+   "lens_r": 16160,
+   "lens_f": 4432
+  },
+  "mid": {
+   "paint": 92704,
+   "paintdoor": 25472,
+   "trim_a": 181712,
+   "trim_b": 56784,
+   "trimdoor": 23216,
+   "int_a": 32880,
+   "int_b": 24416,
+   "glass": 12304,
+   "lamps": 11936,
+   "lens_r": 5904,
+   "lens_f": 2128
+  },
+  "l1": {
+   "paint": 19920,
+   "paintdoor": 5424,
+   "trim_a": 52960,
+   "trim_b": 21632,
+   "trimdoor": 6256,
+   "int_a": 8368,
+   "int_b": 7648,
+   "glass": 3088,
+   "lamps": 4464,
+   "lens_r": 1568,
+   "lens_f": 528
+  },
+  "low": {
+   "body": 13184,
+   "lens": 304,
+   "glass": 416
+  }
+ },
+ "name": 15613278184560443971,
+ "lamps": [
+  {
+   "from": "lamptail@taillight_{s}",
+   "to": "led@taillight_{s}",
+   "sections": 18
+  },
+  {
+   "from": "lamplid@brakelight_m",
+   "to": "ledm@brakelight_m",
+   "sections": 10,
+   "whole": true
+  }
+ ],
+ "glows": {},
+ "models": {
+  "hi": "hash_de746d2e32ca9db6.fragment",
+  "mid": "hash_978e3a130cca9533.fragment",
+  "far": "hash_d8ad81c94214c243.fragment"
+ },
+ "slots": {
+  "hi": {
+   "paint": "1.0",
+   "paintdoor": "0.0",
+   "trim_a": "2.1",
+   "trim_b": "1.1",
+   "trimdoor": "0.1",
+   "int_a": "2.4",
+   "int_b": "0.4",
+   "glass": "0.14",
+   "lamps": "0.2",
+   "lens_r": "0.12",
+   "lens_f": "0.9"
+  },
+  "mid": {
+   "paint": "1.0",
+   "paintdoor": "0.0",
+   "trim_a": "2.1",
+   "trim_b": "1.1",
+   "trimdoor": "0.1",
+   "int_a": "2.4",
+   "int_b": "0.4",
+   "glass": "0.13",
+   "lamps": "0.2",
+   "lens_r": "0.11",
+   "lens_f": "0.8"
+  },
+  "l1": {
+   "paint": "4.0",
+   "paintdoor": "3.0",
+   "trim_a": "5.1",
+   "trim_b": "4.1",
+   "trimdoor": "3.1",
+   "int_a": "5.4",
+   "int_b": "3.4",
+   "glass": "3.12",
+   "lamps": "3.2",
+   "lens_r": "3.10",
+   "lens_f": "3.9"
+  }
+ },
+ "leds": {
+  "led": 18,
+  "ledm": 10
+ },
+ "looks": {},
+ "rims": {
+  "lip": {
+   "f": 0.19,
+   "r": 0.2
+  }
+ }
+}

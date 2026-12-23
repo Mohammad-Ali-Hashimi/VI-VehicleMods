@@ -1,0 +1,18 @@
+diff --git a/crates/io/or-io/src/gta6/headerless/write_geometry.rs b/crates/io/or-io/src/gta6/headerless/write_geometry.rs
+index 7dc46a28..7c67bafe 100644
+--- a/crates/io/or-io/src/gta6/headerless/write_geometry.rs
++++ b/crates/io/or-io/src/gta6/headerless/write_geometry.rs
+@@ -1090,7 +1090,12 @@ fn place(
+     let shared = (0..v.len().saturating_sub(7)).step_by(8).any(|o| {
+         let word = u64_at(v, o);
+         let target = (word & 0x0FFF_FFFF) as usize;
+-        o != object + 0x18 && word >> 28 == 6 && span.contains(&target)
++        // A stored pointer aims at an eight-byte boundary. A name's hash followed by zeros can read
++        // as one into the buffer (the FR36's and the V-STR's vertices), but rarely an aligned one.
++        o != object + 0x18
++            && word >> 28 == 6
++            && target.is_multiple_of(8)
++            && span.contains(&target)
+     });
+     if shared {
+         return Err(Refused(

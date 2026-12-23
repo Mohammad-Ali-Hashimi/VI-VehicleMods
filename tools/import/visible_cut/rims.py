@@ -51,32 +51,49 @@ def lathe(rings, tilt, mat, n=48):
     return p[u], m[u], inv.reshape(-1, 3), mat
 
 
-def build(mesh, size, simplify, axle, shape=None, unit=1.0, caliper=None):
-    """[(positions from the bone, normals, triangles, material)] of one wheel. mesh: the rim's (positions, normals, triangles),
-    axle along x, face at -x; size: its scale along x and across; axle: 'f' or 'r'; unit: metres of the donor's frame per unit here;
-    shape: what differs from STOCK, a number or one
-    per axle ({'f': , 'r': }); caliper: a (positions, normals, triangles) of the wheel's own side, or None."""
-    s = {**STOCK, **{k: v[axle] if isinstance(v, dict) else v for k, v in (shape or {}).items()}}
-    lip, hub, face = s["lip"] / unit, s["hub"] / unit, s["caliper"] / unit
-    p, nr, t = mesh
-    size = np.array([size[0], size[1], size[1]])
-    q = p * size
+def spokes(q, nr, t, mat, shift, hub, big, cover, simplify):
     r = np.hypot(q[:, 1], q[:, 2])
-    edge = r.max()
-    big = edge / .27                                # radii below are for a rim of .27 m
-    cover = [[c * big, x / unit] for c, x in s["cover"]]
-    q[:, 0] += -lip - q[r > .85 * edge, 0].min()
+    q[:, 0] -= shift
     u = np.clip((.13 * big - r) / (.08 * big), 0, 1)
     q[:, 0] -= hub * u * u * (3 - 2 * u)
     deep = np.interp(r, [c[0] for c in cover], [c[1] for c in cover])
     # what the cover hides goes, and so does the rim's back
     seen = -q[:, 0] > deep - .001
     t = t[seen[t].any(1)]
-    pp, nn, tt = simplify(q, nr / size, t)
-    out = [(pp, nn / (np.linalg.norm(nn, axis=1)[:, None] + 1e-9), tt, "steel")]
+    if not len(t):
+        return []
+    pp, nn, tt = simplify(q, nr, t)
+    return [(pp, nn / (np.linalg.norm(nn, axis=1)[:, None] + 1e-9), tt, mat)]
+
+
+def lips(edge, lip):
     top = lip + .0008
-    out.append(lathe([[edge * .925, lip - .012], [edge * .935, top], [edge * .975, top], [edge * 1.004, lip - .009],
-                      [edge * 1.006, lip - .034]], None, "steel", 64))
+    return [lathe([[edge * .925, lip - .012], [edge * .935, top], [edge * .975, top], [edge * 1.004, lip - .009],
+                   [edge * 1.006, lip - .034]], None, "steel", 64)]
+
+
+def build(mesh, size, simplify, axle, shape=None, unit=1.0, caliper=None):
+    """[(positions from the bone, normals, triangles, material)] of one wheel. mesh: the rim's (positions, normals, triangles),
+    or a list of such parts with a material each,
+    axle along x, face at -x; size: its scale along x and across; axle: 'f' or 'r'; unit: metres of the donor's frame per unit here;
+    shape: what differs from STOCK, a number or one
+    per axle ({'f': , 'r': }); caliper: a (positions, normals, triangles) of the wheel's own side, or None."""
+    s = {**STOCK, **{k: v[axle] if isinstance(v, dict) else v for k, v in (shape or {}).items()}}
+    lip, hub, face = s["lip"] / unit, s["hub"] / unit, s["caliper"] / unit
+    if not isinstance(mesh, list):
+        mesh = [(*mesh, "steel")]
+    size = np.array([size[0], size[1], size[1]])
+    edge = max(np.hypot(p[:, 1], p[:, 2]).max() for p, _, _, _ in mesh) * size[1]
+    big = edge / .27                                # radii below are for a rim of .27 m
+    # a rim far outside the donor's wheel (a wide car on a narrow donor) takes the cover, the disc and the caliper with it
+    out_by = max(0., s["lip"] - .150)
+    face += out_by / unit
+    cover = [[c * big, (x + out_by) / unit] for c, x in s["cover"]]
+    rim_at = min((p[np.hypot(p[:, 1], p[:, 2]) * size[1] > .85 * edge, 0] * size[0]).min(initial=9) for p, _, _, _ in mesh)
+    out = []
+    for p, nr, t, mat in mesh:
+        out += spokes(p * size, nr / size, t, mat, lip + rim_at, hub, big, cover, simplify)
+    out += lips(edge, lip)
     if cover[0][0] == 0:
         cover[0] = [1e-4, cover[0][1]]
     cover[-1][0] = edge * .985

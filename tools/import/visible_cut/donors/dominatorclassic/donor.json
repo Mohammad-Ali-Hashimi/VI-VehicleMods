@@ -1,0 +1,277 @@
+{
+ "about": "Dominator Classic (muscle archive), for the BMW M4 G82. The cut is made at the donor's size with the axles where the Tulip's are; to_donor.py only moves it.",
+ "scale": 1.0,
+ "wheelbase": 2.84394,
+ "sx": 0.98,
+ "from": [
+  0.0,
+  -0.003,
+  -0.0525
+ ],
+ "to": [
+  0.0,
+  0.07564,
+  -0.00935
+ ],
+ "rename": {
+  "Interior": "interior",
+  "boot": "boot",
+  "headlight_l_glass": "headlight_glass_l",
+  "headlight_r_glass": "headlight_glass_r"
+ },
+ "wheels": {
+  "wheel_lf": [
+   -0.7588,
+   1.419,
+   -0.0524,
+   0.3464
+  ],
+  "wheel_rf": [
+   0.7586,
+   1.4189,
+   -0.0526,
+   0.3464
+  ],
+  "wheel_lr": [
+   -0.7581,
+   -1.425,
+   -0.0526,
+   0.3464
+  ],
+  "wheel_rr": [
+   0.758,
+   -1.425,
+   -0.0526,
+   0.3464
+  ]
+ },
+ "wheel_bones": {
+  "lf": [
+   -0.7588,
+   1.419
+  ],
+  "rf": [
+   0.7586,
+   1.4189
+  ],
+  "lr": [
+   -0.7581,
+   -1.425
+  ],
+  "rr": [
+   0.758,
+   -1.425
+  ]
+ },
+ "sidewall": {
+  "f": 0.1241,
+  "r": 0.1225
+ },
+ "rims": {
+  "lip": 0.15,
+  "cover": [
+   [
+    0,
+    0.119
+   ],
+   [
+    0.1,
+    0.116
+   ],
+   [
+    0.188,
+    0.116
+   ],
+   [
+    0.198,
+    0.127
+   ],
+   [
+    0.255,
+    0.127
+   ]
+  ]
+ },
+ "l1": {
+  "paint": [
+   3835,
+   4197
+  ],
+  "paintdoor": [
+   343,
+   384
+  ],
+  "trim_a": [
+   7560,
+   5160
+  ],
+  "trim_b": [
+   7536,
+   5708
+  ],
+  "trimdoor": [
+   2192,
+   1388
+  ],
+  "int_a": [
+   897,
+   671
+  ],
+  "int_b": [
+   1139,
+   865
+  ],
+  "glass": [
+   125,
+   100
+  ],
+  "lamps": [
+   240,
+   228
+  ],
+  "lens_r": [
+   152,
+   76
+  ],
+  "lens_f": [
+   250,
+   152
+  ],
+  "int_c": [
+   459,
+   369
+  ]
+ },
+ "far": {
+  "body": [
+   3239,
+   2279
+  ],
+  "glass": [
+   64,
+   32
+  ]
+ },
+ "far_slots": {
+  "body": "0.0",
+  "lens": "0.1",
+  "glass": "0.2"
+ },
+ "room": {
+  "hi": {
+   "paint": 177776,
+   "paintdoor": 19184,
+   "trim_a": 254576,
+   "trim_b": 216272,
+   "trimdoor": 67904,
+   "int_a": 30944,
+   "int_b": 17296,
+   "glass": 5952,
+   "lamps": 18368,
+   "lens_r": 4624,
+   "lens_f": 7776,
+   "int_c": 25104
+  },
+  "mid": {
+   "paint": 111136,
+   "paintdoor": 16864,
+   "trim_a": 137872,
+   "trim_b": 124528,
+   "trimdoor": 35584,
+   "int_a": 14000,
+   "int_b": 12336,
+   "glass": 3024,
+   "lamps": 6736,
+   "lens_r": 2288,
+   "lens_f": 3536,
+   "int_c": 7424
+  },
+  "l1": {
+   "paint": 25728,
+   "paintdoor": 2352,
+   "trim_a": 37120,
+   "trim_b": 39168,
+   "trimdoor": 10304,
+   "int_a": 4640,
+   "int_b": 5968,
+   "glass": 688,
+   "lamps": 1680,
+   "lens_r": 656,
+   "lens_f": 1168,
+   "int_c": 2512
+  },
+  "low": {
+   "body": 16160,
+   "lens": 192,
+   "glass": 288
+  }
+ },
+ "name": 6649301265952672549,
+ "lamps": [
+  {
+   "from": "lamptail@taillight_{s}",
+   "to": "ledt@taillight_{s}",
+   "sections": 2
+  },
+  {
+   "from": "lampstop@brakelight_{s}",
+   "to": "ledb@brakelight_{s}",
+   "sections": 1
+  }
+ ],
+ "glows": {},
+ "models": {
+  "hi": "hash_bf0f3cd3cd6374a9.fragment",
+  "mid": "hash_b8f9a188a1bc6489.fragment",
+  "far": "dominatorclassic"
+ },
+ "slots": {
+  "hi": {
+   "paint": "1.0",
+   "paintdoor": "0.0",
+   "trim_a": "2.1",
+   "trim_b": "1.1",
+   "trimdoor": "0.1",
+   "int_a": "2.3",
+   "int_b": "0.3",
+   "glass": "0.11",
+   "lamps": "0.2",
+   "lens_r": "0.8",
+   "lens_f": "0.9",
+   "int_c": "2.6"
+  },
+  "mid": {
+   "paint": "1.0",
+   "paintdoor": "0.0",
+   "trim_a": "2.1",
+   "trim_b": "1.1",
+   "trimdoor": "0.1",
+   "int_a": "2.3",
+   "int_b": "0.3",
+   "glass": "0.9",
+   "lamps": "0.2",
+   "lens_r": "0.6",
+   "lens_f": "0.7",
+   "int_c": "2.5"
+  },
+  "l1": {
+   "paint": "4.0",
+   "paintdoor": "3.0",
+   "trim_a": "5.1",
+   "trim_b": "4.1",
+   "trimdoor": "3.1",
+   "int_a": "5.2",
+   "int_b": "3.3",
+   "glass": "3.9",
+   "lamps": "3.2",
+   "lens_r": "3.6",
+   "lens_f": "3.7",
+   "int_c": "5.3"
+  }
+ },
+ "leds": {
+  "ledt": 2,
+  "ledb": 1
+ },
+ "looks": {}
+}

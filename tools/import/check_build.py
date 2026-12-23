@@ -236,7 +236,9 @@ def materials(g):
 def lane_problems(stock, built, changed, near):
     """What a dented car would do that a whole one doesn't (fix_cells.py)."""
     corners = fix_cells.lattice(near)
-    cells = fix_cells.cells_of(corners, fix_cells.cell_owners(near))
+    owners = fix_cells.cell_owners(near)
+    part_of = fix_cells.cell_part(near, owners)
+    cells = fix_cells.cells_of(corners, owners, part_of)
     tied, free, moved = fix_cells.tied_bones(stock), fix_cells.cell_free(stock), fix_cells.moved_parts(built, stock)
     bad, jumps = [], {}
     for m in built.models:
@@ -249,7 +251,7 @@ def lane_problems(stock, built, changed, near):
                 on = np.flatnonzero(names == n)
                 lane = c[on, 0]
                 own = 0x8000 | built.bone_by_name[n].index
-                form = fix_cells.wanted_form(n, g.count, (m.level, m.index, g.index) in free, tied, cells, moved)
+                form = fix_cells.wanted_form(n, g.count, (m.level, m.index, g.index) in free, tied, cells, moved, part_of)
                 if form == "bone":
                     wrong = int((lane != own).sum())
                     if n in moved and (lane & 0x8000 == 0).any():
