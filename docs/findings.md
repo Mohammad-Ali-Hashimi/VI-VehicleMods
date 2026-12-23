@@ -1448,7 +1448,7 @@ solid behind the spokes, and the plate light is a hard spot.
   raised letters have low green on their upper edges and low red on their left ones. `transplant_groups.py ownuv=` now makes such tangents.
 - **A badge slot takes no wheels.** Its bone numbers are bytes, and the front wheels' bones are past 255 on the Intruder, V-STR and Dorado
   (`channel 20 is not written`). So the emblem goes there, and brake discs keep a plain finish.
-- `badge_atlas.py` draws the emblem's normal map, `texture_pack.py` installs the pack and takes it off again.
+- `atlas.py` draws the textures `donor.json` lists, `texture_pack.py` installs the pack and takes it off again.
 
 ## What the cut loses is pictures, not shape (2026-12-23, previews and a test import; not tested in game yet)
 
@@ -1456,12 +1456,24 @@ solid behind the spokes, and the plate light is a hard spot.
   1.4 and 4.7 mm at 15 to 30 m. A normal map baked from the full model would show nothing more. What did get lost are the download's own
   textures: every part had become one plain finish.
 - **Screens** (hi model): the Intruder's key logo is a cut-out decal with a color texture of its own (367, normal 47), 8 vertices and 4 triangles,
-  so two rectangles. They now carry the speedometer and the middle screen, 256x64 pixels each (`screen_atlas.py`). They are lit like any
+  so two rectangles. They now carry the speedometer and the middle screen, 256x64 pixels each (`atlas.py`). They are lit like any
   part and do not glow by themselves, as far as is known.
 - **Grille mesh** (hi and mid): the game's grille material (`4D2B05E7` with `674EDD878E06F8BE`, number 291) is a honeycomb cut out by alpha that
   repeats 34 times a metre on the Intruder. The BMW's lower grilles, flat black panels until now, use it at 18 a metre, with the old panel
   12 mm behind as the dark back. This needs no change to the texture pack. `transplant_groups.py tileuv=` keeps UVs that repeat.
 - Texture numbers are finest near 0, so a repeating part's UVs are moved by whole tiles to lie round it.
+- **The other cars**, test imports of all these slots fit in place (V-STR, FR36, Dorado):
+
+| Slot | Shows now |
+|---|---|
+| V-STR 1.3, texture 649 and 433 | BMW emblems front, rear and wheel, M5 and competition badges, head rests, speedometer, middle screen |
+| FR36 1.2, texture 666 and 127 | the crest on the bonnet (the color texture is a packed mask there, so no colors); "M8 competition" is cut as chrome and gloss parts |
+| Dorado 1.5, texture 173 and 66 | dials, display between them, radio, clock, climate |
+| Dominator Classic | no texture of its own; the grille mesh only |
+
+- **measured** Number 120 in COLOR_0's third lane (of 255) draws a badge slot with its color texture, 121 as chrome.
+- **measured** The honeycomb grille is also the FR36's 1.7 and the Dominator Classic's 1.7.
+- **measured** One pack with all nine textures differs from the stock pack in nine places and nowhere else, 1.7 MB in all.
 - `PLAIN=1 cut.py` leaves out the emblem and screen slots, for a build that does not need the changed pack.
 - The material's `texture_slot_0` is a color where the texture is sRGB (badges, decals) and a packed mask where it is not (grille).
 

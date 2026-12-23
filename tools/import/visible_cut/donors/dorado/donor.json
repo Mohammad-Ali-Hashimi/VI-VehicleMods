@@ -155,7 +155,8 @@
    "lamps": 22896,
    "lens_r": 8352,
    "lens_f": 11264,
-   "int_c": 70544
+   "int_c": 70544,
+   "screen": 896
   },
   "mid": {
    "paint": 61680,
@@ -224,7 +225,8 @@
    "lamps": "0.3",
    "lens_r": "0.10",
    "lens_f": "0.11",
-   "int_c": "2.3"
+   "int_c": "2.3",
+   "screen": "1.5"
   },
   "mid": {
    "paint": "1.0",
@@ -267,7 +269,8 @@
     512
    ],
    "color": 173,
-   "normal": 66
+   "normal": 66,
+   "material": 120
   }
  },
  "pictures": [

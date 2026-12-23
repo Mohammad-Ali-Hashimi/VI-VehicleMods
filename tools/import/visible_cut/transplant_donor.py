@@ -18,6 +18,10 @@ def looks(folder,stem,near):
     r=dict(paint=f([near['paint']],[4,5,1,0],['bodyshell','bonnet']),plastic=f(body,[7],['mirrorglass']),black=f(body[1:],[7]),bulb=f([near['lamps']],[23,11],['headlight_l','indicator_l','taillight_l']),led=f([near['lamps']],[11],['taillight_l','brakelight']),
            lens=L.lens(lens,True,['taillight','brakelight']),clear=L.lens(lens,False,['headlight','indicator']),int_a=f([near['int_a']],[44,46,45,47,43,7],['steering','interior','seat']),int_b=f([near['int_b']],[44,46,45,47,43,7],['doorcard','door_']),
            tyre=f(body,[30],['door_dside_f','chassis']),chrome=f(body,[12,31],['door_dside_f']),mirror=f(body+[near['paintdoor']],[34,12,31],['mirrorglass','mirror_glass']),steel=f(body,[31,17],['chassis']),pipe=f(body,[17,31],['exhaust']))
+    # pictures lie on the material number donor.json names for them (enamel, on which a badge's color shows), or look like plastic and like their slot
+    for k,p in(('badge',r['plastic']),('screen',None)):
+        a=J.get('atlas',{}).get(k,{}).get('material')
+        if k in near: r[k]=f([near[k]],[a]) if a else p or f'{near[k]}:>-5'
     r['ledm']=r['led']; r.update(J.get('looks',{})); return r
 def level(src,stem,groups,dst,put,near,ms,K):
     """put: this level's slots; near: the most detailed level's, still stock, which the looks K are read from"""
@@ -32,9 +36,9 @@ def level(src,stem,groups,dst,put,near,ms,K):
     r+=[f"tag=chrome@b.door_{s}_f:{K['plastic']}" for s in('dside','pside')]
     # plain finishes on plain spots of the texture, a lamp on the middle of the picture of a bulb or an LED
     r+=['uv=gloss,black,steel,chrome,mirror,tyre:0.0010,0.9993','uv=paint:0.0006,0.9997','uv=lamp:0.183,0.365','uv='+','.join(f'{pre}{k:02d}' for pre,n in LEDS.items() for k in range(n[0]))+':0.7809,0.5311']
-    if 'badge' in put: r+=[f"style={put['badge']}:{K['plastic']}",f"ownuv={put['badge']}:1,1,0,0"]      # badge_atlas.py's map
-    for k in('mesh','screen'):
-        if k in put: r+=[f"style={put[k]}:{near[k]}:>-5",f'tileuv={put[k]}']      # as that slot's stock parts look, with the group's UVs
+    if 'badge' in put: r+=[f"style={put['badge']}:{K['badge']}",f"tileuv={put['badge']}"]      # atlas.py's pictures
+    if 'mesh' in put: r+=[f"style={put['mesh']}:{near['mesh']}:>-5",f"tileuv={put['mesh']}"]      # as that slot's stock parts look, with the group's UVs
+    if 'screen' in put: r+=[f"style={put['screen']}:{K['screen']}",f"tileuv={put['screen']}"]
     run(src,stem,groups,dst,'bodyshell',r); glaze(Looks(src,stem) if put is near else Looks(MID,stem),near['glass'],dst,stem,put['glass'])
 h,m,f=(J['models'][k] for k in('hi','mid','far')); st=lambda n:n.split('.')[0]; S=J['slots']
 K={w:looks(d,st(J['models'][w]),S[w]) for w,d in(('hi',HI),('mid',MID))}; print(json.dumps(K,indent=1))

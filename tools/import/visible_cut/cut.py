@@ -166,7 +166,7 @@ def part(q,tag,uv_of,back=0.):
 def pieces(p):
     """the triangles whose middle lies in the box 'on' (or 'from') of a picture's texture, and which repeat of the texture they are on.
     Decals are never counted as seen and may lie there twice, so 'decal' takes them all, once each"""
-    b=p.get('on',p['from']); c=UV[T].mean(1); o=np.floor(c); c=c-o; q=np.flatnonzero((tx==p['texture'])&(c[:,0]>=b[0])&(c[:,0]<=b[2])&(c[:,1]>=b[1])&(c[:,1]<=b[3])&(area>1e-9))
+    b=p.get('on',p['from']); c=UV[T].mean(1); o=np.floor(c); c=c-o; q=np.flatnonzero((np.char.lower(tx)==p['texture'].lower())&(c[:,0]>=b[0])&(c[:,0]<=b[2])&(c[:,1]>=b[1])&(c[:,1]<=b[3])&(area>1e-9))
     if p.get('decal'): q=q[np.sort(np.unique(np.round(np.c_[cen[q],fn[q]/area[q][:,None]],3),axis=0,return_index=True)[1])]
     else: q=q[keep[q]&np.isin(grp[q],['trim','int'])]
     if not len(q): print('no part shows',p['texture'],b)
@@ -234,8 +234,9 @@ def whole(w): return w-np.round((w.min(0)+w.max(0))/2)     # near 0, where the s
 if 'mesh' in B_:
     r=[]
     for t_ in B_['mesh'].get('textures',['grille7a_gloss','bmw_m4coupe_2021_grille1a_diffuseaoso','grill1']):
-        for b_ in np.unique(bone[(tx==t_)&(grp=='trim')]):
-            q=(tx==t_)&(grp=='trim')&(bone==b_); m=fn[q].sum(0); up=np.array([0,-m[2],m[1]])/np.hypot(m[1],m[2])*np.sign(m[1])
+        t_=np.char.lower(tx)==t_.lower()
+        for b_ in np.unique(bone[t_&(grp=='trim')]):
+            q=t_&(grp=='trim')&(bone==b_); m=fn[q].sum(0); up=np.array([0,-m[2],m[1]])/np.hypot(m[1],m[2])*np.sign(m[1])
             r.append(part(q,f'mesh@b.{b_}',lambda u:whole(np.c_[-np.sign(m[1])*D[u,0],-D[u]@up]*MESH))); v_=np.unique(T[q]); D=np.array(D); D[v_]-=N[v_]*.012
     PICTURE['mesh']=r
 # ---- simplify a group to its caps
