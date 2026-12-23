@@ -395,10 +395,9 @@ for mi, mesh in enumerate(g["meshes"]):
                 arr = np.array(arr, dtype=np.float64)
                 for mask, values in overrides:
                     if name in values:
-                        v = np.asarray(values[name], float)
-                        if name.startswith("TEXCOORD_") and v.ndim == 1:      # a look from a slot with wider numbers: whole tiles off
-                            v = np.where(np.abs(v) > 3.9, v - np.floor(v), v)
-                        arr[mask] = v
+                        arr[mask] = np.asarray(values[name], float)
+                if name.startswith("TEXCOORD_"):      # a look from a slot with wider numbers: whole tiles off
+                    arr = np.where(np.abs(arr) > 3.9, arr - np.floor(arr), arr)
                 if name == "TANGENT" and key in own_uv:
                     arr = tangents_of_uv(nrm / (np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-9), pos, idx,
                                          np.column_stack([uv[:, 0], 1.0 - uv[:, 1]]) * own_uv[key][:2], arr)

@@ -254,6 +254,10 @@
    "r": 0.2
   }
  },
+<<<<<<< HEAD
+=======
+ "hinges": {},
+>>>>>>> fork/car-library
  "atlas": {
   "badge": {
    "size": [
@@ -365,8 +369,12 @@
    ],
    "fine": 0.6
   }
+<<<<<<< HEAD
  ],
  "hinges": {
   "boot": -0.31
  }
+=======
+ ]
+>>>>>>> fork/car-library
 }
