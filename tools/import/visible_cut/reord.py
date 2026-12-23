@@ -8,7 +8,7 @@ bad=0
 for w in ROOM:
     for k,room in ROOM[w].items():
         p=f'g_{w}/{k}.npz'; z=dict(np.load(p)); n=len(z['pos']); b=bytag(z['idx'],z['tag']); best=None
-        for nm,f in (('vc',lambda a:vc(a,n)),('strip',lambda a:strip(a,n)),*((f'fifo{c}',lambda a,c=c:fifo(a,n,c)) for c in(16,20,24,28,30,31)),*((f'vc>f{c}',lambda a,c=c:fifo(vc(a,n),n,c)) for c in(18,22,26))):
+        for nm,f in (('vc',lambda a:vc(a,n)),('strip',lambda a:strip(a,n)),*((f'fifo{c}',lambda a,c=c:fifo(a,n,c)) for c in(16,20,24,28,30,31)),*((f'vc>f{c}',lambda a,c=c:fifo(vc(a,n),n,c)) for c in(18,22,26)),*((f'rnd{q}',lambda a,q=q:vc(a[np.random.default_rng(q).permutation(len(a))],n)) for q in range(300))):
             i=fuo(f(b),z); s=sz(i,z['pos'])
             if s[2]<=room and s[3]==0: best=(nm,i,s); break
         if best is None: bad+=1; print(w,k,'NO ORDER PASSES',s,room); continue

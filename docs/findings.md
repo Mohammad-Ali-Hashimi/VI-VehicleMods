@@ -1252,7 +1252,7 @@ stock cars from a patched archive draw; any rebuilt geometry hangs the GPU, the 
 - **In game (12.70, 2026-12-23): fixed.** The M340i on the Tulip, built with patches 0004 to 0008 and `--rt newkey`,
   draws and drives; the log has no GPU hang. Left to do: parts missing or on the wrong bone, plate, wheels.
 
-## 2026-12-23: M340i, second build (`m340i_v6`): own wheels, plate, far model (not tested in game yet)
+## 2026-12-23: M340i, second build (`m340i_v6`): own wheels, plate, far model
 
 Seen in game with v5: the Tulip's wheels, holes in doors and sills, the plate floating behind the car, and the
 Tulip coming back past about 30 m. Causes and fixes (steps in `tools/import/visible_cut/README.md`):
@@ -1267,3 +1267,27 @@ Tulip coming back past about 30 m. Causes and fixes (steps in `tools/import/visi
   That the registry's width scales the drawn wheel is read from the data, not yet seen in game.
 - A part must fit its old index data as well as its counts: triangle order decides it (`reord.py`).
 
+**In game (12.70):** draws and drives, no GPU hang. The BMW's wheels turn and steer and the Tulip's do not show.
+
+## 2026-12-23: M340i, third build (`m340i_v7`): lamps, second mid level, doors, boot (not tested in game yet)
+
+Seen in game with v6: every lamp dead, trim like chrome, the driver's door 15 cm off its opening, the plate and pieces
+of lamp left behind when the boot opens, clear tail lamps close by, light blue cabin, and the striped Tulip past about
+30 m with broken parts in between. **Measured** in the files; what each one does in game is **inferred**:
+
+- **The mid model's level 1 was still stock.** `tulip_mid` has two levels and only level 0 was replaced. The game
+  changes level per model (0, 1, 2), so at about 30 m the car was part BMW and part Tulip. openrage exported only the
+  first level; patch 0010 (`VIMOD_EVERY_LOD=1`) exports all of them.
+- **Lamps.** Slot 0.3 holds bulbs (COLOR_1 about 0, 0, 0) and housings (0, .5, .5, .25). v6 gave nearly every lamp
+  the housing's look. Its headlights also had damage lanes of the rear lamps' cells, the indicator bones had no
+  geometry, and the lamp bones were still at the Tulip's places.
+- **Channel 33, bone form, decoded:** lane 0 = 0x8000 | the vertex's bone, lanes 1 to 3 = position * 8192 + 32768.
+  Every stock headlight, indicator and headlight glass vertex of the Tulip's mid model fits exactly. `lamp_lanes.py`.
+- **The skeleton holds each bone's local transform twice:** in the bone records and at skeleton +0x38 (0x40 bytes a
+  bone: three rows of rotation, then the translation, whose w is the bone's hash). In stock the two agree on all 306
+  bones. `move_hinges.py` wrote only the first, so an opened door shut at the donor's hinge. It and `move_bones.py`
+  now write both.
+- **Plate:** `plate_r` is a child of `bumper_r`. `swap_bones.py` lets it trade names with `boot_breakin`, a child of
+  `boot`. A physics group must name its bone by both index (+0x10) and hash (+0x08), or openrage refuses the file.
+- **Materials** come from the last lane of COLOR_0 (a material number) and of COLOR_1 (about .6 is chrome or painted
+  metal, .25 is not metal). The window frame v6 took its trim from is chrome; v7 takes it from the wiper arm.

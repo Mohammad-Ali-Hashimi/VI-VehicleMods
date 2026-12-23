@@ -8,6 +8,7 @@ The children of a moved bone move with it. Everything that restates where a move
 the file stays consistent (2026-12-23: a moved plate_r alone left the fragment unreadable, since the plate
 is a physics group whose transform must agree with the composite's):
 - the inverse bind of the bone and of each bone under it;
+- the skeleton's second table of local transforms (skeleton +0x38, see move_hinges.py);
 - the transform of the physics children on those bones and the bounds listed by bone, which move back by
   the same offset, so the collision stays where it was.
 Bone record: rotation at +0x00, translation at +0x10; inverse binds and physics as in move_hinges.py
@@ -53,6 +54,7 @@ def main():
         shutil.copyfile(src, out)
     sk = vehfmt.ptr(v, c.drawable + 0x18)
     bones_at, inv_at = vehfmt.ptr(v, sk + 0x28), vehfmt.ptr(v, sk + 0x30)
+    locals_at = vehfmt.ptr(v, sk + 0x38)
 
     local = [np.array(b.translation, float) for b in c.bones]
     was = worlds(c.bones, local)
@@ -69,6 +71,7 @@ def main():
         before = local[b.index]
         local[b.index] = before + pr.T @ d
         writes.append((bones_at + 0x50 * b.index + 0x10, local[b.index]))
+        writes.append((locals_at + 0x40 * b.index + 0x30, local[b.index]))
         print(f"{name}: local {tuple(np.round(before, 3).tolist())} -> {tuple(np.round(local[b.index], 3).tolist())}")
 
     now = worlds(c.bones, local)

@@ -17,18 +17,21 @@ belongs in this repository.
     python <here>/flip.py g_hi           # turns round what is only ever seen from behind
     python <here>/cut.py mid g_mid
     python <here>/flip.py g_mid
+    python <here>/cutl1.py               # g_l1: the mid model's second level (from about 30 m)
     python <here>/cutlow.py              # g_low: far model, one closed skin round the car
     python <here>/reord.py               # triangle order; stops if a part would not fit its slot
     python <here>/view.py g_hi g_hi.jpg  # look before building
 
 Then, as for any car:
 
-- `transplant_groups.py` for each of the three models. The Tulip's profile rules, plus
-  `tag=gloss:0.1:bone:window_lr_frame tag=chrome:1.1:bone:grill tag=steel:1.1:bone:exhaust_pipe_lr`. The far
-  model takes its looks by place (`@x,y,z,nx,ny,nz`), since its one texture is unwrapped over the whole car.
-- `rpf9 import` with `VIMOD_RT=newkey`; every model must be taken back.
-- `finish_car.py --anchors g_hi/anchors.json` (plate), `move_hinges.py` (doors, boot, steering wheel),
-  then `check_build.py`, on all three.
+- `transplant.sh <stock export> <stock mid export with every level>`: all groups into the three models. The second
+  export is made with `VIMOD_EVERY_LOD=1` (patch 0010), and so is the import below, or level 1 is left stock.
+- `rpf9 import` with `VIMOD_RT=newkey VIMOD_EVERY_LOD=1`; every model must be taken back.
+- On all three models, with a fresh raw export (`VIMOD_RAW=1`) before each step:
+  `finish_car.py --anchors g_hi/anchors.json` (cells, glass, plate, bone lists); `move_hinges.py` (doors, boot,
+  steering wheel); `move_bones.py` for the lamp bones, to the places in `glows.json`; `swap_bones.py ... plate_r
+  boot_breakin`; `lamp_lanes.py` with `0:0.3 0:0.8 0:0.9`, for the mid model also `1:0.3 1:0.7 1:0.8` (not the far
+  model); `check_build.py`.
 - `registry_patch.py --wheel-width 0.06 --glows glows.json`: hides the donor's own wheels, moves lamp glows.
 
 Learned on the way:
@@ -42,4 +45,9 @@ Learned on the way:
   archive's registry. The far model holds its wheels as geometry on those bones, so new wheels go there too.
 - **A moved bone has to be moved everywhere**: local translation, inverse bind and physics (`move_bones.py`).
 
-State: `m340i_v6` was built this way and passes `check_build.py`. Not tested in game yet.
+- **The mid model has two detail levels, and the game changes level model by model** (its models 0, 1 and 2 at
+  slightly different distances). Both levels of a model must hold the same parts, or parts double up or vanish.
+- **A lamp is bulbs and a housing in one slot**, told apart by COLOR_1. Give the new lamp the bulb's look.
+
+State: `m340i_v6` drew and drove in game, with the faults listed in docs/findings.md. `m340i_v7`, built by the steps
+above, passes the offline checks and is not tested in game yet.

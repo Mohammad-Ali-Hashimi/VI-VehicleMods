@@ -1,0 +1,16 @@
+Export every detail level of a fragment to glTF (`VIMOD_EVERY_LOD=1`), not only the first; an import compares them the same way.
+
+diff --git a/crates/tools/or-cli/src/gta6_export.rs b/crates/tools/or-cli/src/gta6_export.rs
+index f8c02afe..9abd9514 100644
+--- a/crates/tools/or-cli/src/gta6_export.rs
++++ b/crates/tools/or-cli/src/gta6_export.rs
+@@ -255,6 +255,9 @@ pub fn scene(
+     every_lod: bool,
+     names: &Names<'_>,
+ ) -> Scene {
++    // VIMOD_EVERY_LOD: the levels past the first too. A vehicle's mid model has two, and an import
++    // reads a mesh's level from its name.
++    let every_lod = every_lod || std::env::var_os("VIMOD_EVERY_LOD").is_some();
+     let mut report = ExtractReport::default();
+     let materials: Vec<Material> = (drawable.shaders.iter().enumerate())
+         .map(|(i, s)| Material {

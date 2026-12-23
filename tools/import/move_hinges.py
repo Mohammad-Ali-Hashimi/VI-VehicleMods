@@ -9,7 +9,10 @@ moving anything at rest:
     python tools/import/move_hinges.py <archive> <row start> <raw export> bone=x,y,z ...
 x, y, z: the new world position (model space, metres); "-" keeps that coordinate.
 Bone record: rotation (quaternion x, y, z, w) at +0x00, translation at +0x10; inverse binds 0x40 bytes
-each at skeleton +0x30, four columns of xyz+pad, the last the translation (vehicle-format.md section 3)."""
+each at skeleton +0x30, four columns of xyz+pad, the last the translation (vehicle-format.md section 3).
+The skeleton holds every bone's local transform a second time at +0x38 (0x40 bytes each, the translation
+at +0x30, the bone's hash in its w). The game puts a closed door back by that one: with only the bone
+record moved, a door that had been opened shut 15 cm off its opening (2026-12-23), so both are written."""
 import struct
 import sys
 
@@ -35,6 +38,7 @@ def main():
         assert f.read(len(v)) == v, "archive and export differ"
     sk = vehfmt.ptr(v, c.drawable + 0x18)
     bones_at, inv_at = vehfmt.ptr(v, sk + 0x28), vehfmt.ptr(v, sk + 0x30)
+    locals_at = vehfmt.ptr(v, sk + 0x38)
     n = len(c.bones)
 
     world = [None] * n
@@ -60,6 +64,13 @@ def main():
         print("bones whose inverse bind is not their world (left alone):", ", ".join(off))
 
     writes = []
+
+    def place(index, xyz):
+        """A bone's new local translation, in both places that hold it."""
+        data = struct.pack("<3f", *xyz)
+        writes.append((bones_at + 0x50 * index + 0x10, data))
+        writes.append((locals_at + 0x40 * index + 0x30, data))
+
     for spec in sys.argv[4:]:
         name, xyz = spec.split("=")
         b = c.bone_by_name[name]
@@ -70,12 +81,12 @@ def main():
         d = new - old
         parent_R = world[b.parent][:3, :3] if b.parent >= 0 else np.eye(3)
         t = np.array(b.translation) + parent_R.T @ d
-        writes.append((bones_at + 0x50 * i + 0x10, struct.pack("<3f", *t)))
+        place(i, t)
         R = world[i][:3, :3]
         for ch in c.bones:
             if ch.parent == i:
                 tc = np.array(ch.translation) - R.T @ d
-                writes.append((bones_at + 0x50 * ch.index + 0x10, struct.pack("<3f", *tc)))
+                place(ch.index, tc)
                 print(f"  child {ch.name}: kept in place")
         # physics: each fragment child is placed by its group's bone times its own transform (openrage
         # checks this against the composite's matrices), and the bounds listed by bone sit at an offset

@@ -15,9 +15,12 @@ tag:   tag=<tag>:<src_mesh>.<src_prim>:<selector>[:<bone>] gives the vertices of
        vertices, and optionally binds them to another bone. Selectors: "<z", ">z", "bone:NAME",
        "@x,y,z,nx,ny,nz" (the one vertex nearest that point facing that way: the far model's looks
        come from a texture unwrapped over the car, so a part of it is picked by place).
-bonestyle: bonestyle=<finish>:<src_mesh>.<src_prim> gives vertices tagged "<finish>@b.<bone>" the look of
+bonestyle: bonestyle=<finish>:<src_mesh>.<src_prim>[:<condition>] gives vertices tagged "<finish>@b.<bone>" the look of
        the source vertices bound to that same bone (a lamp gets that lamp's look), when there are any.
        A tag's part "b.<bone>" (tools/import/gta5_car_groups.py) binds its vertices to that bone.
+       A condition ("COLOR_1.1<0.1", more joined by &) keeps only some of them: a stock lamp is bulbs
+       that glow and a housing that does not, and they differ in COLOR_1. It also works after any
+       selector of style= and tag= ("bone:NAME&COLOR_0.2<0.1").
 partbone: partbone=<part>:<bone> binds the vertices tagged "<finish>@<part>" (an opening panel
        cut by tools/research/suzuki_groups.py: door_df, door_pf, door_dr, door_pr, bonnet, boot) to a bone.
 ownuv: ownuv=<mesh>.<prim>:<su>,<sv>,<ou>,<ov> keeps the group's own UV (wrapped into 0..1) in TEXCOORD_0,
@@ -53,8 +56,8 @@ for a in sys.argv[6:]:
         rest = parts[4:] if parts[2] == "bone" else parts[3:]
         tag_rules[parts[0]] = (sm, sp, selector, rest[0] if rest else None)
     elif a.startswith("bonestyle="):
-        finish, src = a[10:].split(":")
-        bone_styles[finish] = tuple(map(int, src.split(".")))
+        finish, src, *only = a[10:].split(":", 2)
+        bone_styles[finish] = (*map(int, src.split(".")), only[0] if only else "")
     elif a.startswith("partbone="):
         # partbone=<part>:<bone> binds every vertex tagged "<finish>@<part>" to that bone
         part, b = a[9:].split(":")
@@ -133,6 +136,14 @@ def read(ai):
     return np.frombuffer(bytes(np.frombuffer(buf, np.uint8)[idx].reshape(-1)), dt).reshape(a["count"], nc)
 
 
+def as_float(ai):
+    """read(), with a normalized integer accessor as 0..1 (or -1..1)."""
+    v = read(ai)
+    if g["accessors"][ai].get("normalized"):
+        return v / float(np.iinfo(v.dtype).max)
+    return v
+
+
 MODEL_BONES = None  # set below, once read() exists
 
 
@@ -183,7 +194,18 @@ def write(ai_template, arr, target="ARRAY_BUFFER"):
 
 def select(src, selector):
     """Vertices of a source primitive: "<z" below a height, ">z" above it, "bone:NAME" bound
-    mostly to that bone."""
+    mostly to that bone. "&COLOR_1.1<0.1" after any of them keeps only the vertices whose attribute
+    (here the second value of COLOR_1) is below, or with > above, a number."""
+    if "&" in selector:
+        selector, *only = selector.split("&")
+        keep = select(src, selector)
+        for rule in only:
+            sign = "<" if "<" in rule else ">"
+            where, value = rule.split(sign)
+            attribute, lane = where.split(".")
+            got = as_float(src[attribute])[:, int(lane)]
+            keep = keep & (got < float(value) if sign == "<" else got > float(value))
+        return keep
     if selector.startswith("bone:"):
         j = joints.index(selector[5:])
         return read(src["JOINTS_0"])[:, 0] == j
@@ -267,11 +289,12 @@ for mi, mesh in enumerate(g["meshes"]):
                     if rule:
                         overrides.append((mask, style_values(*rule[:3])))
                     elif finish in bone_styles and bone_name:
-                        sm, sp = bone_styles[finish]
+                        sm, sp, only = bone_styles[finish]
                         src = orig_meshes[sm]["primitives"][sp]["attributes"]
-                        if select(src, "bone:" + bone_name).any():
-                            overrides.append((mask, style_values(sm, sp, "bone:" + bone_name)))
-                            rule = (sm, sp, "bone:" + bone_name, None)
+                        look = "bone:" + bone_name + ("&" + only if only else "")
+                        if select(src, look).any():
+                            overrides.append((mask, style_values(sm, sp, look)))
+                            rule = (sm, sp, look, None)
                     if bone_name:
                         bones[mask] = joints.index(bone_name)
                     if rule or bone_name:

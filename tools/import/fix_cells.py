@@ -96,8 +96,6 @@ def main():
     total = 0
     with open(archive, "r+b") as f:
         for m in built.models:
-            if m.level:  # only level 0 holds our geometry; the mid model's level 1 is still stock
-                continue
             for g in m.geometries:
                 if 33 not in g.channels or g.channels[33].size != 8 or g.count < 10:
                     continue

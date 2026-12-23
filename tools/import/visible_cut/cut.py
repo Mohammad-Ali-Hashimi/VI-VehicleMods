@@ -53,7 +53,10 @@ grp[paint]='paint'; fin[paint]='paint'
 m=em&~inter; grp[m]='trim'; fin[m]='chrome'
 f=em&(tx=='lights_lod0_a')&(cen[:,1]>1); grp[f]='lamps'; fin[f]='lamp'; bone[f]='headlight_'+side[f].astype(object)
 r=(em&np.isin(tx,['lights_lod0_a','lights_red'])&(cen[:,1]<-1.5)); grp[r]='lamps'; fin[r]='lamp'
-bone[r]=np.where(orange&~red,'brakelight_',np.where(red,'taillight_','reversinglight_'))[r].astype(object)+side[r].astype(object)
+kind=np.where(red&((tx=='lights_red')|(np.abs(cen[:,0])<.705)),'brakelight_',np.where(red,'taillight_',np.where(orange,'brakelight_','reversinglight_')))
+bone[r]=kind[r].astype(object)+side[r].astype(object)
+# the amber strips in the headlights are the turn signals
+i_=em&(tx=='lights_lod0_a')&(cen[:,1]>1)&(C[:,0]>.55)&(C[:,2]<.25)&(C[:,1]>.25); bone[i_]='indicator_'+side[i_].astype(object)+'f'
 r=(tx=='lights_red')&(sh=='D963B58B'); grp[r]='lens_r'; fin[r]='lens'; bone[r]='taillight_'+side[r].astype(object)+'_glass'
 grp[glass]='glass'; fin[glass]='glass'
 for a,b in (('windscreen','windscreen'),('windscreen_r','windscreen_r')): bone[glass&(BN==a)]=b
@@ -61,6 +64,11 @@ r=glass&(cen[:,1]<-1.5)&~np.isin(BN,['windscreen_r','window_lr','window_rr']); g
 f=glass&(cen[:,1]>1)&(BN!='windscreen'); grp[f]='lens_f'; fin[f]='lens'; bone[f]='headlight_'+side[f].astype(object)+'_glass'
 f=glass&mir; grp[f]='trim'; fin[f]='chrome'; bone[f]=mb[f]
 keep&=~(glass&np.isin(BN,['miscglass','misc_g'])&(np.abs(cen[:,1])<1)&~mir)
+# what is on the boot lid goes with the lid: its red lamps glow only if the game lights them there, its lens is red either way
+q=(PT=='boot')&np.isin(grp,['lamps','lens_r'])
+fin[q&(grp=='lamps')]=np.where(np.char.startswith(bone.astype(str),'reversing'),'lampclear','lampred')[q&(grp=='lamps')]
+fin[q&(grp=='lens_r')]='lensred'; bone[q]='boot'
+fin[(grp=='int')&(PT=='boot')&(cen[:,1]<-1.5)]='int'; q=(grp=='int')&(PT=='boot')&(cen[:,1]<-1.78); bone[q]='boot'
 bone=bone.astype(str);fin=fin.astype(str);grp=grp.astype(str)
 grp[~keep]=''
 # importance: whole connected pieces hardly seen from outside get a coarser error
@@ -75,7 +83,7 @@ if far:
     keep&=glass|(ca>np.where(grp=='paint',.035,.02))&(dens[lab]>.12*rate)&np.isin(grp,['paint','trim'])&np.isin(fin,['paint','gloss'])
 keep&=glass|(cv>=np.where((grp=='paint'),40,250))&~((grp=='int')&(ca<.0006)); grp[~keep]=''
 soft=(which=='low')|(grp=='int')|((grp=='trim')&lowimp)
-F=np.where(lowimp|under,3.0,1.0); F[grp=='int']=2.0; F[(grp=='int')&(bone=='steeringwheel')]=1.3
+F=np.where(lowimp|under,3.0,1.0); F[grp=='int']=2.0; F[(grp=='int')&(bone=='steeringwheel')]=.45; F[(grp=='int')&(bone=='Interior')&(cen[:,1]>.25)&(cen[:,2]>.15)&(~lowimp)]=1.1
 groups={k:[] for k in ('paint','trim','int','glass','lamps','lens_f','lens_r')}
 print({k:int((grp==k).sum()) for k in groups},'of',n)
 # ---- wheels: the car's own, on the wheel bones
