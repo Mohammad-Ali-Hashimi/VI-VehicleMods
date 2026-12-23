@@ -106,6 +106,8 @@ donor's own badge or decal slot, whose textures no other car uses (docs/findings
 badges, `transplant_donor.py` puts them in `slots`. The textures of all cars go in one pack, `../texture_pack.py`. Without that pack these slots
 show scraps of the stock lettering, nothing worse.
 
+`ytd_pictures.py` saves an add-on's textures as PNG, `preview.py` draws the cut groups with their pictures before anything is built.
+
 `pictures.py <folder>` lists every part of a source car that carries a picture, and saves the pictures: look there first for what to keep.
 
 **Grille mesh**: `"mesh"` in the budget files puts the grilles whose textures it lists on the donor's own cut-out grille material, a honeycomb.
