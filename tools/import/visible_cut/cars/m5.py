@@ -41,3 +41,6 @@ SOFT=has(tx,['black','chrome_texture','stop','lightsDD','vehicle_generic_smallsp
 ROUGH=np.where(has(tx,['black','chrome_texture'])&has(BN,['chassis','boot','misc_d6','misc_d62'])&(((cs[:,1]<-1.98)&(cs[:,2]>.13)&(ax>.28))|((cs[:,1]>1.7)&(cs[:,2]>-.06)&(ax>.42))),7. if which!='mid' else 16.,1.)     # insides of the lamps
 fin[(ROUGH>1)&(fin=='black')]='gloss'     # one finish, or each speck of light keeps a seam
 def PANELS(ax,y,z): return {'bonnet':PT=='bonnet','bumper_f':(BN=='bumper_f')|((y>1.95)&(z<.10)&(grp=='trim')&(BN!='misc_d6')&~np.char.startswith(BN,'headlight')),'bumper_r':has(BN,['bumper_r','divus_1','divus_2'])|((y<-1.82)&(z<.26)),'wing':(y>.84)&(y<=1.95)&(ax>.6)&(z>-.25)&(z<.55)}
+# the tail lamp housings mix gloss and black, and their seams alone took a third of the mid model's trim
+ROUGH=np.where(has(BN,['ll_f','ll_r']),7.,ROUGH); fin[has(BN,['ll_f','ll_r'])&(grp=='trim')]='gloss'
+ONE_FINISH=True

@@ -382,7 +382,7 @@ def bone_problems(stock, built):
             bad.append(f"{n} hangs {100 * d:.0f} cm off the car, {100 * was[n]:.0f} on the donor (place_bones.py)")
     was = edge_to_hinge(stock)
     for p, d in edge_to_hinge(built).items():
-        if p in was and not p.startswith("bootlight") and abs(d - was[p]) > (0.35 if p == "bonnet" else 0.12):     # only a crash opens the bonnet
+        if p in was and not p.startswith("bootlight") and abs(d - was[p]) > (0.35 if p in ("bonnet", "boot") else 0.12):     # a lid on the donor's hinge opens higher, but it dents
             bad.append(f"{p} turns {100 * (d - was[p]):+.0f} cm from where the donor's hinge sits on the part")
     return bad
 

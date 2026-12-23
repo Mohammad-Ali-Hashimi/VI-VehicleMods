@@ -1498,3 +1498,17 @@ solid behind the spokes, and the plate light is a hard spot.
 - **LED tail lamps.** The Dorado and the Dominator Classic use material number 23 for the tail lamps, not 11. With the wrong one they stay dark (`led` in donor.json).
 - **Glow points sit on lamps both near models have.** A point placed on a detail only the hi model has floats in the mid model.
 - **The M5's cabin is in a mod part.** `arch_1a` holds its dashboard, carpet, floor and underbody; without it the driver looks through to the road.
+
+## 2026-12-23: the five cars with badges and screens (not tested in game yet)
+
+Same archives, own names: `sedan_bmws_pics`, `m8_fr36_pics`, `toyota_dorado_pics`, `m4_dominator_pics`. They need the shared texture pack
+(`texture_pack.py install bmw_textures`); without it badges and screens show scraps of the donor's lettering. `check_build.py` finds no problems.
+
+- **Boot lids dent again.** The lids of the M8, M4 and Land Cruiser stay on the donor's hinge (31, 15 and 23 cm in front of the lid), so they use the
+  boot's damage cells. Drawn open at 60 to 80 degrees they stand higher than they should, but nothing cuts through. The plain builds have the moved hinge.
+- **A moved hinge can't be made to dent by other lanes.** The jump is the hinge's own shift and doesn't depend on the place in the cell.
+- **The lid lamps of the V-STR and the Dominator Classic stay dark.** Their lamps hang on the body. A lamp glows by its bone's stock number, so it would
+  need a new parent with the same number. Subtrees are stored as ranges (+0x4C, +0x4E of the bone record): the V-STR's lamps come before its boot, and on the
+  Dominator Classic the range would take `boot_lock` along. Only the console could tell whether the game accepts that. **not tried**
+- **Texture coordinates again:** the first fix missed looks that differ per vertex; `transplant_groups.py` now wraps every coordinate past 3.9 as it is written.
+- **M5:** `ONE_FINISH` takes its trim error from 1.58 to 1.03 mm in the mid model.

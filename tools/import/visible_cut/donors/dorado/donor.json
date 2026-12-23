@@ -265,9 +265,7 @@
  "led": [
   23
  ],
- "hinges": {
-  "boot": -0.23
- },
+ "hinges": {},
  "atlas": {
   "screen": {
    "size": [

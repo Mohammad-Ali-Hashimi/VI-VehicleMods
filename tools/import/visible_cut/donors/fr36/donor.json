@@ -254,9 +254,7 @@
    "r": 0.2
   }
  },
- "hinges": {
-  "boot": -0.31
- },
+ "hinges": {},
  "atlas": {
   "badge": {
    "size": [
