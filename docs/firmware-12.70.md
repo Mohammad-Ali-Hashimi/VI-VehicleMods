@@ -1,7 +1,8 @@
 # Firmware 12.70 and backported game packages
 
-Status 2026-12-22: the emulator fix is confirmed on a 12.70 console. The fix for the GPU hang is **not yet
-tested on a console**. The reasoning is at the end of [findings.md](findings.md).
+Status 2026-12-22: the emulator fix is confirmed on a 12.70 console. Taking rebuilt cars from the ray tracer did
+**not** stop the GPU hang. The next fix (openrage patch 0005, the bone bits of the index header) is **not yet tested
+on a console**. The reasoning is at the end of [findings.md](findings.md).
 
 ## What differs from the normal setup
 

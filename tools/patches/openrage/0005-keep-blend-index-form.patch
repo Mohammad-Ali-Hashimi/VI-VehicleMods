@@ -1,0 +1,75 @@
+diff --git a/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs b/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs
+index cf7621dc..b9e306d2 100644
+--- a/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs
++++ b/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs
+@@ -347,3 +347,26 @@ fn an_anchored_meshlet_ends_with_its_largest_triangle_turned_round() {
+     }
+     assert_eq!(kept, strip.len());
+ }
++
++#[test]
++fn rebuilt_meshlets_keep_the_form_their_bones_are_read_in() {
++    let (sections, parts) = quantised(&TRIANGLE_AT, false);
++    let at = target(&sections.virtual_section, parts.index_buffer + 0x18);
++    let was = index_data(&sections, &parts);
++    // u16 blend indices; and one bone, number 150, for the whole geometry.
++    for form in [0x0002_0000, 0x2000_0000 | 150 << 17] {
++        let mut stock = sections.clone();
++        stock.physical[at..at + 4].copy_from_slice(&(was[0] | form).to_le_bytes());
++        let mut more = edit_of(&geometry_in(&stock));
++        more.triangles.push([0, 2, 1]);
++        write_geometry(&mut stock, Rpf9Role::Drawable, None, AT, &more).expect("written");
++        let words = index_data(&stock, &parts);
++        assert_eq!(words[0] & 0x3FFF_0000, form);
++        assert_eq!(words[1], 2);
++        assert_eq!(geometry_in(&stock).triangles, more.triangles);
++        if words[0] & 0x4000_0000 != 0 && form >> 29 == 1 {
++            let list_end = 3 + 4 + 2 + (words[2] as usize).div_ceil(2);
++            assert_eq!(words[list_end] & 0xFFFF, 150);
++        }
++    }
++}
+diff --git a/crates/io/or-io/src/gta6/headerless/write_geometry.rs b/crates/io/or-io/src/gta6/headerless/write_geometry.rs
+index cb2824f2..ddee810d 100644
+--- a/crates/io/or-io/src/gta6/headerless/write_geometry.rs
++++ b/crates/io/or-io/src/gta6/headerless/write_geometry.rs
+@@ -352,12 +352,16 @@ pub fn write_geometry(
+     let index = match (&cut, positions_same) {
+         (Some(cut), _) => {
+             // Bit 30 of the first word adds per-meshlet words after the vertex list: each
+-            // meshlet's one bone, or 0xFFFF where its vertices name more than one.
+-            let bones = old_index
+-                .get(3)
+-                .is_some_and(|b| b & 0x40 != 0)
+-                .then(|| meshlet_bones(cut, |v| single_bone(g, edit, n == n_old, v)));
+-            let words = index_words(cut, &decoded, bones.as_deref()).map_err(Refused)?;
++            // meshlet's one bone, or 0xFFFF where its vertices name more than one. A geometry whose
++            // one bone is in the header has no channel for 0xFFFF to send the game to.
++            let head = old_index.get(..4).map_or(0, |w| u32_at(w, 0));
++            let whole = (head & WHOLE_BONE != 0).then_some((head >> 17 & 0xFFF) as u16);
++            let bones = (head & 0x4000_0000 != 0).then(|| match whole {
++                Some(bone) => vec![bone; cut.len()],
++                None => meshlet_bones(cut, |v| single_bone(g, edit, n == n_old, v)),
++            });
++            let mut words = index_words(cut, &decoded, bones.as_deref()).map_err(Refused)?;
++            words[0] |= head & BLEND_FORM;
+             Some(
+                 words
+                     .iter()
+@@ -452,6 +456,16 @@ pub fn write_geometry(
+     Ok(written)
+ }
+ 
++/// The bits of the index data's first word that say where a meshlet's vertices take their bone from.
++/// Bit 29 clear: from channel 20, and bit 17 is set where its elements are one u16 (code 0x39) and
++/// clear where they are one byte (0x3E) or carry weights. Bit 29 set, where the geometry has no
++/// channel 20: bits 17 to 28 are the one bone of the whole geometry. Measured on every geometry of
++/// two stock fragments. A write keeps each channel's form, so it keeps these as read; with them at 0
++/// the game would read u16 indices as bytes, and a channel the geometry does not have.
++const BLEND_FORM: u32 = 0x3FFF_0000;
++/// Bit 29 of [`BLEND_FORM`].
++const WHOLE_BONE: u32 = 0x2000_0000;
++
+ /// The bit of a model's render mask that hands its geometry to the ray tracer.
+ const TRACED: u8 = 0x20;
+ 

@@ -8,6 +8,8 @@ Raw exports: `VIMOD_RAW=1 openrage-cli rpf9 export ...` (our patch 0003). Exits 
   shipped acceleration structure, which was built for other counts (openrage patch 0004);
 - meshlets: a count past 128, a corner, vertex or bone past its end, a wrong tag, a sphere that does not
   hold its vertices;
+- bones: an index data header that tells the game to read the vertices' bones in another form than they are
+  stored in, or that leaves a geometry without blend indices no bone (openrage patch 0005);
 - buffers: vertex or index data past the section's end, or over another buffer.
 It also lists index-data bits the stock car uses and the built one always leaves 0, for research.
 """
@@ -21,6 +23,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "research"))
 import vehfmt  # noqa: E402
 
 TRACED = 0x20    # render mask: the ray tracer's phase
+WHOLE_BONE = 1 << 29    # index data's first word: bits 17 to 28 are the one bone of the whole geometry
+U16_BONES = 1 << 17     # bit 29 clear: channel 20 holds one u16 a vertex (code 0x39), not bytes or weights
 
 
 def half(h):
@@ -66,6 +70,24 @@ def geometry_problems(car, g):
     for c in g.channels.values():
         if c.offset + c.size * g.count > len(g.data):
             bad.append(f"channel {c.index} runs past the vertex data")
+    return bad
+
+
+def bone_form_problems(stock, g):
+    """The header's bone bits against the vertex data (every stock geometry measured holds to this)."""
+    head = struct.unpack_from("<I", g.index_data, 0)[0]
+    was = struct.unpack_from("<I", stock.index_data, 0)[0]
+    bad = []
+    if (head ^ was) & 0x3FFF0000:
+        bad.append(f"the index header's bone bits are {head >> 16 & 0x3FFF:#x}, stock has {was >> 16 & 0x3FFF:#x}")
+    c = g.channels.get(20)
+    if c is None:
+        if not head & WHOLE_BONE:
+            bad.append("no blend indices, and the index header names no bone")
+        if any(k.bone_word == 0xFFFF for k in g.meshlets):
+            bad.append("no blend indices, and a meshlet sends the game to them")
+    elif not head & WHOLE_BONE and bool(head & U16_BONES) != ((c.code, c.size) == (0x39, 2)):
+        bad.append(f"blend indices of form {c.code:#x} would be read as another")
     return bad
 
 
@@ -117,7 +139,7 @@ def compare(stock, built, rt="off"):
             if a.index_data == b.index_data and a.count == b.count:
                 continue
             changed += 1
-            bad += [f"{here}: {p}" for p in geometry_problems(built, b)]
+            bad += [f"{here}: {p}" for p in geometry_problems(built, b) + bone_form_problems(a, b)]
             counts_same = a.count == b.count and len(a.triangles) == len(b.triangles)
             if rt != "keep" and m.render_mask & TRACED and same_key and not counts_same:
                 bad.append(f"{here}: rebuilt, but the game would trace rays through the stock shape's data")

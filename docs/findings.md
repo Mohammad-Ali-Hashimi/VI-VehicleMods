@@ -1179,3 +1179,20 @@ stock cars from a patched archive draw; any rebuilt geometry hangs the GPU, the 
   That fits the `PRX_NOT_RESOLVED_FUNCTION` crash in `ampr_log_writer`. Which of the log build's extra imports
   12.70 lacks was not established. `build-ampr-emu.sh` now builds without the log.
 - `tools/research/control_build.py` makes four versions of the Tulip's own paint that differ in one thing each.
+
+### Console log and a byte comparison (2026-12-22, evening)
+
+- **Suspect 1 is out:** the control build `off` (the Tulip's own paint, taken from the ray tracer) hangs the GPU
+  on 12.70 all the same: spawned 22:21:29, `GC_IOCTL_DUMP` 22:21:35, DB, CB, GE, SPI, PA and SX busy. A Phoenix from the
+  same archive drew.
+- **Found: the writer cleared the bone bits of the index data's first word** (bits 16 to 29). On all 79 geometries of
+  the stock Tulip's hi and mid fragments: bit 29 clear, bit 17 is set exactly where channel 20 holds one u16 per
+  vertex (code 0x39) and clear for bytes (0x3E) and for weighted vertices; bit 29 set exactly where there is no
+  channel 20, and bits 17 to 28 are then the one bone of the whole geometry. **measured**
+- So the game was told to read u16 bone numbers as bytes (Tulip 1.0, 0.1, 0.10; the mid's 1.1 too), and blend
+  indices the geometry does not have (the emptied slots, whose meshlet words also said 0xFFFF). It fits the parts
+  left behind and stretched triangles of 2026-12-09 and 12-10, which were in the u16 slots, while the door paint in
+  0.0 (bytes) opened cleanly. **inferred**
+- Fix: openrage patch 0005 keeps the bits as read and gives each meshlet of a one-bone geometry that bone.
+  `check_build.py` now refuses a build without it. The control build with and without the fix differs in **one
+  byte** (0 to 2 in that word). Not yet run on a console; that this causes the hang is **inferred**.
