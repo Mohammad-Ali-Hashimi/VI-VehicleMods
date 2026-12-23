@@ -13,7 +13,9 @@
 - bone lists: each geometry's bone mask and meshlet words follow its vertices (fix_bone_masks.py, 2026-12-23).
 
     python tools/import/finish_car.py <archive> <row start> <raw export of the built car>
-        <raw export of the donor> [--breakable-glass] [--keep-seats] [--anchors <anchors.json>]
+        <raw export of the donor> [<raw export with the cells>] [--breakable-glass] [--keep-seats] [--anchors <anchors.json>]
+The cells: fix_cells.py's last argument. After move_hinges.py run fix_cells.py again: a part with a moved hinge
+must not stay in damage cells.
 Raw exports: `VIMOD_RAW=1 openrage-cli rpf9 export ...` (our patch 0003).
 """
 import subprocess
@@ -88,7 +90,8 @@ def main():
     else:
         print("glass: left on the window bones (--breakable-glass)")
     # after the glass has its bone, before the bone moves
-    subprocess.run([sys.executable, str(HERE / "fix_cells.py"), archive, start, built_raw, donor_raw], check=True)
+    subprocess.run([sys.executable, str(HERE / "fix_cells.py"), archive, start, built_raw, donor_raw, *args[4:]],
+                   check=True)
     drop = built.box[1][2] - donor.box[1][2]
     print(f"roof: {built.box[1][2]:.3f} m, donor {donor.box[1][2]:.3f} m")
     moves = plate_moves(built, anchors) if anchors else []

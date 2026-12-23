@@ -130,15 +130,26 @@ There are two forms, chosen by bit 15 of lane 0. **measured**
   bone), and lanes 1..3 are the vertex's model-space position (/8192 m about 32768). Used by small rigid
   parts: lamps and their lenses, side windows, winders, wipers, steering wheel and column, mirrors,
   suspension, exhaust.
-- The cells' corners are **not** in the fragment: no car has a lattice record at root +0xA0. They are
-  probably in `data/damage/vehicle_damage_info` (enciphered) or built at run time. **inferred**
+- The cells' corners are not stored in the fragment, but they can be solved for: a vertex's position is the trilinear
+  mix of eight corners at lanes 1..3, to 0.01 mm over a cell's stock vertices (least squares, `fix_cells.py`). On the
+  Tulip cells 0 to 29 are one grid of 3 x 5 x 2 boxes round the whole car (x ±1.05, y -2.75 to 2.51, z -0.33 to 1.02),
+  and each door has a copy of the boxes it lies in. All levels of detail share the cells. **measured**
+- **A dented vertex moves by what its cell's corners moved, and a part's corners hang on its bone at the donor's
+  place.** Where a build had moved a hinge, the part jumped by just that much at the first bump: on `m340i_v8` the door
+  handles were 1.107 m apart in a photo of the dented car, 1.003 m undented, and 1.119 m by this rule. **in game**
+  Bone form follows the bone as it is, so a part with a moved hinge has to use it, and can't dent.
 - The game places a vertex by its position channel, not by its cell parameters. The flat-roof Tulip moved
   vertices but kept channel 33, and its new roof showed in game. **in game**
 - **An undented car goes by the blend index, a dented one by channel 33.** On `m340i_v7`, door and boot vertices in
   other parts' cells, and wheels in cells, stayed behind their part in the photos of a dented car: shards at the open
-  door, a painted lid that stayed shut, a second wheel. **inferred** from the photos; `fix_cells.py` gives each part its own cells and `check_build.py` tests it
+  door, a painted lid that stayed shut, a second wheel. **inferred** from the photos; `fix_cells.py` gives each part its own cells and `check_build.py` tests it.
 - A vertex in another part's cell still follows its own bone on an undented car: test A moved the stock Tulip's driver-door vertices into a body cell and the door opened normally. **in game** Our builds' mixed cells (40% of
   M3 door vertices in body cells) are not why the M3's doors failed. **inferred**
+
+## 6b. Wheels
+
+- All four wheels of the Tulip's far model face left (-x). A build with mirrored right wheels showed their backs, 5 cm
+  out of the arches (`m340i_v8`, **in game**), so the game turns the right ones 180° about their bone. **inferred**
 
 ## 7. Meshlets (index data)
 
@@ -176,7 +187,11 @@ There are two forms, chosen by bit 15 of lane 0. **measured**
 
 - A lamp lights by its bone (`headlight_l`, `indicator_lf`, ...) **and its material**: in all 16 cars of the archive the
   registry's glow points lie on vertices of material 23. **measured** Lamps with material 7 (`m340i_v7`) stayed dark
-  while other cars' lit. **in game** That 23 is what makes them light is **inferred** until `m340i_v8` is tested.
+  while other cars' lit, and with 23 (`m340i_v8`) headlights and indicators lit. **in game**
+- **A lamp has sections.** The last texcoord (channel 31) of a lamp vertex holds the middle of its section in u: 0.17,
+  0.5 and 0.83 on the Tulip's tail lamps, 0.25 and 0.75 on its brake lamps, 0.5 on single lamps. A corona's w holds the
+  same number. **measured** On `m340i_v8` tail lamps wholly on 0.83 stayed dark and only the corona with 0.5 showed.
+  **in game** That the middle section is the one that lights is **inferred**.
 - Lamp shader `03B27476` (housings and emitters) and lens shader `389206D1` (lamp glass); each lamp has
   its own `<lamp>` and `<lamp>_glass` bones. **measured**
 - Coronas (the glow sprites) come from the registry's `coronaPositions`, mapped to lamp bones by

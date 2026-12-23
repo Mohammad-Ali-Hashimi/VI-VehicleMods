@@ -29,9 +29,11 @@ Then, as for any car:
   export is made with `VIMOD_EVERY_LOD=1` (patch 0010), and so is the import below, or level 1 is left stock.
 - `rpf9 import` with `VIMOD_RT=newkey VIMOD_EVERY_LOD=1`; every model must be taken back.
 - On all three models, with a fresh raw export (`VIMOD_RAW=1`) before each step:
-  `finish_car.py --anchors g_hi/anchors.json` (glass, damage lanes, plate, bone lists); `move_hinges.py` (doors, boot,
-  steering wheel); `place_bones.py ... places.json` (lamps, door handles, exhausts); `swap_bones.py ... plate_r
-  boot_breakin`; `check_build.py --rt newkey --glows glows.json`, which must find no problems.
+  `finish_car.py --anchors g_hi/anchors.json` (glass, plate, bone lists); `move_hinges.py` (front doors and steering
+  wheel only: a part with a moved hinge can't dent, so the rear doors and the boot keep the donor's, 3 and 10 cm off);
+  `place_bones.py ... places.json` (lamps, door handles, exhausts); `swap_bones.py ... plate_r boot_breakin`;
+  `fix_cells.py ... <near model's stock export>` (damage lanes, after the hinges); `check_build.py --rt newkey
+  --cells <near model's stock export> --glows glows.json`, which must find no problems.
 - `registry_patch.py --wheel-width 0.06 --glows glows.json`: hides the donor's own wheels, moves lamp glows.
 
 Learned on the way:
@@ -50,5 +52,12 @@ Learned on the way:
 - **A lamp is bulbs and a housing in one slot**, told apart by the material number in COLOR_0's last lane
   (vehicle-format.md section 4). Give the new lamp material 23, the lit filament's.
 
-State: `m340i_v7` drew and drove in game with dead lamps, chrome trim and parts that left the car once it was dented
-(docs/findings.md). `m340i_v8`, built by the steps above, passes the offline checks and is not tested in game yet.
+- **The game turns the right wheels half way round**, so all four face left (-x) in the file and sit alike about
+  their bones. Mirrored ones show their backs and stick out.
+- **Paint is judged by its reflections.** Thinned by shape alone (0.4 mm off), 16% of the visible paint had normals
+  more than 5 degrees off, and reflections broke up at the panel edges. With normals weighed 40 times heavier it is
+  0.7 mm off in shape and under 1% in shading.
+
+State: `m340i_v8` drove in game with working headlights, but came apart at the doors and boot after a bump, showed its
+right wheels from behind and lit one dot of its rear lamps (docs/findings.md). `m340i_v9`, built by the steps above,
+passes the offline checks, which flag all of that on v8. It is not tested in game yet.

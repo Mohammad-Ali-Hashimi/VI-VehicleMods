@@ -1296,7 +1296,7 @@ of lamp left behind when the boot opens, clear tail lamps close by, light blue c
 trim still chrome, and after a knock a second wheel in the front wheels, black shards at the open door and a painted
 boot lid that stays shut while its lamps and plate lift.
 
-## 2026-12-23: M340i, fourth build (`m340i_v8`): materials, damage lanes, places (not tested in game yet)
+## 2026-12-23: M340i, fourth build (`m340i_v8`): materials, damage lanes, places
 
 **Measured** in the files, **inferred** for what it does in game:
 
@@ -1315,3 +1315,24 @@ boot lid that stays shut while its lamps and plate lift.
 
 Known limits: the bonnet does not open; the lamps on the boot lid stay unlit, since no lamp bone hangs on the boot; the
 wipers do not move.
+
+**In game:** loads and drives, headlights and indicators work. A small bump opens a gap behind the front doors and
+shifts the boot lid; the right wheels show the Tulip's and cut through them when steering; the rear lamps are one small
+dot; the car looks rough.
+
+## 2026-12-23: M340i, fifth build (`m340i_v9`): the damage grid, wheels, lamp sections (not tested in game yet)
+
+- **The gap was the moved hinges.** Cells hang on a part's bone at the donor's place, so front doors (15 cm), boot
+  (10 cm) and rear doors (4 cm) jumped by what `move_hinges.py` had moved them. Now the front doors keep the BMW's
+  hinge and use the bone form (they don't dent); the rear doors and the boot keep the Tulip's hinge and dent.
+- **The rough dents were our lanes.** v8 gave each vertex the lanes of the nearest stock vertex, up to 59 cm away. The
+  grid can be solved from the stock vertices (vehicle-format.md section 6), so every vertex now gets its own place.
+- **Right wheels** faced right in the file; the game turns them itself.
+- **Rear lamps** were each on one section. The tail lamp is now on the middle one, the brake lamps on both of theirs,
+  with their own glass, and the glow points sit on the fender lamps instead of the lid's dark ones.
+- **Rough paint:** the thinning kept the shape and let the normals go (visible_cut/README.md). The cabin gets the
+  trim slots' spare room: 5.7 mm off before, 2.0 mm now.
+- **`check_build.py`** tests jumps, dents, wheel facing and lamp sections, and finds all four faults on v8.
+  Displacing the solved grid by a made-up dent draws v8's door gap and boot as in the photos, and leaves v9 whole.
+
+Known limits: as v8's, and the front doors do not dent.

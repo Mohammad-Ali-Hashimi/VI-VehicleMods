@@ -2,6 +2,7 @@
 """Check a built model against the donor's stock one, before it goes to the console.
 
     python tools/import/check_build.py <raw export of the built car> <raw export of the donor> [--rt off|newkey|keep] [--glows <glows.json>]
+        [--cells <raw export>]
 
 Raw exports: `VIMOD_RAW=1 openrage-cli rpf9 export ...` (our patch 0003). Exits 1 when something is wrong:
 - ray tracing: a geometry whose vertex or triangle count changed still points the game at the stock car's
@@ -19,16 +20,19 @@ Raw exports: `VIMOD_RAW=1 openrage-cli rpf9 export ...` (our patch 0003). Exits 
 - a meshlet's bone word names another bone than its vertices do (patch 0007: no gap before the words);
 - the low 9 bits of a geometry's key word (+0x30) changed: they are flags, not part of the key (patch 0007);
 - buffers: vertex or index data past the section's end, or over another buffer;
-- damage lanes: a vertex that would leave its part on a dented car (fix_cells.py's rules: door in door cells,
-  wheels on their bones);
+- damage lanes: a vertex that would leave its part on a dented car or dent like
+  another place, and a part that jumps at the first bump because its hinge moved (fix_cells.py);
+- wheels on the right that face right (the game turns them itself);
 - bones: the second table of places (skeleton +0x38) differs from the bones' own (move_hinges.py), or a part
   that opens turns about a line far from its edge, or a handle, an exhaust or the plate stands clear of the car;
 - lamps: a lamp bone with geometry but nothing in the glowing material, where the donor's has it;
 - trim: more chrome than the donor has (the last lane of the first colour is the material).
+--cells names the donor's near model for a coarser level of detail (fix_cells.py's last argument).
 With --glows <glows.json> also that every glow point sits on a lamp.
 It also lists index-data bits the stock car uses and the built one always leaves 0, for research.
 """
 import json
+import re
 import struct
 import sys
 from pathlib import Path
@@ -38,6 +42,7 @@ import numpy as np
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent / "research")]
 import fix_cells  # noqa: E402
 import vehfmt  # noqa: E402
+from fix_cells import places  # noqa: E402
 
 TRACED = 0x20    # render mask: the ray tracer's phase
 WHOLE_BONE = 1 << 29    # index data's first word: bits 17 to 28 are the one bone of the whole geometry
@@ -225,47 +230,66 @@ def materials(g):
     return None if c is None or g.count < 10 else c[:, 3]
 
 
-def lane_problems(stock, built, changed):
-    owners = fix_cells.cell_owners(stock)
-    ref, tied = fix_cells.references(stock, owners)
-    free = fix_cells.cell_free(stock)
-    bad = []
+def lane_problems(stock, built, changed, near):
+    """What a dented car would do that a whole one doesn't (fix_cells.py)."""
+    corners = fix_cells.lattice(near)
+    cells = fix_cells.cells_of(corners, fix_cells.cell_owners(near))
+    tied, free, moved = fix_cells.tied_bones(stock), fix_cells.cell_free(stock), fix_cells.moved_parts(built, stock)
+    bad, jumps = [], {}
     for m in built.models:
         for g in m.geometries:
             names = fix_cells.one_bone(built, m, g)
             if names is None or (m.level, m.index, g.index) not in changed:
                 continue
-            lane = g.ch33()[:, 0]
+            c, pos, slot = g.ch33(), g.positions(), f"{m.level}/{m.index}.{g.index}"
             for n in sorted(set(names.tolist())):
-                x = lane[names == n]
-                form = fix_cells.wanted_form(n, g.count, (m.level, m.index, g.index) in free, tied, ref)
+                on = np.flatnonzero(names == n)
+                lane = c[on, 0]
+                own = 0x8000 | built.bone_by_name[n].index
+                form = fix_cells.wanted_form(n, g.count, (m.level, m.index, g.index) in free, tied, cells, moved)
                 if form == "bone":
-                    wrong = int((x != 0x8000 | built.bone_by_name[n].index).sum())
+                    wrong = int((lane != own).sum())
+                    if n in moved and (lane & 0x8000 == 0).any():
+                        jumps[n] = moved[n]
+                        continue
                 else:
-                    wrong = sum(bool(int(v) & 0x8000) or (fix_cells.part(owners.get(int(v), "?")) or "") != (form or "")
-                                for v in x)
+                    inside = np.isin(lane, cells[form])
+                    wrong = int((~inside).sum())
+                    want, _ = fix_cells.cell_lanes(corners, cells[form], pos[on[inside]])
+                    apart = np.linalg.norm(fix_cells.cell_places(corners, c[on[inside]])
+                                           - fix_cells.cell_places(corners, want), axis=1)
+                    if (apart > 0.005).any():
+                        bad.append(f"{slot}: {int((apart > 0.005).sum())} of {len(on)} vertices on {n} dent like a place "
+                                   f"up to {100 * apart.max():.0f} cm away")
                 if wrong:
-                    bad.append(f"{m.level}/{m.index}.{g.index}: {wrong} of {len(x)} vertices on {n} would leave it "
-                               f"on a dented car")
+                    bad.append(f"{slot}: {wrong} of {len(on)} vertices on {n} would leave it on a dented car")
+    return [f"{n} jumps {100 * d:.0f} cm at the first bump: its hinge moved and it is in damage cells"
+            for n, d in jumps.items()] + bad
+
+
+def wheel_problems(built):
+    """The game turns the wheels on the right half way round, so in the file all four face left."""
+    at, bad = places(built), []
+    for level in sorted({m.level for m in built.models}):
+        pts = {}
+        for m in built.models:
+            for g in m.geometries if m.level == level else ():
+                names = fix_cells.one_bone(built, m, g)
+                if names is None or g.count < 10:
+                    continue
+                for n in set(names.tolist()):
+                    if re.fullmatch(r"wheel_[lr][fmr]\d?", n):
+                        pts.setdefault(n, []).append(g.positions()[names == n] - at[built.bone_by_name[n].index])
+        for n, p in pts.items():
+            left = "wheel_l" + n[7:]
+            if n == left or left not in pts:
+                continue
+            a, b = np.concatenate(p), np.concatenate(pts[left])
+            same = abs(a[:, 0].min() - b[:, 0].min()) + abs(a[:, 0].max() - b[:, 0].max())
+            mirrored = abs(a[:, 0].min() + b[:, 0].max()) + abs(a[:, 0].max() + b[:, 0].min())
+            if same > mirrored + 0.01:
+                bad.append(f"level {level}: {n} faces right in the file, so its back shows in the game")
     return bad
-
-
-def turn(q):
-    x, y, z, w = q
-    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
-
-
-def places(car):
-    """Every bone's place in the car's frame."""
-    out = []
-    for b in car.bones:
-        r, p = turn(b.rotation), np.array(b.translation, float)
-        if b.parent >= 0:
-            r, p = out[b.parent][0] @ r, out[b.parent][0] @ p + out[b.parent][1]
-        out.append((r, p))
-    return [p for _, p in out]
 
 
 def edge_to_hinge(car):
@@ -311,6 +335,21 @@ def bone_problems(stock, built):
     return bad
 
 
+def sections(car):
+    """{lamp bone: the sections of the lamp its glowing vertices are on}: the last texcoord's u is the middle of one,
+    (0.17, 0.5, 0.83) for a lamp of three."""
+    out = {}
+    for m in car.models:
+        for g in m.geometries:
+            ids, names = materials(g), fix_cells.one_bone(car, m, g)
+            if m.level or ids is None or names is None or MATERIAL_SHADERS[g.shader_hash] != "lamps":
+                continue
+            u = np.frombuffer(g.stream(31), "<i2").reshape(g.count, -1)[:, 0] / 8192
+            for n in set(names[ids == GLOW].tolist()):
+                out.setdefault(n, set()).update(np.round(u[(names == n) & (ids == GLOW)], 2).tolist())
+    return out
+
+
 def look_problems(stock, built, glows=None):
     """(problems, notes) of lamps and trim."""
     def survey(car):
@@ -340,6 +379,11 @@ def look_problems(stock, built, glows=None):
         if level in t0 and chrome / total > t0[level][0] / t0[level][1] + 0.02:
             bad.append(f"level {level}: {100 * chrome / total:.0f}% of the trim is chrome, "
                        f"the donor has {100 * t0[level][0] / t0[level][1]:.0f}%")
+    of, has = sections(stock), sections(built)
+    for n in sorted(has):       # an outer section of three stays dark in the game, the middle one lights
+        missing = [u for u in of.get(n, ()) if abs(u - 0.5) < 0.3 and u not in has[n]]
+        if missing:
+            bad.append(f"{n} has nothing on section {', '.join(map(str, sorted(missing)))} of the lamp")
     at = places(built)
     for i, p in enumerate(glows or []):
         near = [np.linalg.norm(at[built.bone_by_name[n].index] - p) for n in UNLIT if p is not None and n in built.bone_by_name]
@@ -352,7 +396,7 @@ def look_problems(stock, built, glows=None):
     return bad, [f"lamps without geometry of their own: {', '.join(dark)}"] if dark else []
 
 
-def compare(stock, built, rt="off", glows=None):
+def compare(stock, built, rt="off", glows=None, near=None):
     """(problems, notes) of the built car."""
     bad, notes = [], []
     old = {(m.level, m.index): m for m in stock.models}
@@ -383,7 +427,7 @@ def compare(stock, built, rt="off", glows=None):
         bad.append("nothing differs from the donor: openrage did not take the model back (see its 'not taken back' lines)")
     if rt == "off" and changed and traced:
         bad.append(f"{len(traced)} models are still handed to the ray tracer")
-    bad += lane_problems(stock, built, rebuilt) + bone_problems(stock, built)
+    bad += wheel_problems(built) + lane_problems(stock, built, rebuilt, near or stock) + bone_problems(stock, built)
     wrong, said = look_problems(stock, built, glows)
     bad += wrong
     notes += said
@@ -404,6 +448,11 @@ def main():
         i = args.index("--rt")
         rt = args[i + 1]
         del args[i:i + 2]
+    near = None
+    if "--cells" in args:
+        i = args.index("--cells")
+        near = vehfmt.load(args[i + 1])
+        del args[i:i + 2]
     glows = None
     if "--glows" in args:
         i = args.index("--glows")
@@ -411,10 +460,10 @@ def main():
         del args[i:i + 2]
     if len(args) != 2 or rt not in ("off", "newkey", "keep"):
         sys.exit(__doc__)
-    bad, notes = compare(vehfmt.load(args[1]), vehfmt.load(args[0]), rt, glows)
+    bad, notes = compare(vehfmt.load(args[1]), vehfmt.load(args[0]), rt, glows, near)
     for n in notes:
         print(f"check: {n}")
-    for b in bad[:20]:
+    for b in bad[:40]:
         print(f"check: WRONG {b}")
     if bad:
         sys.exit(f"check: {len(bad)} problems, do not install this build")
