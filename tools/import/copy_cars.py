@@ -30,11 +30,13 @@ from gta6hash import hash64  # noqa: E402
 ROOT = import_car.ROOT
 FOLDER = "levels/americas/vehicles"
 CONTAINER = "levels_concat.rpf"
-# The first group is known from docs/findings.md. The second is guessed: looked up, and copied if there.
-KNOWN = ["compact", "coupe", "sedan", "sport", "super", "luxury", "suv", "muscle"]
-GUESSED = ["offroad", "off_road", "classic", "sportclassic", "sport_classic", "hatchback", "wagon", "exotic",
-           "convertible", "crossover", "electric", "lowrider", "tuner", "custom", "race", "special"]
-LEFT_OUT = ["vehicles_cars_pickup"] + [f"vehicles_{k}" for k in ("vans", "trucks", "utility", "industrial")]
+# The first group is in 01.002.001. The second is guessed: looked up, and copied if there.
+KNOWN = ["compact", "coupe", "sedan", "sport", "super", "luxury", "suv", "muscle", "classic", "convertible",
+         "electric", "custom", "off-road", "hyper"]
+# One more lies between sport and super in 01.002.001 (177,652,752 bytes); its name is not known.
+GUESSED = ["hatchback", "wagon", "exotic", "crossover", "lowrider", "tuner", "race", "special"]
+LEFT_OUT = ["vehicles_cars_pickup"] + [f"vehicles_{k}" for k in ("vans", "trucks", "utility", "industrial", "military", "bus", "farm",
+                                                               "fire", "construction", "coastguard", "flyers")]
 HEAD = 32 << 20     # the container's table lies in its first 32 MB
 PIECE = 8 << 20     # small pieces: one long read has hung ftpsrv
 SPARE = 2 << 30     # disk space to leave free
