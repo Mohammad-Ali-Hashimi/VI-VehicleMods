@@ -22,10 +22,11 @@ Raw exports: `VIMOD_RAW=1 openrage-cli rpf9 export ...` (our patch 0003). Exits 
 - buffers: vertex or index data past the section's end, or over another buffer;
 - damage lanes: a vertex that would leave its part on a dented car or dent like
   another place, and a part that jumps at the first bump because its hinge moved (fix_cells.py);
-- wheels on the right that face right (the game turns them itself);
+- wheels on the right that face right (the game turns them itself), as a whole or in some of their triangles, and wheels
+  whose second tangents do not run round the axle, so they flash as they turn (wheel_tangents.py);
 - bones: the second table of places (skeleton +0x38) differs from the bones' own (move_hinges.py), or a part
   that opens turns about a line far from its edge, or a handle, an exhaust or the plate stands clear of the car;
-- lamps: a lamp bone with geometry but nothing in the glowing material, where the donor's has it;
+- lamps: a lamp bone with nothing in the glowing material, where the donor's has it (its light is then a dot);
 - trim: more chrome than the donor has (the last lane of the first colour is the material).
 --cells names the donor's near model for a coarser level of detail (fix_cells.py's last argument).
 With --glows <glows.json> also that every glow point sits on a lamp.
@@ -42,6 +43,7 @@ import numpy as np
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent / "research")]
 import fix_cells  # noqa: E402
 import vehfmt  # noqa: E402
+import wheel_tangents  # noqa: E402
 from fix_cells import places  # noqa: E402
 
 TRACED = 0x20    # render mask: the ray tracer's phase
@@ -289,6 +291,35 @@ def wheel_problems(built):
             mirrored = abs(a[:, 0].min() + b[:, 0].max()) + abs(a[:, 0].max() + b[:, 0].min())
             if same > mirrored + 0.01:
                 bad.append(f"level {level}: {n} faces right in the file, so its back shows in the game")
+    return bad + wheel_look_problems(built)
+
+
+def wheel_look_problems(built):
+    """Triangles of a right wheel turned the other way than the left one's, and a look that changes as a wheel turns."""
+    faces, bad = {}, []
+    for m, g, n, on, d in wheel_tangents.wheels(built):
+        mine = np.zeros(g.count, bool)
+        mine[on] = True
+        t = np.asarray(g.triangles).reshape(-1, 3)
+        p, ids = g.positions(), materials(g)
+        t = t[mine[t].all(1)]
+        x = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])[:, 0] / 2
+        for k in (np.unique(ids[t[:, 0]]) if ids is not None else [None]):
+            of = x if k is None else x[ids[t[:, 0]] == k]
+            have = faces.setdefault((m.level, k, n), np.zeros(2))
+            have += [-of[of < 0].sum(), of[of > 0].sum()]
+        if 9 in g.channels:
+            off = (wheel_tangents.second_tangents(g)[on]
+                   * wheel_tangents.round_the_axle(wheel_tangents.normals(g)[on], d)).sum(1) < 0.9
+            if off.mean() > 0.05:
+                bad.append(f"{m.level}/{m.index}.{g.index}: {n} changes its look as it turns "
+                           f"({100 * off.mean():.0f}% of its second tangents do not run round the axle)")
+    for (level, k, n), (left, right) in sorted(faces.items(), key=str):
+        twin = faces.get((level, k, "wheel_l" + n[7:]))
+        if n[6] == "r" and twin is not None and twin.sum() > 0.01 and left + right > 0:
+            share, want = left / (left + right), twin[0] / twin.sum()
+            if abs(share - want) > 0.1:
+                bad.append(f"level {level}: {n}, material {k}: {100 * share:.0f}% of it faces out, of the left one {100 * want:.0f}%")
     return bad
 
 
@@ -393,7 +424,8 @@ def look_problems(stock, built, glows=None):
         if d > 0.05:
             bad.append(f"glow point {i} is {100 * d:.0f} cm from any lamp")
     dark = sorted({n for level, n in g0 if level == 0 and g0[0, n][0]} - {n for level, n in g1 if level == 0})
-    return bad, [f"lamps without geometry of their own: {', '.join(dark)}"] if dark else []
+    bad += [f"{n} has no lamp: its light shows as a dot" for n in dark if n not in UNLIT and not n.startswith("bootlight")]
+    return bad, []
 
 
 def compare(stock, built, rt="off", glows=None, near=None):

@@ -1,0 +1,325 @@
+{
+ "about": "Karin Intruder (sedan archive). The cut is made in the Tulip's frame, where cut.py's limits hold; to_donor.py then moves it: scale about 'from', onto 'to'.",
+ "scale": 0.9742023082145281,
+ "from": [
+  0,
+  -0.003,
+  -0.0525
+ ],
+ "to": [
+  0,
+  0.10299999999999998,
+  -0.2585
+ ],
+ "rename": {
+  "Interior": "interior"
+ },
+ "wheels": {
+  "wheel_lf": [
+   -0.805,
+   1.47,
+   -0.05199,
+   0.3428
+  ],
+  "wheel_rf": [
+   0.805,
+   1.47,
+   -0.05199,
+   0.3428
+  ],
+  "wheel_lr": [
+   -0.805,
+   -1.476,
+   -0.05301,
+   0.3428
+  ],
+  "wheel_rr": [
+   0.805,
+   -1.476,
+   -0.05301,
+   0.3428
+  ]
+ },
+ "wheel_bones": {
+  "lf": [
+   -0.80887,
+   1.47
+  ],
+  "rf": [
+   0.80887,
+   1.47
+  ],
+  "lr": [
+   -0.81708,
+   -1.476
+  ],
+  "rr": [
+   0.81708,
+   -1.476
+  ]
+ },
+ "l1": {
+  "paint": [
+   3111,
+   2461
+  ],
+  "paintdoor": [
+   1838,
+   1465
+  ],
+  "trim_a": [
+   8842,
+   5883
+  ],
+  "trim_b": [
+   7722,
+   5313
+  ],
+  "trimdoor": [
+   3417,
+   2279
+  ],
+  "lamps": [
+   545,
+   480
+  ],
+  "lens_r": [
+   526,
+   358
+  ],
+  "lens_f": [
+   134,
+   133
+  ],
+  "glass": [
+   629,
+   463
+  ],
+  "int_a": [
+   2301,
+   1663
+  ],
+  "int_b": [
+   1615,
+   1285
+  ]
+ },
+ "far": {
+  "body": [
+   3094,
+   2238
+  ],
+  "glass": [
+   118,
+   79
+  ]
+ },
+ "room": {
+  "hi": {
+   "paint": 148448,
+   "paintdoor": 63440,
+   "trim_a": 279888,
+   "trim_b": 155712,
+   "trimdoor": 108832,
+   "int_a": 102784,
+   "int_b": 41936,
+   "glass": 26736,
+   "lamps": 28512,
+   "lens_r": 13312,
+   "lens_f": 8288
+  },
+  "mid": {
+   "paint": 82528,
+   "paintdoor": 39968,
+   "trim_a": 151248,
+   "trim_b": 106608,
+   "trimdoor": 59040,
+   "int_a": 47296,
+   "int_b": 25984,
+   "glass": 17600,
+   "lamps": 11824,
+   "lens_r": 7888,
+   "lens_f": 4960
+  },
+  "l1": {
+   "paint": 16640,
+   "paintdoor": 9872,
+   "trim_a": 42720,
+   "trim_b": 37984,
+   "trimdoor": 16544,
+   "int_a": 11680,
+   "int_b": 8672,
+   "glass": 3232,
+   "lamps": 3712,
+   "lens_r": 2608,
+   "lens_f": 848
+  },
+  "low": {
+   "body": 15680,
+   "lens": 496,
+   "glass": 592
+  }
+ },
+ "name": 17895539926965321927,
+ "wheels_note": "lip: how far out of its bone a rim's edge stands, clear of the donor's tyre, which stays (front, rear; donor's frame)",
+ "lip": {
+  "f": 0.137,
+  "r": 0.13
+ },
+ "lamps": [
+  {
+   "from": "lampbr1@brakelight_{s}",
+   "when": [
+    [
+     "z",
+     "<",
+     0
+    ]
+   ],
+   "to": "ledm@brakelight_m"
+  },
+  {
+   "from": "lampbr1@brakelight_{s}",
+   "to": "lamp@indicator_{s}r"
+  },
+  {
+   "from": "lampbr2@brakelight_{s}",
+   "to": "lamp@indicator_{s}r"
+  },
+  {
+   "from": "lamptail@taillight_{s}",
+   "to": "led@taillight_{s}",
+   "sections": 21
+  },
+  {
+   "from": "lampred@boot",
+   "to": "ledb@brakelight_{s}",
+   "sections": 12
+  },
+  {
+   "from": "lampclear@boot",
+   "to": "lamp@boot_latch",
+   "when": [
+    [
+     "x",
+     "<",
+     0
+    ]
+   ]
+  },
+  {
+   "from": "lampclear@boot",
+   "to": "lamp@boot_lock"
+  },
+  {
+   "from": "lens@brakelight_{s}_glass",
+   "when": [
+    [
+     "z",
+     "<",
+     0
+    ]
+   ],
+   "to": "lens@brakelight_m_glass"
+  },
+  {
+   "from": "lens@brakelight_{s}_glass",
+   "to": "lens@taillight_{s}_glass"
+  },
+  {
+   "from": "lensred@boot",
+   "to": "lens@brakelight_{s}_glass"
+  },
+  {
+   "from": "lamp@headlight_{s}",
+   "when": [
+    [
+     "|x|",
+     "<",
+     0.64
+    ]
+   ],
+   "to": "lamp@headlight_hi_{s}"
+  },
+  {
+   "from": "lamp@headlight_{s}",
+   "to": "lamp@headlight_{s}"
+  },
+  {
+   "from": "lamp@indicator_{s}f",
+   "to": "lamp@indicator_{s}f"
+  }
+ ],
+ "glows": {
+  "foglight_lf": [
+   0,
+   1.5,
+   -0.05
+  ],
+  "foglight_rf": [
+   0,
+   1.5,
+   -0.05
+  ],
+  "marker_fs": [
+   0,
+   1.5,
+   -0.05
+  ],
+  "marker_fs1": [
+   0,
+   1.5,
+   -0.05
+  ]
+ },
+ "swap": {
+  "boot_latch": "reversinglight_l",
+  "boot_lock": "reversinglight_r"
+ },
+ "models": {
+  "hi": "hash_489bf0aecd122c10.fragment",
+  "mid": "hash_5294b9d441416c25.fragment",
+  "far": "intruder"
+ },
+ "slots": {
+  "hi": {
+   "paint": "1.0",
+   "paintdoor": "0.0",
+   "trim_a": "2.1",
+   "trim_b": "1.1",
+   "trimdoor": "0.1",
+   "int_a": "2.2",
+   "int_b": "0.3",
+   "glass": "0.13",
+   "lamps": "0.2",
+   "lens_r": "0.10",
+   "lens_f": "0.12"
+  },
+  "mid": {
+   "paint": "1.0",
+   "paintdoor": "0.0",
+   "trim_a": "2.1",
+   "trim_b": "1.1",
+   "trimdoor": "0.1",
+   "int_a": "2.2",
+   "int_b": "0.3",
+   "glass": "0.12",
+   "lamps": "0.2",
+   "lens_r": "0.9",
+   "lens_f": "0.11"
+  },
+  "l1": {
+   "paint": "4.0",
+   "paintdoor": "3.0",
+   "trim_a": "5.1",
+   "trim_b": "4.1",
+   "trimdoor": "3.1",
+   "int_a": "5.2",
+   "int_b": "3.3",
+   "glass": "3.12",
+   "lamps": "3.2",
+   "lens_r": "3.9",
+   "lens_f": "3.11"
+  }
+ }
+}

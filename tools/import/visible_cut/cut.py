@@ -1,6 +1,6 @@
 """Cut the source car into slot groups for one donor model (hi, mid or low): only triangles that can be seen,
 simplified to one error per group so detail goes where the shape needs it. Usage: cut.py <hi|mid|low> <out dir>"""
-import sys,json
+import sys,json,donor
 from src import *
 import meshoptimizer as mo, ctypes as ct
 from meshoptimizer._loader import lib as _l
@@ -96,9 +96,10 @@ F=np.where(lowimp|under,3.0,1.0); F[(grp=='paint')&(F>1)]=5.0; F[grp=='int']=2.0
 groups={k:[] for k in ('paint','trim','int','glass','lamps','lens_f','lens_r')}
 print({k:int((grp==k).sum()) for k in groups},'of',n)
 # ---- wheels: the car's own, on the wheel bones
-WB=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'wheels.json')))
+WB=donor.J.get('wheels') or json.load(open(donor.path('wheels.json')))
 # where to put them: the game turns the right ones about their bone, so there they sit as the left ones do
 WAT={'lf':(-.831934,1.470317),'rf':(.831934,1.470317),'lr':(-.811957,-1.476118),'rr':(.811957,-1.476118)}
+WAT=donor.pairs(donor.J.get('wheel_bones',WAT))
 WF=dict(WB)
 for e_ in 'fr':
     l,r_=WB['wheel_l'+e_],WB['wheel_r'+e_]; WF['wheel_r'+e_]=[WAT['r'+e_][0]+l[0]-WAT['l'+e_][0],WAT['r'+e_][1]-(l[1]-WAT['l'+e_][1]),*r_[2:]]
@@ -164,6 +165,7 @@ def wheels(et,er):
     # all four face left (-x): the game turns the ones on the right half way round, as the Tulip's far model shows
     if far: return far_wheels()
     r=[]
+    if 'lip' in donor.J: return rims(er)
     for name,(cx,cy,cz,rad) in WF.items():
         for i,(p,nr,t) in enumerate(wh):
             pp,nn,tt=simp(p,nr,t,er if i else et,weld=far)
@@ -174,6 +176,19 @@ def wheels(et,er):
         x=o*.108*S*WX; ring=np.c_[np.full(24,x),np.cos(a)*.262*rad/.334,np.sin(a)*.262*rad/.334]; q=np.r_[[[x,0,0]],ring]+[cx,cy,cz]
         t=np.array([[0,1+i,1+(i+1)%24] for i in range(24)]); t=t if o>0 else t[:,::-1]
         r.append((q,np.tile([[o,0,0]],(25,1)).astype(float),t,'black@b.'+name))
+    return r
+def rims(e):
+    """The rim alone, its edge clear of the donor's tyre: the game draws the donor's wheel whatever the registry says, so a
+    tyre of ours only fights with it (m340i_v9). The barrel ends at a dark disc that covers the donor's rim."""
+    r=[]; k=donor.J['scale']; n_=32; a=np.arange(n_)*2*np.pi/n_
+    for name,(_,cy,cz,rad) in WF.items():
+        bx=WAT[name[6:]][0]; lip=donor.J['lip'][name[7]]/k; s=rad/.334; p,nr,t=simp(*wh[1],e)
+        q=p*[S*WX,s,s]; m=nr/np.array([S*WX,s,s]); m/=np.linalg.norm(m,axis=1)[:,None]+1e-9
+        rr=np.hypot(q[:,1],q[:,2]); q[:,0]+=-lip-np.percentile(q[rr>.9*rr.max(),0],1); end=-lip+.055/k
+        t=t[(q[t,0]<end).any(1)]; q[:,0]=np.minimum(q[:,0],end); g_=np.cross(q[t[:,1]]-q[t[:,0]],q[t[:,2]]-q[t[:,0]]); t=t[np.linalg.norm(g_,axis=1)>1e-9]
+        u,inv=np.unique(t.reshape(-1),return_inverse=True); r.append((q[u]+[bx,cy,cz],m[u],inv.reshape(-1,3),'steel@b.'+name))
+        x=end-.004; R=rr.max()*.985; ring=np.c_[np.full(n_,x),np.cos(a)*R,np.sin(a)*R]; c=np.r_[[[x,0,0]],ring]+[bx,cy,cz]
+        r.append((c,np.tile([[-1.,0,0]],(n_+1,1)),np.array([[0,1+(i+1)%n_,1+i] for i in range(n_)]),'black@b.'+name))
     return r
 WX=.80
 # ---- simplify a group to its caps
@@ -240,7 +255,7 @@ def fill(parts,slots):
             while len(p[0])>l[1]: p,x=cutp(p,int(len(p[2])*.95)); q.insert(0,x)
         l[1]-=len(p[0]); l[2]-=len(p[2]); l[3].append(p)
     for s,_,_,ps in left: save(s,ps)
-B_=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),f'budget_{which}.json'))); spill=[]
+B_=json.load(open(donor.path(f'budget_{which}.json'))); spill=[]
 order=sorted(B_['groups'].items(),key=lambda x:x[0]!='int')      # the cabin first: what its slots can't hold goes into the trim's
 for gname,slots in order:
     k=B_.get('fill',.985); ex=wheels(*B_['wheel'])+spill if 'trim' in gname else strip_lens() if gname=='lens_r' and not far else None
