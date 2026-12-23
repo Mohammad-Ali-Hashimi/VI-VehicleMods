@@ -131,12 +131,8 @@ def openrage(*args, quiet=False, tool_env=None):
 
 
 def writer_env():
-    """What the model writer (openrage patch 0004) is told: how rebuilt models stand to ray tracing, and
-    whether each meshlet gets a triangle facing the other way."""
-    env = {"VIMOD_RT": OPTIONS.get("rt") or "off"}
-    if OPTIONS.get("anchor"):
-        env["VIMOD_ANCHOR"] = "1"
-    return env
+    """What the model writer (openrage patch 0004) is told: how rebuilt models stand to ray tracing."""
+    return {"VIMOD_RT": OPTIONS.get("rt") or "off"}
 
 
 def blender_exe():
@@ -688,11 +684,9 @@ def main():
     p.add_argument("--rt", choices=["off", "newkey", "keep"], default="off",
                    help="build: rebuilt models and ray tracing. off: not ray traced (default); newkey: traced under "
                         "a new key; keep: as before 2026-12-22, pointing at the stock shape's data (hung on 12.70)")
-    p.add_argument("--anchor", action="store_true",
-                   help="build: give every meshlet a triangle facing the other way (an experiment against GPU hangs)")
     a = p.parse_args()
     OPTIONS.update(breakable_glass=a.breakable_glass, keep_seats=a.keep_seats, keep_hinges=a.keep_hinges,
-                   no_mid=a.no_mid, rt=a.rt, anchor=a.anchor)
+                   no_mid=a.no_mid, rt=a.rt)
     if not a.profile and a.cmd == "install" and a.source:
         a.profile = donor_of(a.source)
         if a.profile:

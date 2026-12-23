@@ -1232,3 +1232,20 @@ stock cars from a patched archive draw; any rebuilt geometry hangs the GPU, the 
   which now also fails when openrage did not take the model back.
 - Not explained: the first control build's mask had extra bones but lacked none, and its entry count was even. Its known
   faults were the u16 bone form (0005), the cones and the key word.
+
+### 2026-12-23, fourth round: the vertex reuse window
+
+- In game (12.70), one archive, spawned in this order: a Phoenix with its roof flattened (vertices moved, stock
+  meshlets) **drew**, so the game reads the served file; a Dominator whose paint slot held the same vertices and the same
+  30,297 triangles, only cut into meshlets again by openrage, **hung the GPU** 4 s after the spawn.
+- **Measured:** with the vertices of a meshlet numbered in the order its triangles place them, no triangle of 4,244 stock
+  meshlets (Tulip hi and mid, Phoenix hi, Dominator hi) names a vertex more than **31** places before the last one placed.
+  Where an older vertex is needed the list holds it a second time (148 of the Dominator slot's 239 meshlets do so).
+  That is a 32-entry first-in first-out vertex reuse buffer.
+- openrage reused any of a meshlet's 128 vertices: up to 100 back in that Dominator, 125 in the M340i, 107 in the first
+  control build, whose only faulty geometry is the rebuilt one (80 meshlets). Every build that hung breaks the rule.
+- **Inferred:** the GPU makes a new vertex for one it no longer keeps, so the subgroup gets more vertices than its
+  meshlet record says, and the geometry engine stalls. Why such builds drew on 13.60 is not known.
+- Fix: openrage patch 0008 places a vertex again when it is out of reach, and orders a meshlet's triangles so that this is
+  rare (7 repeats in the Dominator slot). `check_build.py` rejects builds that break the rule. The `--anchor` experiment is
+  removed.

@@ -9,7 +9,6 @@ new car, so part of the Tulip's body is missing in game. The variants differ in 
     keep     as before the fix: the ray tracer is pointed at the stock shape's data (hung on 12.70)
     off      the model is not handed to the ray tracer (what a normal build does now)
     newkey   ray traced under a new key, so the stock shape's data is not found
-    anchor   off, and no meshlet can be culled whole by facing away (VIMOD_ANCHOR)
 Output: game/custom/tulipself_<variant>/out/tulip/. Only this PC is touched.
 """
 import json
@@ -24,7 +23,7 @@ TOOLS = ROOT / "tools"
 sys.path[:0] = [str(TOOLS / "import"), str(TOOLS / "console")]
 import import_car as ic  # noqa: E402
 
-VARIANTS = {"keep": ("keep", False), "off": ("off", False), "newkey": ("newkey", False), "anchor": ("off", True)}
+VARIANTS = ("keep", "off", "newkey")
 DT = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32, 5120: np.int8, 5122: np.int16}
 NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
@@ -64,8 +63,7 @@ def main():
     if len(sys.argv) != 2 or sys.argv[1] not in VARIANTS:
         sys.exit(__doc__)
     variant = sys.argv[1]
-    rt, anchor = VARIANTS[variant]
-    ic.OPTIONS.update(rt=rt, anchor=anchor)
+    ic.OPTIONS.update(rt=variant)
     prof = ic.load_profile("tulip")
     arc, _ = ic.donor_paths(prof)
     export = ic.ensure_export(prof)

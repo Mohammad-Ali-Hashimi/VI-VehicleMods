@@ -1,9 +1,9 @@
 # Firmware 12.70 and backported game packages
 
-Status 2026-12-22: the emulator fix is confirmed on a 12.70 console. Taking rebuilt cars from the ray tracer did
-**not** stop the GPU hang, and neither did openrage patch 0005 (the bone bits of the index header). Patch 0006
-(normal cones) did not either. Patch 0007 (bone lists and key words) is **not yet tested on a console**. The
-reasoning is at the end of [findings.md](findings.md).
+Status 2026-12-23: the emulator fix is confirmed on a 12.70 console. The GPU hang on rebuilt cars came from the way
+openrage cut triangles into meshlets: they reached back past the 32 vertices the GPU keeps (openrage patch 0008,
+**not yet tested on a console**, evidence at the end of [findings.md](findings.md)). Patches 0004 to 0007 fixed other
+differences from stock and did not stop the hang.
 
 ## What differs from the normal setup
 
@@ -29,15 +29,6 @@ Close frame generation mods. Back up your save.
 
 ## If it still hangs
 
-Build and install these one at a time, and write down which ones hang. Each is a Tulip with part of its own body
-missing, so a missing panel is expected.
-
-| Order | Command | If it draws |
-|---|---|---|
-| 1 | `python tools/research/control_build.py off` | the ray tracing fix works; the fault is in the imported car |
-| 2 | `python tools/research/control_build.py anchor` | meshlets culled whole are the cause: build cars with `--anchor` |
-| 3 | `python tools/research/control_build.py newkey` | the game needs the car ray traced: build cars with `--rt newkey` |
-| 4 | `python tools/research/control_build.py keep` | the old behaviour, to confirm the hang is still there |
-
-Install each with `python tools/import/import_car.py install tulipself_off` (or `_anchor`, `_newkey`, `_keep`).
+`python tools/research/control_build.py newkey`, then `python tools/import/import_car.py install tulipself_newkey`: a
+Tulip with part of its own body missing. If that draws, the fault is in the imported car; if not, in the writer.
 To take everything off the console: `python tools/console/make_ps5_stock.py`.

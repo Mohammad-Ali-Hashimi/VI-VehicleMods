@@ -1,0 +1,278 @@
+diff --git a/crates/io/or-io/src/gta6/headerless/geometry_encode.rs b/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
+index 5358954..37ac2d0 100644
+--- a/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
++++ b/crates/io/or-io/src/gta6/headerless/geometry_encode.rs
+@@ -170,71 +170,124 @@ pub(super) fn s16_pair(uv: [f32; 2]) -> Option<[u8; 4]> {
+ /// Most vertices and triangles a meshlet holds, its local indices being 7 bits.
+ const MESHLET_LIMIT: usize = 128;
+ 
+-/// A meshlet: its vertices in the order its triangles first use them, and its triangles as
+-/// indices into that list.
++/// Vertices the GPU keeps to share between a meshlet's triangles: once a triangle's own are placed, it
++/// may name only the last 32 of the list. Measured on 4,244 meshlets of four stock vehicle models: none
++/// reaches further back than 31, and where a triangle needs an older vertex the list holds it once more.
++/// A model whose triangles reach further back hangs the GPU on the console.
++const REUSE: usize = 32;
++
++/// A meshlet: its vertices in the order its triangles place them, one twice where it is needed again
++/// after [`REUSE`] others, and its triangles as indices into that list.
+ #[derive(Debug, Clone, Default, PartialEq, Eq)]
+ pub(super) struct Meshlet {
+     pub(super) vertices: Vec<u32>,
+     pub(super) triangles: Vec<[u8; 3]>,
+ }
+ 
+-/// `triangles` cut in their order into meshlets: one closes before a triangle that would make it
+-/// hold more than 128 vertices or 128 triangles.
+-pub(super) fn meshlets(triangles: &[[u32; 3]]) -> Vec<Meshlet> {
+-    meshlets_of(triangles, MESHLET_LIMIT)
+-}
++impl Meshlet {
++    /// Where each corner of `t` lies in the list if it is the next triangle, `None` for a vertex it
++    /// has to place (again).
++    fn reach(&self, t: &[u32; 3]) -> [Option<usize>; 3] {
++        let from = self.vertices.len().saturating_sub(REUSE);
++        let mut at = t.map(|v| {
++            (self.vertices[from..].iter().rposition(|x| *x == v)).map(|k| from + k)
++        });
++        // Each vertex placed may push another out of reach.
++        loop {
++            let first = (self.vertices.len() + Self::placed(t, &at)).saturating_sub(REUSE);
++            if at.iter().flatten().all(|k| *k >= first) {
++                return at;
++            }
++            at = at.map(|k| k.filter(|k| *k >= first));
++        }
++    }
+ 
+-/// [`meshlets`] of at most `most` triangles each.
+-fn meshlets_of(triangles: &[[u32; 3]], most: usize) -> Vec<Meshlet> {
+-    let mut out = Vec::new();
+-    let mut current = Meshlet::default();
+-    for t in triangles {
+-        let new = (0..3)
+-            .filter(|&c| !current.vertices.contains(&t[c]) && !t[..c].contains(&t[c]))
+-            .count();
+-        if current.triangles.len() == most || current.vertices.len() + new > MESHLET_LIMIT
++    /// How many vertices `t` places, its corners lying where `at` says.
++    fn placed(t: &[u32; 3], at: &[Option<usize>; 3]) -> usize {
++        (0..3).filter(|&c| at[c].is_none() && !t[..c].contains(&t[c])).count()
++    }
++
++    /// Takes `t`, or leaves the meshlet as it was where it would pass [`MESHLET_LIMIT`].
++    fn take(&mut self, t: &[u32; 3]) -> bool {
++        let at = self.reach(t);
++        if self.triangles.len() == MESHLET_LIMIT
++            || self.vertices.len() + Self::placed(t, &at) > MESHLET_LIMIT
+         {
+-            out.push(std::mem::take(&mut current));
++            return false;
+         }
+-        let local = t.map(|v| {
+-            let at = match current.vertices.iter().position(|x| *x == v) {
+-                Some(at) => at,
+-                None => {
+-                    current.vertices.push(v);
+-                    current.vertices.len() - 1
+-                }
+-            };
+-            at as u8
+-        });
+-        current.triangles.push(local);
++        let before = self.vertices.len();
++        let mut local = [0u8; 3];
++        for c in 0..3 {
++            let k = at[c].unwrap_or_else(|| {
++                let new = self.vertices[before..].iter().position(|x| *x == t[c]);
++                new.map_or_else(
++                    || {
++                        self.vertices.push(t[c]);
++                        self.vertices.len() - 1
++                    },
++                    |k| before + k,
++                )
++            });
++            local[c] = k as u8;
++        }
++        self.triangles.push(local);
++        true
+     }
+-    if !current.triangles.is_empty() {
+-        out.push(current);
++
++    /// The meshlet of as many of `triangles` as fit, in their order, and how many that is.
++    fn of(triangles: &[[u32; 3]]) -> (Self, usize) {
++        let mut meshlet = Self::default();
++        let taken = triangles.iter().take_while(|t| meshlet.take(t)).count();
++        (meshlet, taken)
++    }
++
++    /// As many of `triangles` as fit, each next one the one that places the fewest vertices, of
++    /// those the one that uses the vertex soonest out of reach; and which it holds.
++    fn ordered(triangles: &[[u32; 3]]) -> (Self, Vec<bool>) {
++        let mut meshlet = Self::default();
++        let mut held = vec![false; triangles.len()];
++        for _ in 0..triangles.len() {
++            let next = (0..triangles.len()).filter(|&i| !held[i]).min_by_key(|&i| {
++                let at = meshlet.reach(&triangles[i]);
++                let oldest = at.iter().flatten().min().copied().unwrap_or(usize::MAX);
++                (Self::placed(&triangles[i], &at), oldest)
++            });
++            match next {
++                Some(i) if meshlet.take(&triangles[i]) => held[i] = true,
++                _ => break,
++            }
++        }
++        (meshlet, held)
+     }
+-    out
+ }
+ 
+-/// [`meshlets`], each with its largest triangle once more, wound the other way: whichever side a
+-/// meshlet is seen from, one of the two faces the view. GPUs of the console's generation (GFX10)
+-/// can hang where a primitive shader culls every triangle it was given (Mesa's
+-/// `has_ngg_fully_culled_bug`). An experiment, off unless `VIMOD_ANCHOR` is set.
+-pub(super) fn anchored_meshlets(triangles: &[[u32; 3]], positions: &[[f32; 3]]) -> Vec<Meshlet> {
+-    let mut out = meshlets_of(triangles, MESHLET_LIMIT - 1);
+-    for k in &mut out {
+-        let area = |t: &[u8; 3]| {
+-            let [a, b, c] = t.map(|i| positions[k.vertices[usize::from(i)] as usize]);
+-            let (e, f): ([f32; 3], [f32; 3]) = (
+-                std::array::from_fn(|i| b[i] - a[i]),
+-                std::array::from_fn(|i| c[i] - a[i]),
+-            );
+-            (0..3)
+-                .map(|i| (e[(i + 1) % 3] * f[(i + 2) % 3] - e[(i + 2) % 3] * f[(i + 1) % 3]).powi(2))
+-                .sum::<f32>()
+-        };
+-        let largest = (k.triangles.iter()).max_by(|a, b| area(a).total_cmp(&area(b)));
+-        if let Some(&[a, b, c]) = largest {
+-            k.triangles.push([a, c, b]);
++/// `triangles` cut into meshlets of at most 128 vertices and 128 triangles, near their order: each is
++/// made of the next triangles that name at most 128 vertices, in their order where the meshlet holds
++/// them all so with each vertex once, else ordered so that few are placed twice ([`REUSE`]).
++pub(super) fn meshlets(triangles: &[[u32; 3]]) -> Vec<Meshlet> {
++    let mut out = Vec::new();
++    let mut rest: std::collections::VecDeque<[u32; 3]> = triangles.iter().copied().collect();
++    while !rest.is_empty() {
++        let mut names = std::collections::HashSet::new();
++        let mut group: Vec<[u32; 3]> = Vec::new();
++        while let Some(t) = rest.front().filter(|_| group.len() < MESHLET_LIMIT) {
++            let new = (0..3).filter(|&c| !names.contains(&t[c]) && !t[..c].contains(&t[c]));
++            if names.len() + new.count() > MESHLET_LIMIT {
++                break;
++            }
++            names.extend(*t);
++            group.extend(rest.pop_front());
++        }
++        let (as_given, taken) = Meshlet::of(&group);
++        if taken == group.len() && as_given.vertices.len() == names.len() {
++            out.push(as_given);
++            continue;
++        }
++        let (ordered, held) = Meshlet::ordered(&group);
++        for (t, _) in group.iter().zip(&held).rev().filter(|(_, held)| !**held) {
++            rest.push_front(*t);
+         }
++        out.push(ordered);
+     }
+     out
+ }
+diff --git a/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs b/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs
+index 4769bff..c3e7934 100644
+--- a/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs
++++ b/crates/io/or-io/src/gta6/headerless/tests/write_geometry.rs
+@@ -330,22 +330,55 @@ fn new_counts_take_the_drawable_from_the_ray_tracer_and_moved_vertices_leave_it(
+     assert_eq!(geometry_in(&written).triangles, more.triangles);
+ }
+ 
++/// Each triangle of `cut` by the vertices it names, turned to start at its least.
++fn named(cut: &[super::super::geometry_encode::Meshlet]) -> Vec<[u32; 3]> {
++    let turned = |t: [u32; 3]| {
++        let k = (0..3).min_by_key(|&k| t[k]).expect("three corners");
++        [t[k], t[(k + 1) % 3], t[(k + 2) % 3]]
++    };
++    let mut all: Vec<[u32; 3]> = (cut.iter())
++        .flat_map(|k| (k.triangles.iter()).map(|t| turned(t.map(|c| k.vertices[usize::from(c)]))))
++        .collect();
++    all.sort_unstable();
++    all
++}
++
+ #[test]
+-fn an_anchored_meshlet_ends_with_its_largest_triangle_turned_round() {
+-    use super::super::geometry_encode::anchored_meshlets;
+-    let positions: Vec<[f32; 3]> = (0..300)
+-        .map(|i| [i as f32, (i % 2) as f32 * (1.0 + i as f32), 0.0])
++fn no_triangle_of_a_meshlet_reaches_past_the_32_vertices_the_gpu_keeps() {
++    use super::super::geometry_encode::meshlets;
++    // A fan, whose hub every triangle names; a wide grid by rows; and scattered triangles.
++    let fan: Vec<[u32; 3]> = (1..400).map(|i| [0, i, i + 1]).collect();
++    let grid: Vec<[u32; 3]> = (0..40u32)
++        .flat_map(|y| (0..99u32).map(move |x| y * 100 + x))
++        .flat_map(|a| [[a, a + 1, a + 100], [a + 1, a + 101, a + 100]])
++        .collect();
++    let scattered: Vec<[u32; 3]> = (0..3000u32)
++        .map(|i| [i * 7919 % 911, 911 + i * 6101 % 907, 1818 + i * 4799 % 883])
+         .collect();
+-    let strip: Vec<[u32; 3]> = (0..298).map(|i| [i, i + 1, i + 2]).collect();
+-    let cut = anchored_meshlets(&strip, &positions);
+-    let mut kept = 0;
+-    for k in &cut {
+-        assert!(k.vertices.len() <= 128 && k.triangles.len() <= 128);
+-        let (last, rest) = k.triangles.split_last().expect("triangles");
+-        assert!(rest.contains(&[last[0], last[2], last[1]]));
+-        kept += rest.len();
++    for triangles in [fan, grid, scattered] {
++        let cut = meshlets(&triangles);
++        for k in &cut {
++            assert!(k.vertices.len() <= 128 && (1..=128).contains(&k.triangles.len()));
++            let mut placed = 0;
++            for t in &k.triangles {
++                for c in t.map(usize::from) {
++                    // A vertex is placed at the list's end, by the first corner that names it.
++                    assert!(c <= placed, "{c} before {placed}");
++                    placed = placed.max(c + 1);
++                }
++                assert!(t.iter().all(|c| placed - usize::from(*c) <= 32));
++            }
++            assert_eq!(placed, k.vertices.len());
++        }
++        let mut given: Vec<[u32; 3]> = (triangles.iter())
++            .map(|t| {
++                let k = (0..3).min_by_key(|&k| t[k]).expect("three corners");
++                [t[k], t[(k + 1) % 3], t[(k + 2) % 3]]
++            })
++            .collect();
++        given.sort_unstable();
++        assert_eq!(named(&cut), given);
+     }
+-    assert_eq!(kept, strip.len());
+ }
+ 
+ #[test]
+diff --git a/crates/io/or-io/src/gta6/headerless/write_geometry.rs b/crates/io/or-io/src/gta6/headerless/write_geometry.rs
+index be35723..7dc46a2 100644
+--- a/crates/io/or-io/src/gta6/headerless/write_geometry.rs
++++ b/crates/io/or-io/src/gta6/headerless/write_geometry.rs
+@@ -10,7 +10,7 @@ use super::bytes::{f32_at, sections, u32_at, u64_at};
+ use super::dictionary::entry_of;
+ use super::drawable::{drawable_at, Channel, Geometry};
+ use super::geometry_encode::{
+-    anchored_meshlets, frame_word, index_words, meshlet_bones, meshlet_bounds, meshlet_cone, meshlets, pack_lanes, s16_pair,
++    frame_word, index_words, meshlet_bones, meshlet_bounds, meshlet_cone, meshlets, pack_lanes, s16_pair,
+     unorm10_word,
+     unorm_bytes, Quantisation,
+ };
+@@ -356,10 +356,7 @@ pub fn write_geometry(
+     let old_index = (sections.physical.get(start..start + len))
+         .ok_or(Refused("its index data lies past the physical section"))?;
+     let triangles_same = edit.triangles == g.triangles;
+-    let cut = (!triangles_same).then(|| match std::env::var_os("VIMOD_ANCHOR") {
+-        Some(_) => anchored_meshlets(&edit.triangles, &edit.positions),
+-        None => meshlets(&edit.triangles),
+-    });
++    let cut = (!triangles_same).then(|| meshlets(&edit.triangles));
+     let index = match (&cut, positions_same) {
+         (Some(cut), _) => {
+             // Bit 30 of the first word adds per-meshlet words after the vertex list: each

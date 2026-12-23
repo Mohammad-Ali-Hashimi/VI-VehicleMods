@@ -10,6 +10,8 @@ Raw exports: `VIMOD_RAW=1 openrage-cli rpf9 export ...` (our patch 0003). Exits 
   hold its vertices;
 - bones: an index data header that tells the game to read the vertices' bones in another form than they are
   stored in, or that leaves a geometry without blend indices no bone (openrage patch 0005);
+- vertex reuse: a triangle that names a vertex more than 31 places before the last one placed in its meshlet. The
+  GPU keeps only 32; no stock meshlet does this, and builds that did hung the console (openrage patch 0008);
 - normal cones: a meshlet whose triangles can all face away from one view, without the cone every such stock
   meshlet has, or with one its normals do not fit in (openrage patch 0006);
 - the bone mask of a geometry (one 144-byte mask each, model +0x28) lacks a bone its vertices use, or names one
@@ -77,6 +79,25 @@ def geometry_problems(car, g):
         if c.offset + c.size * g.count > len(g.data):
             bad.append(f"channel {c.index} runs past the vertex data")
     return bad
+
+
+REUSE = 32
+
+
+def reuse_problems(g):
+    words = np.frombuffer(g.index_data, "<u4")
+    at = 3 + 4 * len(g.meshlets)
+    far = unplaced = 0
+    for k in g.meshlets:
+        w = words[at + k.first_triangle:at + k.first_triangle + k.nt]
+        t = np.stack([w & 127, w >> 7 & 127, w >> 14 & 127], 1).astype(int)
+        last = np.maximum.accumulate(t.max(1))
+        far += bool((last[:, None] - t >= REUSE).any())
+        flat = t.ravel()
+        before = np.concatenate([[-1], np.maximum.accumulate(flat)[:-1]])
+        unplaced += bool((flat > before + 1).any()) or int(last[-1]) + 1 != k.nv
+    out = [f"{far} meshlets reach back past the {REUSE} vertices the GPU keeps"] if far else []
+    return out + ([f"{unplaced} meshlets do not place their vertices in order"] if unplaced else [])
 
 
 def cone_problems(g):
@@ -198,7 +219,7 @@ def compare(stock, built, rt="off"):
                 continue
             changed += 1
             bad += [f"{here}: {p}" for p in geometry_problems(built, b) + bone_form_problems(a, b)
-                    + cone_problems(b) + bone_mask_problems(built, m, b)
+                    + reuse_problems(b) + cone_problems(b) + bone_mask_problems(built, m, b)
                     + (bone_word_problems(b) if len(a.triangles) != len(b.triangles) else [])]
             if a.raw[0x30] != b.raw[0x30] or (a.raw[0x31] ^ b.raw[0x31]) & 1:
                 bad.append(f"{here}: the flags in its key word changed")
