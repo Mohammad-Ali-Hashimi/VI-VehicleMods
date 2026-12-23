@@ -58,7 +58,9 @@ Learned on the way:
 - **The game turns the right wheels half way round**, so all four face left (-x) in the file and sit alike about
   their bones. Mirrored ones show their backs and stick out.
 - **The donor's tyre is the tyre.** The game goes on drawing the donor's wheel, so `cut.py` leaves the car's own tyre out
-  and moves the rim until its lip clears the donor's sidewall, with a dark disc behind the spokes over the donor's rim.
+  and `rims.py` puts the rim outside the donor's: a smooth lip, the spokes, a brake disc and caliper, and a dark dish that
+  hides the donor's rim. How far the donor's wheel stands out differs from car to car: `"rims"` in `donor.json`. Its far
+  model holds the wheel, but may have a flat dark middle instead of spokes; leave 1 cm more there.
 - **`flip.py` must leave wheels alone**: the right ones lie facing the car, and it turned most of their disc round.
 - **A finish is one point of a texture**, so everything that point does to the light happens to the whole part. Stock
   vertices often sit where the normal map leans; `uv=` in `transplant.sh` puts plain finishes on the spot stock uses for

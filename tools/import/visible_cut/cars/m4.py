@@ -1,0 +1,37 @@
+"""BMW M4 (G82): which part of the car is what (see README.md, "Another car"). vis.py with PLATES=extra_1,extra_2,extra_5,extra_6.
+The car stands on its origin in the download; car.glb was moved down so that the wheels are at -.297 as in the others.
+The donor (Dominator Classic) has no lamp that opens with its boot lid, so the lid's lamps are red glass without a light."""
+cs=P[T].mean(1); lum=C.mean(1); ax=np.abs(cs[:,0]); has=np.isin      # cs: middles in the source car's own frame, in metres
+paint=sh=='F9FB7331'; glass=sh=='7C98D207'; em=sh=='E515A6E7'; decal=sh=='FFE6FBEA'; plates=['extra_1','extra_2','extra_5','extra_6']
+drop=decal|(sh=='C9866CC2')|np.char.startswith(BN,'hub_')|has(BN,plates)|(em&has(tx,['b128']))
+keep=seen&~drop&(area>1e-9)
+side=np.where(cs[:,0]<0,'l','r').astype(object); n=len(T)
+grp=np.full(n,'trim',object); fin=np.full(n,'black',object); bone=np.full(n,'bodyshell',object)
+isdoor=np.char.startswith(PT,'door_'); bone[isdoor]=PT[isdoor]; bone[PT=='boot']='boot'; lid=PT=='boot'
+out_=W('out')>0; fin[out_&(cs[:,2]>-.27)]='gloss'
+box=(ax<.80)&(cs[:,1]>-1.70)&(cs[:,1]<1.0)&(cs[:,2]>-.42)
+INT=['Leather_1B','leather_2','RED120','carbon_interior','fabrica_surface_addedroughnessaoso','seatbeldfs_b','bmw_m2g87_2023_interior_patterna_033000','bmw_m4competitiong82_2021_interior_stitchespatterna_materialaosomask','B005','B070','B078']
+inter=~paint&~glass&~em&box&((W('glass')==0)|has(tx,INT)|has(BN,['seat','dashboard','interior','dials'])); sw=BN=='steeringwheel'; inter|=sw&~glass
+grp[inter]='int'; fin[inter]='int'; m=inter&~isdoor&~lid; bone[m]='Interior'; bone[sw]='steeringwheel'; keep&=~(sw&glass)
+grp[paint]='paint'; fin[paint]='paint'
+q=~inter&~paint&~glass&(ax>.35)&(ax<.75)&(cs[:,1]<-2.05)&(cs[:,2]<-.24)&has(tx,['b053','b097','b033']); fin[q]='pipe'
+fin[(tx=='bmw_badge_003_diff')&~inter]='chrome'; fin[(tx=='rgba3459c9ff')&~inter]='chrome'; fin[np.char.startswith(tx,'BMW_M4CompetitionG82_2021_LightRear')&~em]='chrome'
+# ---- lamps. In front the projectors and the inner light bar are the headlamp, the outer bar the turn signal
+def lamp(q,f,b): grp[q]='lamps'; fin[q]=f; bone[q]=b[q] if isinstance(b,np.ndarray) else b
+fin[em]='chrome'; bar=em&(tx=='lightdim_alpha50')&(cs[:,1]>1); dot=em&np.char.endswith(tx,'LightFront_A_Light_ColourB')
+lamp((em&np.char.startswith(BN,'headlight'))|(bar&(ax<=.672)),'lamp','headlight_'+side); lamp(dot|(bar&(ax>.672)),'lampturn','indicator_'+side+'f')
+lamp(em&np.char.startswith(BN,'taillight'),'lamptail','taillight_'+side); lamp(em&has(BN,['brakelight_l','brakelight_r']),'lampstop','brakelight_'+side)
+lamp(em&np.char.startswith(BN,'indicator_'),'lamp','indicator_'+side+'r'); q=em&(BN=='brakelight_m'); fin[q]='gloss'
+# ---- glass
+grp[glass]='glass'; fin[glass]='glass'; q=glass&(tx=='black'); grp[q]='trim'; fin[q]='black'
+for a_,b in(('windscreen',)*2,('windscreen_r',)*2,('window_lf',)*2,('window_rf',)*2,('window_lr',)*2,('window_rr',)*2): bone[glass&(BN==a_)]=b
+v=np.char.startswith(BN,'wind'); lg=has(BN,['lightglass','lightglass_boot','lightsolid','lightsolid_boot'])
+r=glass&lg&(cs[:,1]<-1.2); red_=tx=='redlightglasss_R65A50'; grp[r]='lens_r'; fin[r]=np.where(red_[r],'lens','lensclear'); bone[r]='taillight_'+side[r]+'_glass'
+q=r&lid; fin[q&red_]='lensred'; bone[q]='boot'; keep&=~(q&~red_)
+r=glass&lg&(cs[:,1]>1); grp[r]='lens_f'; fin[r]='lens'; bone[r]='headlight_'+side[r]+'_glass'; keep&=~(r&(BN=='lightsolid'))
+keep&=~(glass&(tx!='black')&~v&~(lg&(np.abs(cs[:,1])>1)))
+REV=glass&(BN=='lightglass')&(cs[:,1]<-1.2)&(cs[:,2]<.12); fin[REV]='lensclear'; bone[REV]='reversinglight_'+side[REV]+'_glass'
+print('reflectors',int(REV.sum()),cs[REV].min(0) if REV.any() else '',cs[REV].max(0) if REV.any() else '')
+PLATE=has(BN,plates)
+WHEEL=[([4,5,6,10,11],'black'),([13],'steel'),([7],'chrome')]; WHEEL_R=.340
+def PANELS(ax,y,z): return {'bonnet':PT=='bonnet','bumper_f':(BN=='bodyshell_f')|((y>1.95)&(z<.12)&(grp=='trim')&(BN!='lightsolid')),'bumper_r':(y<-1.82)&(z<.26),'wing':(y>.84)&(y<=1.95)&(ax>.6)&(z>-.25)&(z<.55)}

@@ -1394,6 +1394,21 @@ solid behind the spokes, and the plate light is a hard spot.
 - **Plate light.** Its glow point lay 7 cm above the plate's middle, on the plate's very edge. The donor's is 9 cm above
   and a little away from the plate; it now sits 10 cm above and 4 cm out.
 
+## 2026-12-23: wheels that hide the donor's (`rims.py`, `m340i_v12`; not tested in game yet)
+
+- **In game (`m340i_intruder`):** the donor's five spokes came through the flat dark disc behind the BMW's, up to the hub, where
+  the two cut into each other. The Tulip's steel wheel did the same on v10 and was taken for a solid look.
+- The far models carry the donor's wheel, which gives its depth: the Tulip's and the Dominator Classic's hub stands .11 m out of
+  the bone and their trim ring .121 to .124 at radius .20 to .24; on the Intruder, V-STR and Dorado only the rim edge (.11 to .128)
+  can be read, since their far wheels have a flat dark middle. **measured** Of the Intruder's spokes the photos say that they lie
+  between the BMW spokes' backs and fronts, so more than .09 and less than .13 at the hub.
+- `rims.py` puts a dark dish outside all of that and the BMW's rim outside the dish; the spokes move out 2 cm at the hub, and a
+  smooth ring of 64 steps covers the rim's edge, which has 40 in the source and looked cornered in the photos. Normals of the dish and
+  the brake disc lean in, so they shade like a hollow at every turn of the wheel.
+- **The wheels themselves are in `data/levels/americas/vehicles/vehicles_wheels.rpf`**: nested `0xa82304007614c489`, 797,232,656 bytes
+  at 201,012,267,184 of `levels_concat.rpf`. The name was found by hash, as were `_trailers`, `_trains`, `_police` and `_quads` beside it.
+  `copy_cars.py wheels` copies it. Not read yet; if a wheel can be replaced there like a car, nothing has to be hidden any more.
+
 ## Can an import carry its own textures? (2026-12-23, read from files, not run on 12.70)
 
 - **No signed table is involved.** The texture packs are loose files under `data/ttdb`, not entries of an archive. On the

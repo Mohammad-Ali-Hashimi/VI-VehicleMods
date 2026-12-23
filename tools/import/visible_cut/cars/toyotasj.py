@@ -1,0 +1,40 @@
+"""Toyota Land Cruiser 200: which part of the car is what (see README.md, "Another car"). vis.py with PLATES=8A7A2BEF.
+The donor (Dorado) has one lamp on its hatch, the third brake lamp: the lid's halves of the rear lamps are hung on it."""
+cs=P[T].mean(1)-[sc[0],0,0]; lum=C.mean(1); ax=np.abs(cs[:,0]); has=np.isin      # cs: middles in the source car's own frame, in metres
+paint=(sh=='F9FB7331'); glass=sh=='7C98D207'; em=sh=='E515A6E7'; decal=sh=='FFE6FBEA'
+# the bumpers come twice, in paint and in black at the same place: the paint stays
+from scipy.spatial import cKDTree
+b_=has(BN,['bumper_f','bumper_r']); dark=b_&(sh=='2A92AEE4')&(tx=='black'); c_=P[T].mean(1); twice=np.zeros(len(T),bool); twice[dark]=cKDTree(c_[b_&paint]).query(c_[dark])[0]<4e-4
+print('bumper triangles that are there twice',int(twice.sum()),'of',int(dark.sum()))
+drop=decal|twice|np.char.startswith(BN,'hub_')|has(BN,['baghal','st'])|(sh=='8A7A2BEF')
+keep=seen&~drop&(area>1e-9)
+side=np.where(cs[:,0]<0,'l','r').astype(object); n=len(T)
+grp=np.full(n,'trim',object); fin=np.full(n,'black',object); bone=np.full(n,'bodyshell',object)
+isdoor=np.char.startswith(PT,'door_'); bone[isdoor]=PT[isdoor]; bone[PT=='boot']='boot'; lid=PT=='boot'
+out_=W('out')>0; fin[out_&(cs[:,2]>-.30)]='gloss'
+box=(ax<.84)&(cs[:,1]>-2.5)&(cs[:,1]<.98)&(cs[:,2]>-.46)
+INT=['salon','dashboard','dashboard2','seats','belts','backdoor','frontdoorleft','frontdoorright','doorbuttons','frontchrome','sssj','buttons','steeringwheelbuttons','steeringwheel','script_rt_dials_supergt']
+inter=~paint&~glass&~em&box&((W('glass')==0)|has(tx,INT)); sw=BN=='steeringwheel'; inter|=sw&~glass
+grp[inter]='int'; fin[inter]='int'; m=inter&~isdoor&~lid; bone[m]='Interior'; bone[sw]='steeringwheel'; keep&=~(sw&glass)
+grp[paint]='paint'; fin[paint]='paint'
+fin[has(tx,['bodchrom'])]='chrome'; fin[(tx=='fronchromfar')&~em&~inter]='chrome'
+# ---- lamps
+def lamp(q,f,b): grp[q]='lamps'; fin[q]=f; bone[q]=b[q] if isinstance(b,np.ndarray) else b
+fin[em]='chrome'
+front=em&(cs[:,1]>1)
+lamp(front&(np.char.startswith(BN,'headlight')|np.char.startswith(BN,'extralight')),'lamp','headlight_'+side)
+lamp(front&np.char.startswith(BN,'indicator_'),'lamp','indicator_'+side+'f'); lamp(front&(BN=='bumper_f'),'lamp','foglight_'+side+'f')
+lamp(em&has(BN,['brakelight_l','brakelight_r']),'lamptail','taillight_'+side); lamp(em&np.char.startswith(BN,'indicator_')&(cs[:,1]<-1),'lamp','indicator_'+side+'r')
+lamp(em&has(BN,['tailight_r','brakelight_m']),'lamplid','brakelight_m')
+q=em&np.char.startswith(BN,'reversing'); bone[q]='boot'
+# ---- glass
+grp[glass]='glass'; fin[glass]='glass'
+for a_,b in(('windscreen',)*2,('windscreen_r',)*2,('window_lf',)*2,('window_rf',)*2,('window_lr',)*2,('window_rr',)*2,('window_lm','window_quarter_lr'),('window_rm','window_quarter_rr')): bone[glass&(BN==a_)]=b
+v=np.char.startswith(BN,'wind')
+r=glass&~v&(cs[:,1]<-1.2); grp[r]='lens_r'; fin[r]=np.where(tx[r]=='glass full','lensclear','lens'); bone[r]='taillight_'+side[r]+'_glass'; bone[r&lid]='brakelight_m_glass'
+REV=r&(BN=='bumper_r')&(tx=='rearlights'); fin[REV]='lensclear'; bone[REV]='reversinglight_'+side[REV]+'_glass'; keep&=~(r&(BN=='bumper_r')&~REV)
+r=glass&~v&(cs[:,1]>1); grp[r]='lens_f'; fin[r]='lens'; bone[r]='headlight_'+side[r]+'_glass'; q=r&(BN=='bumper_f'); bone[q]='foglight_'+side[q]+'f_glass'
+keep&=~(glass&~v&(cs[:,1]>=-1.2)&(cs[:,1]<=1))
+PLATE=(sh=='8A7A2BEF')&(cs[:,1]<0)
+WHEEL=[([0],'black'),([1],'steel')]; WHEEL_R=.417
+def PANELS(ax,y,z): return {'bonnet':PT=='bonnet','bumper_f':(BN=='bumper_f')|((y>1.95)&(z<.10)&(grp=='trim')&(BN!='chassis')),'bumper_r':BN=='bumper_r','wing':(y>.84)&(y<=2.0)&(ax>.66)&(z>-.30)&(z<.60)}

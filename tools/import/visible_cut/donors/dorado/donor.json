@@ -1,0 +1,251 @@
+{
+ "about": "Dorado (suv archive), for the Toyota Land Cruiser 200. The cut is made at the donor's size with the axles where the Tulip's are; to_donor.py only moves it. sx: made narrower, or its arches would stand 10 cm outside the Dorado's.",
+ "scale": 1.0,
+ "wheelbase": 2.9485,
+ "sx": 0.94,
+ "from": [
+  0.0,
+  -0.003,
+  -0.0525
+ ],
+ "to": [
+  0.0,
+  -0.0681,
+  -0.19825
+ ],
+ "rename": {
+  "Interior": "interior",
+  "boot": "boot",
+  "taillight_l_glass": "taillight_glass_l",
+  "taillight_r_glass": "taillight_glass_r",
+  "reversinglight_l_glass": "reversinglight_glass_l",
+  "reversinglight_r_glass": "reversinglight_glass_r",
+  "brakelight_m_glass": "brakelight_glass_m",
+  "foglight_lf_glass": "foglight_glass_lf",
+  "foglight_rf_glass": "foglight_glass_rf"
+ },
+ "wheels": {
+  "wheel_lf": [
+   -0.7654,
+   1.4713,
+   -0.0501,
+   0.4286
+  ],
+  "wheel_rf": [
+   0.7658,
+   1.4712,
+   -0.0499,
+   0.4286
+  ],
+  "wheel_lr": [
+   -0.7583,
+   -1.4773,
+   -0.0549,
+   0.4238
+  ],
+  "wheel_rr": [
+   0.7578,
+   -1.4773,
+   -0.0549,
+   0.4238
+  ]
+ },
+ "wheel_bones": {
+  "lf": [
+   -0.7654,
+   1.4713
+  ],
+  "rf": [
+   0.7658,
+   1.4712
+  ],
+  "lr": [
+   -0.7583,
+   -1.4773
+  ],
+  "rr": [
+   0.7578,
+   -1.4773
+  ]
+ },
+ "sidewall": {
+  "f": 0.1209,
+  "r": 0.1276
+ },
+ "rims": {
+  "lip": 0.165
+ },
+ "l1": {
+  "paint": [
+   2332,
+   2206
+  ],
+  "paintdoor": [
+   3510,
+   3321
+  ],
+  "trim_a": [
+   9482,
+   6535
+  ],
+  "trim_b": [
+   3258,
+   2630
+  ],
+  "trimdoor": [
+   2905,
+   2280
+  ],
+  "int_a": [
+   1747,
+   1307
+  ],
+  "int_b": [
+   1439,
+   1418
+  ],
+  "glass": [
+   554,
+   489
+  ],
+  "lamps": [
+   563,
+   502
+  ],
+  "lens_r": [
+   291,
+   219
+  ],
+  "lens_f": [
+   309,
+   244
+  ]
+ },
+ "far": {
+  "body": [
+   3514,
+   2653
+  ],
+  "glass": [
+   132,
+   88
+  ]
+ },
+ "far_slots": {
+  "body": "0.0",
+  "lens": "0.4",
+  "glass": "0.5"
+ },
+ "room": {
+  "hi": {
+   "paint": 115728,
+   "paintdoor": 131920,
+   "trim_a": 261328,
+   "trim_b": 88480,
+   "trimdoor": 92864,
+   "int_a": 74272,
+   "int_b": 21248,
+   "glass": 24528,
+   "lamps": 22896,
+   "lens_r": 8352,
+   "lens_f": 11264
+  },
+  "mid": {
+   "paint": 61680,
+   "paintdoor": 100144,
+   "trim_a": 145216,
+   "trim_b": 49360,
+   "trimdoor": 55712,
+   "int_a": 38000,
+   "int_b": 15600,
+   "glass": 13648,
+   "lamps": 12144,
+   "lens_r": 4720,
+   "lens_f": 6192
+  },
+  "l1": {
+   "paint": 14080,
+   "paintdoor": 21168,
+   "trim_a": 46656,
+   "trim_b": 17632,
+   "trimdoor": 15456,
+   "int_a": 9056,
+   "int_b": 8912,
+   "glass": 3184,
+   "lamps": 3264,
+   "lens_r": 1536,
+   "lens_f": 1680
+  },
+  "low": {
+   "body": 18240,
+   "lens": 432,
+   "glass": 672
+  }
+ },
+ "name": 1196874572197251855,
+ "lamps": [
+  {
+   "from": "lamptail@taillight_{s}",
+   "to": "ledt@taillight_{s}",
+   "sections": 1
+  },
+  {
+   "from": "lamplid@brakelight_m",
+   "to": "ledm@brakelight_m",
+   "sections": 6,
+   "whole": true
+  }
+ ],
+ "glows": {},
+ "models": {
+  "hi": "hash_084ecad4ef4f7cbe.fragment",
+  "mid": "hash_60b9849650ea1147.fragment",
+  "far": "dorado"
+ },
+ "slots": {
+  "hi": {
+   "paint": "1.0",
+   "paintdoor": "0.0",
+   "trim_a": "2.1",
+   "trim_b": "1.1",
+   "trimdoor": "0.1",
+   "int_a": "2.4",
+   "int_b": "0.5",
+   "glass": "0.14",
+   "lamps": "0.3",
+   "lens_r": "0.10",
+   "lens_f": "0.11"
+  },
+  "mid": {
+   "paint": "1.0",
+   "paintdoor": "0.0",
+   "trim_a": "2.1",
+   "trim_b": "1.1",
+   "trimdoor": "0.1",
+   "int_a": "2.4",
+   "int_b": "0.5",
+   "glass": "0.13",
+   "lamps": "0.3",
+   "lens_r": "0.9",
+   "lens_f": "0.10"
+  },
+  "l1": {
+   "paint": "4.0",
+   "paintdoor": "3.0",
+   "trim_a": "5.1",
+   "trim_b": "4.1",
+   "trimdoor": "3.1",
+   "int_a": "5.4",
+   "int_b": "3.5",
+   "glass": "3.12",
+   "lamps": "3.3",
+   "lens_r": "3.9",
+   "lens_f": "3.10"
+  }
+ },
+ "leds": {
+  "ledt": 1,
+  "ledm": 6
+ },
+ "looks": {}
+}

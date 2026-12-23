@@ -16,7 +16,7 @@ e=next(q for q in re.split(r'(?=<Item type="CVehicle)',x) if q.startswith('<Item
 c=[tuple(map(float,r)) for r in re.findall(r'x="([^"]+)" y="([^"]+)" z="([^"]+)" w="([^"]+)"',e[e.index('<coronaPositions>'):e.index('</coronaPositions>')])]
 new=[None]*len(c); lut=re.findall(r'<Key>(?:hash_)?(\w+)</Key>\s*<Value value="(\d+)"/>',e[e.index('<coronaLUT>'):])
 for h,v in lut:
-    n=N.get(int(h,16) if re.fullmatch('[0-9A-F]{8}',h) else joaat(h),h); first,count=int(v)&0xffff,int(v)>>16; how='stays'
+    n=N.get(int(h,16) if re.fullmatch('[0-9A-F]{8}',h) else joaat(h),h); first,count=int(v)&0xffff,int(v)>>16&0xffff; how='stays'
     for i in range(first,first+count):
         if n in J['glows']: new[i]=J['glows'][n]; how='set'
         elif n in S:

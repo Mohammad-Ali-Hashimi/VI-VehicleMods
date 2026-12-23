@@ -14,7 +14,7 @@ for b in set(B.tolist()):
     c=chain(b) if not nm[b].startswith(LOOSE) else []; part[b]=next((x for x in c if x in DOORS+['boot','bonnet']),'body')
 PT=np.array([part[b] for b in B.tolist()]); BN=np.array([nm[b] for b in B.tolist()])
 sh=np.array(SHD)[PR]; tx=np.array(TEXN)[PR]
-glass=np.char.startswith(sh,'7C98D2'); decal=np.char.startswith(sh,'FFE6FB'); hub=np.char.startswith(BN,'hub_'); plate=np.isin(BN,PLATES)
+glass=np.char.startswith(sh,'7C98D2'); decal=np.char.startswith(sh,'FFE6FB'); hub=np.char.startswith(BN,'hub_'); plate=np.isin(BN,PLATES)|np.isin(sh,PLATES)
 base=~(decal|hub|plate)
 rng=np.random.default_rng(1)
 def shoot(sel,eyes,tgt,spread,n):

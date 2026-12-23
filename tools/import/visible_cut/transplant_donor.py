@@ -7,6 +7,7 @@ import json,os,subprocess,sys,donor
 from looks import Looks,mat
 from glaze import glaze
 J=donor.J; HI,MID,FAR=sys.argv[1:4]; TG=os.path.join(donor.HERE,'..','transplant_groups.py'); os.makedirs('out',exist_ok=True)
+LEDS={p:n if isinstance(n,list) else [n,n] for p,n in J['leds'].items()}   # groups, sections
 def run(src,stem,groups,dst,bone,rules):
     r=subprocess.run([sys.executable,TG,src,stem,groups,dst,bone,*rules],capture_output=True,text=True); open(f't_{groups}.txt','w').write(r.stdout+r.stderr)
     if r.returncode: sys.exit(f'{groups}: '+(r.stdout+r.stderr)[-900:])
@@ -24,13 +25,13 @@ def level(src,stem,groups,dst,put,near,ms,K):
     r=[f'put={s}:{g}' for g,s in put.items()]+['empty='+','.join(f'{m}.{p}' for m in ms for p in range(prims[m]) if (m,p) not in used)]
     r+=[f"style={put[g]}:{K['paint']}" for g in('paint','paintdoor')]+[f"style={put[g]}:{K['plastic']}" for g in('trim_a','trim_b','trimdoor')]
     r+=[f"style={put['glass']}:{near['glass']}:>-5",f"bonestyle=glass:{near['glass']}",f"style={put['lamps']}:{K['bulb']}"]+([f'bonestyle=lamp:{lamp}:{mat(23)}'] if mat(23) in K['bulb'] else [])
-    for pre,n in J['leds'].items():
-        for k in range(n): r+=[f'tag={pre}{k:02d}:{K["led"]}',f'section={pre}{k:02d}:{(k+.5)/n:.4f}']
+    for pre,n in LEDS.items():
+        for k in range(n[0]): r+=[f'tag={pre}{k:02d}:{K["led"]}',f'section={pre}{k:02d}:{((k+.5)/n[0]*n[1]//1+.5)/n[1]:.4f}']
     r+=[f'tag=ledm:{K["ledm"]}',f"tag=lensclear:{K['clear']}",f"style={put['lens_r']}:{K['lens']}",f"style={put['lens_f']}:{K['clear']}"]
     r+=[f"style={put['int_a']}:{K['int_a']}",f"style={put['int_b']}:{K['int_b']}",f"tag=int:{K['int_a']}"]+[f'tag={t}:{K[t]}' for t in('tyre','chrome','mirror','steel')]+[f"tag=steel@b.bodyshell:{K['pipe']}"]
     r+=[f"tag=chrome@b.door_{s}_f:{K['plastic']}" for s in('dside','pside')]
     # plain finishes on plain spots of the texture, a lamp on the middle of the picture of a bulb or an LED
-    r+=['uv=gloss,black,steel,chrome,mirror,tyre:0.0010,0.9993','uv=paint:0.0006,0.9997','uv=lamp:0.183,0.365','uv='+','.join(f'{pre}{k:02d}' for pre,n in J['leds'].items() for k in range(n))+':0.7809,0.5311']
+    r+=['uv=gloss,black,steel,chrome,mirror,tyre:0.0010,0.9993','uv=paint:0.0006,0.9997','uv=lamp:0.183,0.365','uv='+','.join(f'{pre}{k:02d}' for pre,n in LEDS.items() for k in range(n[0]))+':0.7809,0.5311']
     run(src,stem,groups,dst,'bodyshell',r); glaze(Looks(src,stem) if put is near else Looks(MID,stem),near['glass'],dst,stem,put['glass'])
 h,m,f=(J['models'][k] for k in('hi','mid','far')); st=lambda n:n.split('.')[0]; S=J['slots']
 K={w:looks(d,st(J['models'][w]),S[w]) for w,d in(('hi',HI),('mid',MID))}; print(json.dumps(K,indent=1))
@@ -38,5 +39,5 @@ level(HI,st(h),'g_hi',f'out/{h}',S['hi'],S['hi'],range(3),K['hi'])
 level(MID,st(m),'g_l1','out/m0',S['l1'],S['mid'],range(3,6),K['mid'])      # the looks of level 1 come from level 0, so that goes first
 level('out/m0',st(m),'g_mid',f'out/{m}',S['mid'],S['mid'],range(3),K['mid'])
 B,L,G=(J['far_slots'][k] for k in('body','lens','glass'))     # the far model's parts: body with wheels, lamp glass, windows
-F=Looks(FAR,f); prims=meshes(FAR,f); far=lambda n,*bones:F.find([B],n,bones); used={tuple(map(int,x.split('.'))) for x in(B,L,G)}; rest=[f'{m}.{p}' for m,n in enumerate(prims) for p in range(n) if (m,p) not in used]
-run(FAR,f,'g_low',f'out/{f}','chassis',[f'put={B}:body',f'put={L}:lens',f'put={G}:glass']+(['empty='+','.join(rest)] if rest else [])+[f'tag=paint:{far([1,0,2],"bonnet")}',f'tag=gloss:{far([7],"chassis")}',f'tag=black:{far([7],"chassis")}',f'tag=tyre:{far([35,30],"wheel_lf")}',f'tag=steel:{far([244,31,12],"wheel_lf")}',f'style={L}:{F.lens([L],False,["headlight"])}',f'bonestyle=lens:{L}:COLOR_1.0>0.045',f'style={G}:{G}:>-5',f'bonestyle=glass:{G}','uv=paint:0.0006,0.9997'])
+fs=st(f); F=Looks(FAR,fs); prims=meshes(FAR,fs); far=lambda n,*bones:F.find([B],n,bones); used={tuple(map(int,x.split('.'))) for x in(B,L,G)}; rest=[f'{m}.{p}' for m,n in enumerate(prims) for p in range(n) if (m,p) not in used]
+run(FAR,fs,'g_low',f'out/{f}','chassis',[f'put={B}:body',f'put={L}:lens',f'put={G}:glass']+(['empty='+','.join(rest)] if rest else [])+[f'tag=paint:{far([1,0,2],"bonnet")}',f'tag=gloss:{far([7],"chassis")}',f'tag=black:{far([7],"chassis")}',f'tag=tyre:{far([35,30],"wheel_lf")}',f'tag=steel:{far([244,31,12],"wheel_lf")}',f'style={L}:{F.lens([L],False,["headlight"])}',f'bonestyle=lens:{L}:COLOR_1.0>0.045',f'style={G}:{G}:>-5',f'bonestyle=glass:{G}','uv=paint:0.0006,0.9997'])

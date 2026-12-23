@@ -4,6 +4,7 @@
   python tools/import/copy_cars.py --list     show the archives, their sizes and the free disk space
   python tools/import/copy_cars.py            copy them all (run it again to carry on where it stopped)
   python tools/import/copy_cars.py suv sedan  copy only these
+  python tools/import/copy_cars.py wheels     copy the game's own wheels (797 MB; only when asked for by name)
 
 Only reads from the console: nothing is written, changed or removed there. The game must be running (FTP sees
 its files only then) and is best left paused at the main menu: a copy during play broke a session once.
@@ -37,6 +38,7 @@ KNOWN = ["compact", "coupe", "sedan", "sport", "super", "luxury", "suv", "muscle
 GUESSED = ["hatchback", "wagon", "exotic", "crossover", "lowrider", "tuner", "race", "special"]
 LEFT_OUT = ["vehicles_cars_pickup"] + [f"vehicles_{k}" for k in ("vans", "trucks", "utility", "industrial", "military", "bus", "farm",
                                                                "fire", "construction", "coastguard", "flyers")]
+EXTRA = {"wheels": "vehicles_wheels"}      # copied only when named: no cars, but the wheels the game puts on them
 HEAD = 32 << 20     # the container's table lies in its first 32 MB
 PIECE = 8 << 20     # small pieces: one long read has hung ftpsrv
 SPARE = 2 << 30     # disk space to leave free
@@ -135,9 +137,13 @@ def find(table):
                          f"({a['size']:,}): another game version? Nothing was copied.")
     if not found:
         sys.exit("no car archives found in the game's list")
+    lo, hi = min(f[2] for f in found), max(f[2] for f in found)
+    for kind, name in EXTRA.items():
+        r = by.get(hash64(f"{FOLDER}/{name}"))
+        if r:
+            found.append((kind, f"{name}.rpf", r["start"], r["stored"]))
     named = {hash64(f"{FOLDER}/vehicles_cars_{k}") for k in KNOWN + GUESSED} | \
         {hash64(f"{FOLDER}/{n}") for n in LEFT_OUT}
-    lo, hi = min(f[2] for f in found), max(f[2] for f in found)
     odd = [r for r in table if lo < r["start"] < hi and int(r["hash"], 16) not in named]
     return found, odd
 
@@ -186,6 +192,8 @@ def main():
         if unknown:
             sys.exit(f"no such archive: {', '.join(sorted(unknown))} (there are: {', '.join(f[0] for f in found)})")
         found = [f for f in found if f[0] in a.kinds]
+    elif not a.list:
+        found = [f for f in found if f[0] not in EXTRA]
     print(f"\n{'archive':32}{'size':>10}")
     for _, name, _, size in found:
         got = have(name)
