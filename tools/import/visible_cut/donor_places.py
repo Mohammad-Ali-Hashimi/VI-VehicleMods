@@ -30,6 +30,6 @@ for n in('plate_r','boot_latch'):
     p=np.array(pl if n=='plate_r' else at.get(n,[0,9,0]),float)
     if n not in at or p[1]>0: continue
     o=np.array([[p[0]+x,-4,p[2]+z] for x in(-.1,0,.1) for z in(-.02,.02)]); l,_,_=G.ray.intersects_location(o,[[0,1.,0]]*len(o),multiple_hits=False)
-    if len(l) and abs(np.median(l[:,1])-p[1])<.35: P[n]=np.array([p[0],np.median(l[:,1])-.008,p[2]]); print(n,'moved',round(100*(P[n][1]-p[1]),1),'cm')
+    if len(l) and abs(np.median(l[:,1])-p[1])<(.35 if n=='plate_r' else .15): P[n]=np.array([p[0],np.median(l[:,1])-.008,p[2]]); print(n,'moved',round(100*(P[n][1]-p[1]),1),'cm')
 P.update({n:np.array(v) for n,v in J.get('places',{}).items()}); P={n:np.round(v,4).tolist() for n,v in P.items()}
 json.dump(P,open(out,'w'),indent=1); print(len(P),'places; steering wheel moved',by.round(3).tolist())

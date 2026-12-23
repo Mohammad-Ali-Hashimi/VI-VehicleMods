@@ -294,7 +294,7 @@ for k_,r in PICTURE.items():   # Blender's v, up, as in every group
     name,vc_,tc_=B_[k_]['slot']; uv=np.concatenate([p[4] for p in r]); nt=sum(len(p[2]) for p in r)
     if len(uv)>vc_ or nt>tc_: raise SystemExit(f'{k_} slot full: {len(uv)} v {nt} t, room for {vc_} {tc_}')
     save(name,[p[:4] for p in r],np.c_[uv[:,0],1-uv[:,1]])
-pl=P[T[PLATE]].reshape(-1,3); pl=Q(pl)
+pl=P[T[PLATE]].reshape(-1,3); pl=Q(pl[pl[:,1]<0])     # some cars bring a front plate as well
 json.dump({'plate_r':[0.0,float(pl[:,1].min()),float((pl[:,2].min()+pl[:,2].max())/2)],'body_rear_y':float(D[T[keep]][:,:,1].min()),
  'hinges':{k:Q(JP[k]).tolist() for k in('door_dside_f','door_pside_f','door_dside_r','door_pside_r','boot','steeringwheel') if k in JP},'lamps':{k:Q(JP[k]).tolist() for k in JP if 'light' in k},'marks':{k:Q(JP[k]).tolist() for k in JP if k.startswith(('exhaust','handle_','seat_'))}},open(f'{out}/anchors.json','w'),indent=1)
 print(open(f'{out}/anchors.json').read())
