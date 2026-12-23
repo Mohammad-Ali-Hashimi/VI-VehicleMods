@@ -1,0 +1,34 @@
+Export a vehicle's physics-child drawables (its wheels) with `mesh export --entry N`, numbered as `inspect drawables` prints them.
+
+diff --git a/crates/tools/or-cli/src/mesh.rs b/crates/tools/or-cli/src/mesh.rs
+index eb2c5054..d8f88ae4 100644
+--- a/crates/tools/or-cli/src/mesh.rs
++++ b/crates/tools/or-cli/src/mesh.rs
+@@ -375,6 +375,27 @@ where
+                 }
+                 pushed.push(index);
+             }
++            // A vehicle's wheels are drawn from the drawables of its physics children, which
++            // follow the ones above, numbered as `inspect drawables` prints them. Only `--entry`
++            // reaches them: an import writes the others.
++            let others = usize::from(shares) + frag.extra_drawables.len();
++            if let Some((index, drawable)) = only
++                .filter(|&index| index >= others)
++                .and_then(|index| Some((index, &frag.drawables().get(index)?.base)))
++            {
++                let name = name_of(drawable, &format!("part_{index}"));
++                if shares && drawable.shader_group.is_none() {
++                    // the shared materials have to be in the scene for the indices to name them
++                    let common = frag.common_drawable.as_deref().map(|d| &d.base);
++                    if let Some(common) = common {
++                        builder.push("common", common, options);
++                    }
++                    builder.push_sharing(&name, drawable, common_base, options);
++                } else {
++                    builder.push(&name, drawable, options);
++                }
++                pushed.push(index);
++            }
+         }
+     }
+     Ok(pushed)

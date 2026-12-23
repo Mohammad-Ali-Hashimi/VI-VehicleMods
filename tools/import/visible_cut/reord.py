@@ -1,0 +1,16 @@
+"""Order every group's triangles for the 32-vertex window; keep the smallest order that fits its slot and passes the cone check."""
+import sys; from order import *
+def sz(i,p):
+    np.asarray(i,np.uint32).tofile('./_i.bin'); np.asarray(p,np.float32).tofile('./_p.bin'); return list(map(int,subprocess.check_output(['./meshlet_count','./_i.bin','./_p.bin']).split()))
+def fuo(i,z):   # what transplant_groups.first_use_order makes of it
+    return bytag(i,z['tag'])
+bad=0
+for w in ROOM:
+    for k,room in ROOM[w].items():
+        p=f'g_{w}/{k}.npz'; z=dict(np.load(p)); n=len(z['pos']); b=bytag(z['idx'],z['tag']); best=None
+        for nm,f in (('vc',lambda a:vc(a,n)),('strip',lambda a:strip(a,n)),*((f'fifo{c}',lambda a,c=c:fifo(a,n,c)) for c in(16,20,24,28,30,31)),*((f'vc>f{c}',lambda a,c=c:fifo(vc(a,n),n,c)) for c in(18,22,26))):
+            i=fuo(f(b),z); s=sz(i,z['pos'])
+            if s[2]<=room and s[3]==0: best=(nm,i,s); break
+        if best is None: bad+=1; print(w,k,'NO ORDER PASSES',s,room); continue
+        z['idx']=best[1].astype(np.uint32); np.savez(p,**z); print(w,k,n,len(b),best[0],best[2],room)
+sys.exit(bad)

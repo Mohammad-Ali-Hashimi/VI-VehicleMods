@@ -12,7 +12,9 @@ style: style=<mesh>.<prim>:<src_mesh>.<src_prim>:<z> (z as "<0.5" or ">0.95") gi
        the UVs and colours most common among the source primitive's vertices below zmax.
 tag:   tag=<tag>:<src_mesh>.<src_prim>:<selector>[:<bone>] gives the vertices of one finish tag
        (tools/research/suzuki_groups.py writes one per vertex) the UVs and colours of the selected source
-       vertices, and optionally binds them to another bone. Selectors: "<z", ">z", "bone:NAME".
+       vertices, and optionally binds them to another bone. Selectors: "<z", ">z", "bone:NAME",
+       "@x,y,z,nx,ny,nz" (the one vertex nearest that point facing that way: the far model's looks
+       come from a texture unwrapped over the car, so a part of it is picked by place).
 bonestyle: bonestyle=<finish>:<src_mesh>.<src_prim> gives vertices tagged "<finish>@b.<bone>" the look of
        the source vertices bound to that same bone (a lamp gets that lamp's look), when there are any.
        A tag's part "b.<bone>" (tools/import/gta5_car_groups.py) binds its vertices to that bone.
@@ -185,6 +187,11 @@ def select(src, selector):
     if selector.startswith("bone:"):
         j = joints.index(selector[5:])
         return read(src["JOINTS_0"])[:, 0] == j
+    if selector.startswith("@"):
+        at = np.array([float(x) for x in selector[1:].split(",")])
+        pos, nrm = read(src["POSITION"]), read(src["NORMAL"])
+        d = np.linalg.norm(pos - at[:3], axis=1) + 0.3 * (1 - nrm @ at[3:])
+        return np.arange(len(pos)) == int(d.argmin())
     z = read(src["POSITION"])[:, 2]
     return z < float(selector[1:]) if selector[0] == "<" else z > float(selector[1:])
 

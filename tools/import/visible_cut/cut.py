@@ -1,0 +1,215 @@
+"""Cut the source car into slot groups for one donor model (hi, mid or low): only triangles that can be seen,
+simplified to one error per group so detail goes where the shape needs it. Usage: cut.py <hi|mid|low> <out dir>"""
+import sys,json
+from src import *
+import meshoptimizer as mo, ctypes as ct
+from meshoptimizer._loader import lib as _l
+_z,_u,_f=ct.c_size_t,ct.POINTER(ct.c_uint),ct.POINTER(ct.c_float)
+_l.meshopt_simplify.argtypes=[_u,_u,_z,_f,_z,_z,_z,ct.c_float,ct.c_uint,_f]; _l.meshopt_simplify.restype=_z
+_l.meshopt_simplifyWithAttributes.argtypes=[_u,_u,_z,_f,_z,_z,_f,_z,_f,_z,ct.POINTER(ct.c_ubyte),_z,ct.c_float,ct.c_uint,_f]; _l.meshopt_simplifyWithAttributes.restype=_z
+which,out=sys.argv[1:3]; os.makedirs(out,exist_ok=True)
+for f in os.listdir(out): os.remove(f'{out}/{f}')
+V=np.load('vis.npz'); PT=V['PT'].astype(str); BN=V['BN'].astype(str)
+W=lambda k:V[k]
+sh=np.array(SHD)[PR]; tx=np.array(TEXN)[PR].astype(str); prim=PR
+# ---- frame
+A=G.acc(g['skins'][0]['inverseBindMatrices']).reshape(-1,4,4).transpose(0,2,1); JP={nm[k]:np.linalg.inv(m)[:3,3] for k,m in zip(sk,A)}
+fr=(JP['wheel_lf']+JP['wheel_rf'])/2; re_=(JP['wheel_lr']+JP['wheel_rr'])/2; S=2.946/(fr[1]-re_[1]); sc=(fr+re_)/2; dc=np.array([0,-.003,-.0525])
+sc[0]=0; Q=lambda p:(p-sc)*S+dc
+D=Q(P); cen=D[T].mean(1); fn=np.cross(D[T[:,1]]-D[T[:,0]],D[T[:,2]]-D[T[:,0]]); area=np.linalg.norm(fn,axis=1)/2
+# ---- what is seen
+seen=W('out')>0; far=which=='low'
+if not far:
+    for k in ('glass','nodoor','noboot','cabin','door_dside_f','door_pside_f','door_dside_r','door_pside_r','boot'): seen=seen|(W(k)>0)
+seen|=(W('glass')>0)
+weld=np.unique(np.round(P,4),axis=0,return_inverse=True)[1].reshape(-1); TW=weld[T]
+if not far: # one ring more, so no pinholes are left between seen triangles
+    for _ in range(1):
+        v=np.zeros(weld.max()+1,bool); v[TW[seen]]=1; k=v[TW].sum(1)>=2; seen|=k
+decal=sh=='FFE6FBEA'; drop=decal|np.char.startswith(BN,'hub_')|(BN=='extra_1')|np.isin(BN,['misc_o','misc_p','misc_u','misc_z'])|np.isin(tx,['b20','RAZIK_EXTRA','snowperf'])
+keep=seen&~drop&(area>1e-9)
+side=np.where(cen[:,0]<0,'l','r'); dp=np.where(cen[:,0]<0,'dside','pside')
+n=len(T); grp=np.full(n,'',object); fin=np.full(n,'black',object); bone=np.full(n,'bodyshell',object)
+isdoor=np.char.startswith(PT,'door_'); bone[isdoor]=PT[isdoor]; bone[PT=='boot']='boot'
+lum=C.mean(1); red=(C[:,0]>.25)&(C[:,0]>2.2*C[:,1]); orange=(C[:,0]>.4)&(C[:,1]>.3*C[:,0])&(C[:,2]<.6*C[:,1])
+paint=sh=='F9FB7331'; glass=sh=='7C98D207'; em=np.isin(sh,['E515A6E7'])
+# mirrors hang on the steering bone or the glass bones in this car: put them on their door
+mir=(np.abs(cen[:,0])>.84)&(cen[:,1]>.15)&(cen[:,1]<.85)&(cen[:,2]>.42)&~np.isin(PT,['bonnet'])
+mb=np.array(['door_dside_f','door_pside_f'],object)[(cen[:,0]>0).astype(int)]
+bone[mir]=mb[mir]
+INT={'leather','leather_black','carpetblk','alcsn','grille6_diff','speakersd','harmankardonlg','dashboardtrk','midtrkscrn','aclow','mbelts','belt','beltunder','script_rt_dials_race','bmw_3_20_knopki','slip','rgbab60000ff'}
+box=(np.abs(cen[:,0])<.80)&(cen[:,1]>-1.75)&(cen[:,1]<.95)&(cen[:,2]>-.2)
+inter=(np.isin(tx,list(INT))&(cen[:,1]<1)&(cen[:,1]>-2.3))|(~paint&~glass&np.isin(BN,['misc_i','misc_j','dials','steeringwheel'])&box)|(~paint&~glass&box&(W('glass')==0))
+inter&=~mir
+sw=(BN=='misc_f')&~mir&(np.linalg.norm(cen-Q(JP['steeringwheel']),axis=1)<.32)
+grp[:]='trim'
+out_=W('out')>0
+fin[(out_)&(cen[:,2]>-.12)]='gloss'
+fin[np.isin(tx,['7','27','bronze','exhpipedown'])]='steel'
+fin[np.isin(tx,['bmwlogonew'])&(lum>.35)]='chrome'
+fin[(BN=='misclights')&(tx=='7')]='chrome'
+grp[inter]='int'; fin[inter]='int'; m=inter&~isdoor; bone[m]='Interior'; bone[sw]='steeringwheel'; grp[sw]='int'; fin[sw]='int'
+grp[paint]='paint'; fin[paint]='paint'
+m=em&~inter; grp[m]='trim'; fin[m]='chrome'
+f=em&(tx=='lights_lod0_a')&(cen[:,1]>1); grp[f]='lamps'; fin[f]='lamp'; bone[f]='headlight_'+side[f].astype(object)
+r=(em&np.isin(tx,['lights_lod0_a','lights_red'])&(cen[:,1]<-1.5)); grp[r]='lamps'; fin[r]='lamp'
+bone[r]=np.where(orange&~red,'brakelight_',np.where(red,'taillight_','reversinglight_'))[r].astype(object)+side[r].astype(object)
+r=(tx=='lights_red')&(sh=='D963B58B'); grp[r]='lens_r'; fin[r]='lens'; bone[r]='taillight_'+side[r].astype(object)+'_glass'
+grp[glass]='glass'; fin[glass]='glass'
+for a,b in (('windscreen','windscreen'),('windscreen_r','windscreen_r')): bone[glass&(BN==a)]=b
+r=glass&(cen[:,1]<-1.5)&~np.isin(BN,['windscreen_r','window_lr','window_rr']); grp[r]='lens_r'; fin[r]='lens'; bone[r]='taillight_'+side[r].astype(object)+'_glass'
+f=glass&(cen[:,1]>1)&(BN!='windscreen'); grp[f]='lens_f'; fin[f]='lens'; bone[f]='headlight_'+side[f].astype(object)+'_glass'
+f=glass&mir; grp[f]='trim'; fin[f]='chrome'; bone[f]=mb[f]
+keep&=~(glass&np.isin(BN,['miscglass','misc_g'])&(np.abs(cen[:,1])<1)&~mir)
+bone=bone.astype(str);fin=fin.astype(str);grp=grp.astype(str)
+grp[~keep]=''
+# importance: whole connected pieces hardly seen from outside get a coarser error
+import scipy.sparse as sp, scipy.sparse.csgraph as cg
+tk=TW[keep]; gk=sp.coo_matrix((np.ones(len(tk)*2),(np.r_[tk[:,0],tk[:,1]],np.r_[tk[:,1],tk[:,2]])),shape=(weld.max()+1,)*2); lab=cg.connected_components(gk,False)[1][TW[:,0]]
+wo=np.bincount(lab,W('out')*keep,lab.max()+1); wa=np.bincount(lab,area*keep,lab.max()+1); dens=wo/np.maximum(wa,1e-9)
+rate=np.median((W('out')[paint&out_]/area[paint&out_])); lowimp=(dens<.03*rate)[lab]
+under=cen[:,2]<-.34
+allv=sum(W(k) for k in V.files if k not in('PT','BN','glass','out'))*.5+W('out'); cv=np.bincount(lab,allv*keep,lab.max()+1)[lab]; ca=wa[lab]
+if far:
+    # big outer pieces only; the glass a second time in black in place of the cabin
+    keep&=glass|(ca>np.where(grp=='paint',.035,.02))&(dens[lab]>.12*rate)&np.isin(grp,['paint','trim'])&np.isin(fin,['paint','gloss'])
+keep&=glass|(cv>=np.where((grp=='paint'),40,250))&~((grp=='int')&(ca<.0006)); grp[~keep]=''
+soft=(which=='low')|(grp=='int')|((grp=='trim')&lowimp)
+F=np.where(lowimp|under,3.0,1.0); F[grp=='int']=2.0; F[(grp=='int')&(bone=='steeringwheel')]=1.3
+groups={k:[] for k in ('paint','trim','int','glass','lamps','lens_f','lens_r')}
+print({k:int((grp==k).sum()) for k in groups},'of',n)
+# ---- wheels: the car's own, on the wheel bones
+WB=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'wheels.json')))
+WG=Glb('wheel.glb'); wh=[]
+for i,p in enumerate(WG.g['meshes'][1]['primitives']):
+    a=p['attributes']; wh.append((WG.acc(a['POSITION']).astype(float),WG.acc(a['NORMAL']).astype(float),WG.acc(p['indices']).reshape(-1,3).astype(int)))
+def crease(p,t,ang=62 if which=='low' else 40):
+    """corner normals with hard edges kept where faces turn by more than ang degrees"""
+    fn=np.cross(p[t[:,1]]-p[t[:,0]],p[t[:,2]]-p[t[:,0]]); a=np.linalg.norm(fn,axis=1); u=fn/(a[:,None]+1e-15); c0=np.cos(np.radians(ang))
+    of=[[] for _ in range(len(p))]
+    for f,tr in enumerate(t):
+        for v in tr: of[v].append(f)
+    P2=[];N2=[];key={};T2=np.empty_like(t)
+    for f,tr in enumerate(t):
+        for c,v in enumerate(tr):
+            fs=np.array(of[v]); g_=fs[(u[fs]@u[f])>c0]; m=fn[g_].sum(0); m=m/(np.linalg.norm(m)+1e-15); k=(v,*np.round(m,2))
+            if k not in key: key[k]=len(P2); P2.append(p[v]); N2.append(m)
+            T2[f,c]=key[k]
+    return np.array(P2),np.array(N2),T2
+def simp(p,nr,t,e,nw=.004,weld=False):
+    if not len(t): return p[:0],nr[:0],t
+    if weld:
+        _,f,inv=np.unique(np.round(p[t.reshape(-1)],4),axis=0,return_index=True,return_inverse=True); pp=p[t.reshape(-1)[f]].astype(np.float32); ix=inv.reshape(-1,3); ix=ix[(ix[:,0]!=ix[:,1])&(ix[:,1]!=ix[:,2])&(ix[:,0]!=ix[:,2])]
+        if not len(ix): return p[:0],nr[:0],t[:0]
+        ix=ix.reshape(-1).astype(np.uint32); d=np.zeros_like(ix)
+        c=mo.simplify(d,ix,pp,target_index_count=0,target_error=float(e),options=mo.SIMPLIFY_ERROR_ABSOLUTE|mo.SIMPLIFY_PRUNE); ix=d[:c].reshape(-1,3).astype(int)
+        q=pp[ix]; ix=ix[np.linalg.norm(np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0]),axis=1)>1e-8]
+        if not len(ix): return p[:0],nr[:0],ix
+        u,inv=np.unique(ix.reshape(-1),return_inverse=True); return crease(pp[u].astype(float),inv.reshape(-1,3))
+    k=np.hstack([np.round(p,5),np.round(nr,2)]); _,f,inv=np.unique(k[t.reshape(-1)],axis=0,return_index=True,return_inverse=True)
+    ids=t.reshape(-1)[f]; pp=p[ids].astype(np.float32); nn=nr[ids].astype(np.float32); ix=inv.reshape(-1).astype(np.uint32)
+    d=np.zeros_like(ix); c=mo.simplify_with_attributes(d,ix,pp,nn,np.array([nw]*3,np.float32),target_index_count=0,target_error=float(e),options=mo.SIMPLIFY_ERROR_ABSOLUTE|mo.SIMPLIFY_PRUNE)
+    ix=d[:c].reshape(-1,3).astype(int); q=pp[ix]; ok=np.linalg.norm(np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0]),axis=1)>1e-9; ix=ix[ok]
+    u,inv=np.unique(ix.reshape(-1),return_inverse=True); return pp[u],nn[u],inv.reshape(-1,3)
+def far_wheels():
+    """plain wheels for the far model: tread, sidewall, dark face, ten spokes"""
+    r=[]; k=16; a=np.arange(k)*2*np.pi/k
+    for name,(cx,cy,cz,rad) in WB.items():
+        o=-1 if name.startswith('wheel_l') else 1; hw=.177*S*WX; c=np.cos(a);s_=np.sin(a); i=np.arange(k); j=(i+1)%k
+        ring=lambda x,q:np.c_[np.full(k,x*o),c*q,s_*q]
+        def add(p,n_,t,f):
+            p=np.asarray(p,float);n_=np.asarray(n_,float);t=np.array(t,int); q=p[t]; g_=np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0]); bad=(g_*n_[t[:,0]]).sum(1)<0; t[bad]=t[bad][:,::-1]
+            r.append((p+[cx,cy,cz],n_,t,f+'@b.'+name))
+        rd=np.c_[np.zeros(k),c,s_]; ax=np.tile([[o,0,0]],(k,1)); quad=np.r_[np.c_[i,j,i+k],np.c_[j,j+k,i+k]]
+        add(np.r_[ring(hw*.94,rad),ring(-hw,rad)],np.r_[rd,rd],quad,'tyre')
+        add(np.r_[ring(hw*.94,rad),ring(hw,rad*.80)],np.r_[ax,ax],quad,'tyre')
+        add(np.r_[[[hw*.8*o,0,0]],ring(hw*.8,rad*.80)],np.r_[ax,ax[:1]],np.c_[np.zeros(k,int),1+i,1+j],'black')
+        add(np.r_[ring(hw,rad*.80),ring(hw*.97,rad*.73)],np.r_[ax,ax],quad,'steel')
+        for b in np.arange(10)*np.pi/5:
+            d=np.array([0,np.cos(b),np.sin(b)]);w=np.array([0,-np.sin(b),np.cos(b)]); add([d*0-w*.03+[hw*.92*o,0,0],d*0+w*.03+[hw*.92*o,0,0],d*rad*.76+[hw*.97*o,0,0]],ax[:3],[[0,1,2]],'steel')
+    return r
+def wheels(et,er):
+    if far: return far_wheels()
+    r=[]
+    for name,(cx,cy,cz,rad) in WB.items():
+        for i,(p,nr,t) in enumerate(wh):
+            pp,nn,tt=simp(p,nr,t,er if i else et,weld=far)
+            k=rad/.334; q=pp*[S,k,k]; q[:,0]*=WX; m=nn/np.array([S*WX,k,k]); m/=np.linalg.norm(m,axis=1)[:,None]+1e-9
+            if name.startswith('wheel_r'): q=q*[-1,-1,1]; m=m*[-1,-1,1]
+            r.append((q+[cx,cy,cz],m,tt,('steel' if i else 'tyre')+'@b.'+name))
+        if far: continue
+        a=np.linspace(0,2*np.pi,25)[:-1]; o=-1 if name.startswith('wheel_l') else 1 # a dark disc close behind the spokes hides the donor's rim
+        x=o*.108*S*WX; ring=np.c_[np.full(24,x),np.cos(a)*.262*rad/.334,np.sin(a)*.262*rad/.334]; q=np.r_[[[x,0,0]],ring]+[cx,cy,cz]
+        t=np.array([[0,1+i,1+(i+1)%24] for i in range(24)]); t=t if o>0 else t[:,::-1]
+        r.append((q,np.tile([[o,0,0]],(25,1)).astype(float),t,'black@b.'+name))
+    return r
+WX=.80
+# ---- simplify a group to its caps
+tags=np.char.add(np.char.add(fin,'@b.'),bone)
+def chunks(gname):
+    r=[]
+    for tg in np.unique(tags[np.isin(grp,gname.split('+'))]):
+        for w_ in (False,True):
+            q=(np.isin(grp,gname.split('+')))&(tags==tg)&(soft==w_)
+            for f in np.unique(F[q]): r.append((tg,f,T[q&(F==f)],w_))
+    return r
+def pool(gname,vcap,tcap,extra=None,emin=.0002,emax=.4):
+    ch=chunks(gname); lo,hi=emin,emax; best=None
+    for it in range(14):
+        e=np.sqrt(lo*hi) if it else emin; r=[]
+        for tg,f,t,w_ in ch:
+            p,nr,tt=simp(D,N,t,e*f,weld=w_)
+            if len(tt): r.append((p,nr,tt,tg))
+        if extra: r+=extra
+        if far and 'trim' in gname:
+            for b_ in np.unique(bone[grp=='glass']):
+                p,nr,tt=simp(D,N,T[(grp=='glass')&(bone==b_)],max(e*.3,.01),weld=True)
+                if len(tt): r.append((p-nr*.012,nr,tt,'black@b.'+('chassis' if 'wind' in b_ else b_)))
+            fl=np.array([[-.86,1.1,-.25],[.86,1.1,-.25],[.86,-1.1,-.25],[-.86,-1.1,-.25],[-.55,2.2,-.2],[.55,2.2,-.2],[-.55,-2.3,-.2],[.55,-2.3,-.2]]) # a plain floor
+            r.append((fl,np.tile([[0,0,-1.]],(8,1)),np.array([[0,1,2],[0,2,3],[4,5,1],[4,1,0],[3,2,7],[3,7,6]]),'black@b.chassis'))
+        nv=sum(len(x[0]) for x in r); nt=sum(len(x[2]) for x in r)
+        ok=nv<=vcap and nt<=tcap
+        if ok: best=(e,nv,nt,r); hi=e
+        else: lo=e
+        if ok and it==0: break
+    if best is None: raise SystemExit(sorted([(len(x[2]),len(x[0]),x[3]) for x in r])[-12:])
+    print(f'{gname}: error {best[0]*1000:.2f} mm, {best[1]}/{vcap} v {best[2]}/{tcap} t'); return best[3]
+def save(name,parts):
+    if not parts: return
+    pos=np.concatenate([p[0] for p in parts]); nr=np.concatenate([p[1] for p in parts]); o=np.cumsum([0]+[len(p[0]) for p in parts]); idx=np.concatenate([p[2]+k for p,k in zip(parts,o)])
+    tl=sorted({p[3] for p in parts}); tag=np.concatenate([np.full(len(p[0]),tl.index(p[3])) for p in parts])
+    nr=nr/(np.linalg.norm(nr,axis=1)[:,None]+1e-9)
+    # triangles in a local order, so meshlets are compact
+    np.savez(f'{out}/{name}.npz',pos=pos.astype(np.float32),nrm=nr.astype(np.float32),uv=np.zeros((len(pos),2),np.float32),idx=idx.astype(np.uint32),tag=tag.astype(np.uint8 if len(tl)<256 else np.uint16),tags=np.array(tl))
+    print('  ',name,len(pos),len(idx))
+def cutp(p,k):
+    """first k triangles (by y) and the rest"""
+    pos,nr,t,tg=p; o=np.argsort(-pos[t].mean(1)[:,1]); r=[]
+    for s in (o[:k],o[k:]):
+        u,inv=np.unique(t[s].reshape(-1),return_inverse=True); r.append((pos[u],nr[u],inv.reshape(-1,3),tg))
+    return r
+def fill(parts,slots):
+    """spread parts over slots [(name,vcap,tcap)], splitting a part where a slot is full"""
+    parts=sorted(parts,key=lambda p:-len(p[2])); left=[[s,v,t,[]] for s,v,t in slots]; q=list(parts)
+    while q:
+        p=q.pop(0); fit=[l for l in left if l[1]>=len(p[0]) and l[2]>=len(p[2])]
+        if fit: l=min(fit,key=lambda l:l[2]); 
+        else:
+            l=max(left,key=lambda l:min(l[1],l[2])); k=int(min(l[1]/len(p[0]),l[2]/len(p[2]))*len(p[2])*.93)
+            if k<20: raise SystemExit(f'slots full: {p[3]} {len(p[2])} left')
+            p,rest=cutp(p,k); q.insert(0,rest)
+            while len(p[0])>l[1]: p,x=cutp(p,int(len(p[2])*.95)); q.insert(0,x)
+        l[1]-=len(p[0]); l[2]-=len(p[2]); l[3].append(p)
+    for s,_,_,ps in left: save(s,ps)
+B_=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),f'budget_{which}.json')))
+for gname,slots in B_['groups'].items():
+    k=B_.get('fill',.985); ex=wheels(*B_['wheel']) if 'trim' in gname else None
+    if ex: print('wheels',sum(len(x[0]) for x in ex),sum(len(x[2]) for x in ex))
+    while True:
+        parts=pool(gname,int(sum(s[1] for s in slots)*k),int(sum(s[2] for s in slots)*k),ex)
+        try: fill(parts,[tuple(s) for s in slots]); break
+        except SystemExit as x: print(x); k-=.012
+pl=P[T[(BN=='extra_1')]].reshape(-1,3); pl=Q(pl)
+json.dump({'plate_r':[0.0,float(pl[:,1].min()),float((pl[:,2].min()+pl[:,2].max())/2)],'body_rear_y':float(D[T[keep]][:,:,1].min()),
+ 'hinges':{k:Q(JP[k]).tolist() for k in('door_dside_f','door_pside_f','door_dside_r','door_pside_r','boot','steeringwheel')},'lamps':{k:Q(JP[k]).tolist() for k in JP if 'light' in k}},open(f'{out}/anchors.json','w'),indent=1)
+print(open(f'{out}/anchors.json').read())

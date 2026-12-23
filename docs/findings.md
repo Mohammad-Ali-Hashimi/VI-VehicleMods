@@ -1251,3 +1251,19 @@ stock cars from a patched archive draw; any rebuilt geometry hangs the GPU, the 
   removed.
 - **In game (12.70, 2026-12-23): fixed.** The M340i on the Tulip, built with patches 0004 to 0008 and `--rt newkey`,
   draws and drives; the log has no GPU hang. Left to do: parts missing or on the wrong bone, plate, wheels.
+
+## 2026-12-23: M340i, second build (`m340i_v6`): own wheels, plate, far model (not tested in game yet)
+
+Seen in game with v5: the Tulip's wheels, holes in doors and sills, the plate floating behind the car, and the
+Tulip coming back past about 30 m. Causes and fixes (steps in `tools/import/visible_cut/README.md`):
+
+- Hidden engine parts used the donor's budget: cut again from the visible triangles only.
+- The plate had no anchor (this car's plate panel is on bone `extra_1`). Moving `plate_r` alone made the fragment
+  unreadable to openrage: the bone is a physics group. `move_bones.py` now moves the inverse bind and the
+  physics children with it.
+- The far model is a fragment of its own (`tulip`) and was still stock. It now holds the BMW, wheels included.
+- The hi and mid models have no wheels; the game draws the donor's at the wheel bones with the sizes in the
+  archive's registry. The BMW's are geometry on `wheel_*`, and `registry_patch.py` makes the donor's 6 cm wide.
+  That the registry's width scales the drawn wheel is read from the data, not yet seen in game.
+- A part must fit its old index data as well as its counts: triangle order decides it (`reord.py`).
+
