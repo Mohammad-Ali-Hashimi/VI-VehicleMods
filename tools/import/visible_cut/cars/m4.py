@@ -15,7 +15,7 @@ inter=~paint&~glass&~em&box&((W('glass')==0)|has(tx,INT)|has(BN,['seat','dashboa
 grp[inter]='int'; fin[inter]='int'; m=inter&~isdoor&~lid; bone[m]='Interior'; bone[sw]='steeringwheel'; keep&=~(sw&glass)
 grp[paint]='paint'; fin[paint]='paint'
 q=paint&(BN=='interior'); grp[q]='int'; fin[q]='int'; bone[q]='Interior'     # the shelf below the rear window wears body colour in the download
-q=~inter&~paint&~glass&(ax>.35)&(ax<.75)&(cs[:,1]<-2.05)&(cs[:,2]<-.24)&has(tx,['b053','b097','b033']); fin[q]='steel'
+# the silencer behind the tail pipes stays black: only the triangles that can be seen are kept, and in steel their edge showed as spikes
 fin[(tx=='rgba3459c9ff')&~inter]='chrome'     # the badges are black, with their letters and white fields laid on (donor.json, pictures); so is the tail lamps' housing
 LID_LAMPS={r['to'].partition('@')[2] for r in donor.J.get('lamps',[])}     # a donor whose lid has reversing lamps gets the car's own there, not in the wings
 # ---- lamps. In front the projectors are the headlamp, both light bars and the small lamp beside them the daylight

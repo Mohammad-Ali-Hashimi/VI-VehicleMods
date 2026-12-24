@@ -52,7 +52,8 @@ def level(src,stem,groups,dst,put,near,ms,K):
     r+=[f"tag=chrome@b.door_{s}_f:{K['plastic']}" for s in('dside','pside')]
     r+=[f'tag={t}:{K[t]}' for t in CABIN]+[f"tag=iglass:{K['plastic']}",'uv=iglass:0.0010,0.9993']+['uv='+','.join(CABIN)+':0.0010,0.9993']+[f'slotuv={put[k]}:'+','.join((*CABIN,'iglass'))+':%.4f,%.4f'%tuple(SPOT[stem,k]) for k in put_ if k in put]+['grain='+','.join(CABIN)+':.15']
     # plain finishes on plain spots of the texture, a lamp on the middle of the picture of a bulb or an LED
-    r+=['uv=gloss,black,steel,chrome,mirror,tyre:0.0010,0.9993','uv=paint:0.0006,0.9997','uv=lamp:0.183,0.365','uv='+','.join(f'{pre}{k:02d}' for pre,n in LEDS.items() for k in range(n[0]))+':0.7809,0.5311']
+    at=J.get('lamp_uv',{})      # a finish on the spot the stock lamp of that bone has: {"ledr": [u, v]}
+    r+=['uv=gloss,black,steel,chrome,mirror,tyre:0.0010,0.9993','uv=paint:0.0006,0.9997','uv=lamp:0.183,0.365']+['uv='+','.join(f'{pre}{k:02d}' for k in range(n[0]))+':%.4f,%.4f'%tuple(at.get(pre,(.7809,.5311))) for pre,n in LEDS.items()]
     # the mid model may number its lamps' bones in one byte: lamps past 255 (the Drafter's tail lamps) then lie in a slot with a shader that only glows
     if 'lamps_t' in put: r+=[f"style={put['lamps_t']}:{near['lamps_t']}:bone:taillight_l"]
     if 'badge' in put: r+=[f"style={put['badge']}:{K['badge']}",f"tileuv={put['badge']}"]      # atlas.py's pictures

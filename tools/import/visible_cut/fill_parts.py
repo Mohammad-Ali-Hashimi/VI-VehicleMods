@@ -4,11 +4,15 @@ Some stock cars come with panels as models of their own, that the game puts on a
 Dominator has three dented versions each of its bonnet, boot, bumpers and front wings. The game hides the car's own panel (its
 bone) and draws the spare one in the bone's place, so an import came out with chrome bumpers on every other spawn (2026-12-24).
 
+Any car can also spawn with parts of the mod shop: `<car>_bonnet_01`, `_bonnet_02`, `_spoiler_01`. For a bonnet the game hides only the
+bone `bonnet_mesh` (to_donor.py puts our paint there), so that is all such a part takes over; trim and badges on `bonnet` stay.
+
 Here every such model gets the new car's own panel: the triangles on that bone, thinned to the vertices the spare one has room
 for, in the bone's frame, with the look (every attribute) of the panel's own vertices. A model that has nothing to show keeps
-one tiny triangle.
+one tiny triangle, as does one marked "empty" (a spoiler for a car that has none), and the far one of a car whose far model is
+one piece ("far_empty").
 
-parts.json, beside donor.json: [{"bone": "bonnet", "hi": "<hash>", "mid": "<hash>", "far": "<hash>"}, ...], from the archive's registry
+parts.json, beside donor.json: [{"name": "<model>", "bone": "bonnet", "hi": "<hash>", "mid": "<hash>", "far": "<hash>"}, ...], from the archive's registry
 (CVehicleModResourceData, by name) and donor.json's "hinges" for lids that were moved.
 <stock exports>/hash_<hash>.fragment/ holds each spare panel's export (gltf and bin, every level)."""
 import json
@@ -32,6 +36,7 @@ FILL = .93      # of the spare panel's vertices: the archive's own order of them
 
 PAINT = "hash_791610A0630895EB"      # the first texture of the paint slot, the same on every car
 
+COARSE = .006      # metres: paint that would get coarser than this in its own slots takes the trim's as well
 ROUGH = .02       # metres: a coarser panel than this is simplified by a grid
 
 
@@ -229,7 +234,7 @@ def in_order(t, n):
 
 def fill(car, meshes, spare, bones, at, to):
     """one level of a spare panel, from these meshes of the car to those of the panel"""
-    got, prims = panel(car, meshes, bones), [p for m in to for p in spare.g["meshes"][m]["primitives"]]
+    got, prims = panel(car, meshes, bones) if bones else {}, [p for m in to for p in spare.g["meshes"][m]["primitives"]]
     # Paint and trim are one shader with two textures, and the car's finishes lie on a spot that is plain in both, so they share
     # the slots. What has a shader of its own that the spare panel lacks (the lens of a lamp on a boot lid) is left out.
     give, said = {}, []
@@ -240,12 +245,20 @@ def fill(car, meshes, spare, bones, at, to):
         piles = [(Thinner(v), 1 if k[1] == PAINT else 2) for k, v in sorted(got.items(), key=lambda x: x[0][1] != PAINT) if k[0] == shader]
         if not piles or max(r[0] for r in room) < 40:
             continue
-        errors, low, high = np.geomspace(.0003, .4, 60), 0, 59
-        fits = lambda k: share([p.at(errors[k] * f) for p, f in piles], room)
-        while low < high:       # the smallest error that fits
-            k = (low + high) // 2
-            low, high = (low, k) if fits(k) is not None else (k + 1, high)
-        dealt = fits(low) or {}
+        errors = np.geomspace(.0003, .4, 60)
+
+        def best(room):
+            low, high = 0, 59
+            fits = lambda k: share([p.at(errors[k] * f) for p, f in piles], room)
+            while low < high:       # the smallest error that fits
+                k = (low + high) // 2
+                low, high = (low, k) if fits(k) is not None else (k + 1, high)
+            return low, fits(low) or {}
+        low, dealt = best(room)
+        if {k[1] for k in got if k[0] == shader} == {PAINT}:       # paint alone keeps to the paint's own slots: trim is less glossy
+            own = [r if spare.look(p)[1] == PAINT else (0, 0) for p, r in zip(slots, room)]
+            if max(r[0] for r in own) >= 40 and errors[(alone := best(own))[0]] < COARSE:
+                low, dealt = alone
         give.update({id(slots[k]): x for k, x in dealt.items()})
         said.append(f"{sum(len(p.tris['POSITION']) for p, _ in piles)} triangles in {sum(len(x[1]) for x in dealt.values())}, {1000 * errors[low]:.1f} mm")
     for p in prims:
@@ -274,6 +287,12 @@ def fill(car, meshes, spare, bones, at, to):
     return ", ".join(said) or "nothing"
 
 
+def moved(J, bone):
+    """how far build_cars.py moves a lid's hinge: donor.json has it along the car, or as [along, up]"""
+    d = J.get("hinges", {}).get(bone, 0)
+    return np.array([0, *d] if isinstance(d, list) else [0, d, 0], float)
+
+
 def main():
     out, stock, to = sys.argv[1:4]
     J, parts = donor.J, json.load(open(donor.path("parts.json")))
@@ -281,7 +300,7 @@ def main():
     cars["hi"].seen, cars["mid"].seen = seen(cars["hi"], (0, 1, 2)), {**seen(cars["mid"], (0, 1, 2)), **seen(cars["mid"], (3, 4, 5))}
     inverse = cars["hi"].read(cars["hi"].g["skins"][0]["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
     place = {n: np.linalg.inv(m)[:3, 3] for n, m in zip(cars["hi"].joints, inverse.astype(float))}
-    jobs = [(part, w, place[part["bone"]] + [0, J.get("hinges", {}).get(part["bone"], 0), 0], stock, to) for part in parts for w in ("hi", "mid", "far")]
+    jobs = [(part, w, place[part["bone"]] + moved(J, part["bone"]), stock, to) for part in parts for w in ("hi", "mid", "far")]
     with multiprocessing.get_context("fork").Pool(initializer=CARS.update, initargs=(cars,)) as pool:
         for line in pool.imap(one, jobs):
             print(line, flush=True)
@@ -296,9 +315,12 @@ def one(job):
     spare = Model(os.path.join(stock, name))
     # the far panel comes from the mid model's coarse level: the far car is one piece
     levels = [((3, 4, 5), (0,))] if w == "far" else [((0, 1, 2), (0,)), ((3, 4, 5), (1,))][:len(spare.g["meshes"])]
-    said = [fill(CARS["hi" if w == "hi" else "mid"], a, spare, {part["bone"], part["bone"] + "_mesh"}, at, b) for a, b in levels]
+    car, bone = CARS["hi" if w == "hi" else "mid"], part["bone"]
+    hidden = f"{bone}_mesh" if bone == "bonnet" and "_dmg_mod_" not in part["name"] else None      # what the game hides for it
+    bones = set() if part.get("empty") or w == "far" and part.get("far_empty") else {hidden} if hidden else {bone, bone + "_mesh"}
+    said = [fill(car, a, spare, bones, at, b) for a, b in levels]
     spare.save(os.path.join(to, name))
-    return f"{part['bone']} {w} | " + " | ".join(said)
+    return f"{part['name']} {w} | " + " | ".join(said)
 
 
 if __name__ == "__main__":

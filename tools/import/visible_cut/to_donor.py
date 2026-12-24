@@ -1,4 +1,6 @@
 """Move finished groups from the frame the cut is made in to the donor's own: scale and offset from donor.json, bones renamed.
+A bonnet's paint goes to the bone `bonnet_mesh`, as on stock cars: with a mod-shop bonnet fitted (some spawn with one) the game hides that bone and
+draws the shop's part. On `bonnet` itself ours stayed and showed through the other (M340i and M4, 2026-12-24). See fill_parts.py.
 Once per folder. Usage: DONOR=<folder> to_donor.py <groups dir> ..."""
 import sys,os,json,numpy as np,donor
 J=donor.J; k,a,b=J['scale'],np.array(J['from']),np.array(J['to']); f=lambda p:(np.asarray(p,float)-a)*k+b
@@ -17,7 +19,7 @@ for d in sys.argv[1:]:
         if not n.endswith('.npz'): continue
         z=dict(np.load(f'{d}/{n}')); z['pos']=warp(f(z['pos']),np.array([str(x).partition('@b.')[2] for x in z['tags']])[z['tag']]).astype(np.float32); t=[]
         for x in z['tags']:
-            m,_,bone=str(x).partition('@b.'); t.append(f"{m}@b.{J.get('rename',{}).get(bone,bone)}" if bone else m)
+            m,_,bone=str(x).partition('@b.'); bone='bonnet_mesh' if (m,bone)==('paint','bonnet') else bone; t.append(f"{m}@b.{J.get('rename',{}).get(bone,bone)}" if bone else m)
         z['tags']=np.array(t); np.savez(f'{d}/{n}',**z)
     p=f'{d}/anchors.json'
     if os.path.exists(p):

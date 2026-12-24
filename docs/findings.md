@@ -1627,4 +1627,26 @@ builds but for the M4's tail lamp glass and the M5's plate, 1.8 cm lower. **Not 
 Textures nobody else uses: Jugular 405, 69, 186; Montagne 701, 276; V-STR 649, 433; FR36 666, 127. The Drafter has none.
 
 Builds: `full5_m340i`, `full5_coupes` (M8 and M4), `full5_toyota`, `full5_sedan` (M5; the Intruder is stock) with the texture pack `bmw_textures2`. `check_build.py` finds no problems.
-**Not tested in game yet.**
+Tested in game, see the next section.
+
+## 2026-12-24, 7 AM: the `full5_*` builds in game, and `full6_*`
+
+Good in game: glass (side windows too) breaks like stock, doors stay aligned, big crashes, bullets, the driver, boot and first-person view of the M340i, mod-shop wheels, the M4's spawn, the
+changed texture pack. So `glass_layers.py`, the donor's own hulls and `fit_places.py` are right. The faults, and what the files showed:
+
+- **M340i looked like two cars in one, M4 had two fronts on top of each other.** Any car can spawn with parts of the mod shop: `<car>_bonnet_01`, `_bonnet_02`, `_spoiler_01`. For a bonnet the
+  game hides only the bone `bonnet_mesh`. All five donors have their bonnet's paint there, at every level; ours was on `bonnet`, so the donor's bonnet came on top of ours. Our paint is on
+  `bonnet_mesh` now (`to_donor.py`), the mod bonnets carry our own bonnet (`fill_parts.py`) and the spoilers are empty.
+- **M340i's panels in different shades**: to save room, part of its paint had been put in the trim slots (`paint_share`). All paint is in the paint slots again.
+- **Turn signals glaring at night** (M8, M340i): every stock corona lies at its lamp's surface, behind the lamp's own glass; ours hung 3 cm in front. `glow_out` sets that.
+- **Turn signals not to be seen by day** (M5, M340i): coronas hardly show in sunlight, the size of the lit surface does. The M5's rear strip had 16 cm2, the V-STR's has 197. `lamp_shape.py` makes the
+  M5's larger, rear 38 cm2 and front about 60; `lamp_uv` gives both cars' signals the stock lamp's place in the lamp texture. Texture 597 holds only dirt and scratches, not brightness.
+- **M4's front bumper came off at curbs**: the Drafter's splitter has a hit shape of its own, 11 cm off the ground where the others' lowest is at 12 to 15. The M4 has nothing there. It sits 5 cm higher now
+  (`raise`), collision and damage lattice together.
+- **Land Cruiser without an emblem**: black on black in the download. Ring and strokes are chrome now, in front and on the hatch.
+- Found while looking the cars over: the M4's silencer showed as silver spikes from behind (only its visible triangles are kept); black now. More of the Land Cruiser's bumper has a second side.
+
+Compared with `full5_*`, near models: hit shapes are the same but for the Drafter's splitter, lamps the same but for the M5's turn signals.
+Known limits: a few one-sided pieces are left in the Land Cruiser's grille ends and sills.
+
+Builds: `full6_m340i`, `full6_coupes` (M8 and M4), `full6_toyota`, `full6_sedan` (M5), texture pack `bmw_textures2` as before. `check_build.py` finds no problems. **Not tested in game yet.**

@@ -10,6 +10,7 @@ finds a car's cells from one model and so can't do it: a panel alone has too few
 car and all its panels are asked together. The few vertices that lie beyond a cell are left out of the sum, step by step.
 With --check nothing is written, and vertices that would dent like another place count as a problem."""
 import collections
+import re
 import sys
 from pathlib import Path
 
@@ -70,7 +71,8 @@ def main():
     for raw in sorted(Path(folder).glob("*.fragment")):
         panel = vehfmt.load(str(raw))
         root = next(b.name for b in panel.bones if b.parent < 0)
-        name = root.split("_dmg_mod_")[-1].rsplit("_", 1)[0]
+        name = re.sub(r"_\d+$", "", root.split("_dmg_mod_")[-1])
+        name = name if name in place else name.split("_")[-1]       # <car>_bonnet_01
         if name in place:
             cars.append((panel, place[name]))
     corners = corners_of(cars)

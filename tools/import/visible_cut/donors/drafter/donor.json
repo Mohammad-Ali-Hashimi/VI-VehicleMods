@@ -694,5 +694,8 @@
    "lens": 384,
    "glass": 432
   }
+ },
+ "raise": {
+  "splitter_f": 0.05
  }
 }

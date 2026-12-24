@@ -70,6 +70,8 @@ def carried_parts(J, places, stock):
         carry("hinge", n, f"-,~{d},-" if not isinstance(d, list) else f"-,~{d[0]},~{d[1]}")
     for n, d in J.get("track", {}).items():         # the wheels further out, for a wider body
         carry("part", n, f"~{d},-,-")
+    for n, d in J.get("raise", {}).items():         # a hit shape of a part this car lacks, further off the ground: the Drafter's splitter
+        carry("part", n, f"-,-,~{d}")               # hangs 11 cm above it and, unseen on the M4, tore the front bumper off at every curb
     left = {n: p for n, p in places.items() if n not in bones and not n.startswith("wheel_")}
     return parts, bones, left
 
@@ -160,7 +162,10 @@ def main():
             run([cli, "rpf9", "export", built, "--out", raw, "--kind", "fragment", "--under", f"{name}/{part}", "--exe", exe], log, VIMOD_EVERY_LOD="1", VIMOD_RAW="1")
             return os.path.join(raw, name, part)
         old = os.path.join(car["stock_parts"], part)
-        bone = next(p["bone"] for p in listed if part[5:21] in (p["hi"], p["mid"], p["far"]))
+        spare = next(p for p in listed if part[5:21] in (p["hi"], p["mid"], p["far"]))
+        if spare.get("empty"):      # one millimetre of triangle needs no cells
+            return part, 0, "no problems found"
+        bone = spare["bone"]
         cells = [sys.executable, os.path.join(HERE, "part_cells.py"), built, start_of(part)]
         rest = [bone, old, car["stock"]["hi"], car["stock_parts"]]
         r, c = run([*cells, export(), *rest], log), run([*cells, export(), *rest, "--check"], log)

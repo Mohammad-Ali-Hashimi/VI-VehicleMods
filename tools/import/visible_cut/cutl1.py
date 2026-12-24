@@ -20,6 +20,7 @@ o='g_l1'; os.makedirs(o,exist_ok=True); [os.remove(f'{o}/{f}') for f in os.listd
 if os.path.exists('g_mid/badge.npz'): shutil.copy('g_mid/badge.npz',o)   # small enough as it is, and it has to keep its UVs
 k=float(os.environ.get('K','.97'))
 for n,(vc_,tc_) in CAP.items():
+    if not os.path.exists(f'g_mid/{n}.npz'): continue      # a slot the cut leaves empty
     z=np.load(f'g_mid/{n}.npz'); P,N,T,tg=z['pos'].astype(float),z['nrm'].astype(float),z['idx'].astype(int),z['tag']; ft=tg[T[:,0]]; lo,hi,best=.0005,.6,None
     kk=json.load(open('l1k.json')).get(n,k) if os.path.exists('l1k.json') else donor.J.get('l1_fill',{}).get(n,k)      # LEDs told apart later need room for their seams
     for it in range(16):

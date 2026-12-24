@@ -4,7 +4,8 @@ Usage: DONOR=<folder> donor_glows.py <stock registry xml> <out.json>
 The registry gives each lamp bone a run of glows (coronaLUT: bone hash, count << 16 | first), and each glow the section of the
 lamp it belongs to. With donor.json "glow_spacing" (metres, what the donor's own keep) a section's glows are spread over it and never lie
 closer; what is left over goes to "glow_rest", a closed place inside the car. A glow goes just outside its section; lamps this car lacks go where donor.json "glows" says (the donor's
-frame), and the rest stay."""
+frame), and the rest stay. "glow_out": {"<bone>": metres} moves a lamp's glows: a stock lamp's lie at its surface, behind its glass (measured on five
+cars). A lamp with a single glow (a bulb) that hangs 3 cm in front dazzles at night (M8, M340i, 2026-12-24): -0.003 puts it where stock has it."""
 import sys,json,re,os,numpy as np,donor
 def joaat(t):
     h=0
@@ -20,8 +21,9 @@ M=np.load('g_mid/lamps.npz')['pos'] if os.path.exists('g_mid/lamps.npz') else Z[
 def outside(n,p):
     """A glow stands 3 cm outside its section's middle. A section's middle can lie in the open (an L or a ring): then on its nearest part, one
     the mid model has too"""
-    v=Z['pos'][on==n]; v=v[[np.linalg.norm(M-x,axis=1).min()<.02 for x in v]] if len(v) else v; o=np.array([0,.03 if p[1]>0 else -.03,0])
-    if len(v) and np.linalg.norm(v-p-o,axis=1).min()>.03: p=v[np.linalg.norm(v-p,axis=1).argmin()]+o/2-o
+    v=Z['pos'][on==n]; v=v[[np.linalg.norm(M-x,axis=1).min()<.02 for x in v]] if len(v) else v; w=J.get('glow_out',{}).get(n,.03); o=np.array([0,w if p[1]>0 else -w,0])
+    if len(v) and w<.03: p=v[np.linalg.norm(v-p,axis=1).argmin()]
+    elif len(v) and np.linalg.norm(v-p-o,axis=1).min()>.03: p=v[np.linalg.norm(v-p,axis=1).argmin()]+o/2-o
     return p+o
 GAP=J.get('glow_spacing')
 def spread(n,at):
@@ -42,7 +44,7 @@ for h,v in lut:
         if n in J['glows']: new[i]=J['glows'][n]; how='set'
         elif n in S:
             at=min(S[n],key=lambda s:abs(float(s)-c[i][3])); u=used.setdefault(at,spread(n,at) if GAP else None)
-            if u is not None: p=u.pop(0)+np.array([0,.03 if c[i][1]>0 else -.03,0]) if u else np.array(J['glow_rest']); rest+=not u; new[i]=[round(float(q),4) for q in p]; how='over its lamp'; continue
+            if u is not None: p=u.pop(0)+np.array([0,1. if c[i][1]>0 else -1.,0])*J.get('glow_out',{}).get(n,.03) if u else np.array(J['glow_rest']); rest+=not u; new[i]=[round(float(q),4) for q in p]; how='over its lamp'; continue
             p=(np.array(S[n][at])-a)*k+b; new[i]=[round(float(q),4) for q in outside(n,p)]; how='on its lamp'
     print(f'{n:22s} {count:3d} from {first:3d}: {how}'+(f', {rest} put away' if rest else ''))
 json.dump(new,open(sys.argv[2],'w'))

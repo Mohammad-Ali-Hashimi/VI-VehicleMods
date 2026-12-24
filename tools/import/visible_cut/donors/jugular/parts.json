@@ -1,0 +1,26 @@
+[
+ {
+  "name": "jugular_bonnet_01",
+  "bone": "bonnet",
+  "hi": "affa559fd2a953d8",
+  "mid": "ffb20c6b58c16e93",
+  "far": "d44bbaa4f1f04521",
+  "far_empty": true
+ },
+ {
+  "name": "jugular_bonnet_02",
+  "bone": "bonnet",
+  "hi": "c6b6cb6a1b483361",
+  "mid": "66c47ae5aa82738b",
+  "far": "4eb8df72c384ad07",
+  "far_empty": true
+ },
+ {
+  "name": "jugular_spoiler_01",
+  "bone": "boot",
+  "hi": "d1b4cf358a2ad4b2",
+  "mid": "e74559984a14e1c7",
+  "far": "9e0f20135872dc74",
+  "empty": true
+ }
+]

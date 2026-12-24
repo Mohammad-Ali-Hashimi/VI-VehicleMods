@@ -19,6 +19,10 @@ inter&=~has(tx,['frame','fram692e']); keep&=~((BN=='bodyshell')&has(tx,['frame',
 grp[inter]='int'; fin[inter]='int'; m=inter&~isdoor&~lid; bone[m]='Interior'; bone[sw]='steeringwheel'; keep&=~(sw&glass)
 grp[paint]='paint'; fin[paint]='paint'
 fin[has(tx,['bodchrom'])]='chrome'; fin[(tx=='fronchromfar')&~em&~inter]='chrome'
+# the emblem in the grille: black on a black disc in the download, so in game there was none to be seen. PR 21 and 34 are the fields between its strokes
+if not far:
+    e_=((P[T][:,:,0]+.0395)/.099)**2+((P[T][:,:,2]-.0385)/.0635)**2; q=np.isin(PR,(35,38))&(e_.max(1)<1)&(P[T][:,:,1].min(1)>2.2); fin[q]='chrome'; print('emblem',int(q.sum()))
+    q=lid&(PR==39)&(P[T][:,:,2].min(1)>.2); fin[q]='chrome'; print('emblem on the hatch',int(q.sum()))      # chrome like the lettering under it and the one in front
 # ---- lamps
 def lamp(q,f,b): grp[q]='lamps'; fin[q]=f; bone[q]=b[q] if isinstance(b,np.ndarray) else b
 fin[em]='chrome'; DRL_TOP=.50
