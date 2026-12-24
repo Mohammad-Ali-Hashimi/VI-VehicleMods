@@ -12,6 +12,8 @@ anchors.json; its numbers sit in visible_cut/donors/<car>/ (donor.json, places.j
    "cars": [{"donor": "intruder", "from": "<that car's out/>", "registry": "<stock registry>.xml",
              "stock": {"hi": "<raw export of the stock model>", "mid": "...", "far": "..."}}]}
 
+  "dent_moved": true   parts whose hinge moves (donor.json "hinges") keep the damage cells, so that they dent; a trial, see fix_cells.py
+
 The build is <work>/out/<archive>.rpf; a line per finding is printed, and the steps' own output is in <work>/<car>_<model>.log."""
 import concurrent.futures
 import json
@@ -39,6 +41,7 @@ def main():
     built = os.path.join(work, "out", name)
     src = os.path.join(work, "from", name)
     os.makedirs(src, exist_ok=True)
+    dent = ["--dent-moved"] if spec.get("dent_moved") else []
     cars = []
     for car in spec["cars"]:
         d = os.path.join(HERE, "visible_cut", "donors", car["donor"])
@@ -70,7 +73,7 @@ def main():
         log = open(os.path.join(work, f"{car['donor']}_{which}.log"), "w")
         places = os.path.join(car["dir"], "places.json")
         wheel = ",".join(f"{v:.3f}" for v in json.load(open(places))["steeringwheel"])
-        moved = [f"{n}=-,~{d},-" for n, d in J.get("hinges", {}).items()]      # these turn at the new edge and don't dent
+        moved = [f"{n}=-,~{d},-" for n, d in J.get("hinges", {}).items()]      # these turn at the new edge
         raw = os.path.join(work, "x", f"{car['donor']}_{which}")
 
         def export():
@@ -86,9 +89,9 @@ def main():
         step("place_bones.py", built, start, export(), places)
         step("rig_table.py", built, start, export())
         step("wheel_tangents.py", built, start, export())
-        step("fix_cells.py", built, start, export(), stockdir, near)
+        step("fix_cells.py", built, start, export(), stockdir, near, *dent)
         r = step("check_build.py", export(), stockdir, "--rt", "newkey", "--cells", near,
-                 "--glows", os.path.join(car["dir"], "glows.json"))
+                 "--glows", os.path.join(car["dir"], "glows.json"), *dent)
         return f"=== {car['donor']} {which} (row at {start})\n" + (r.stdout + r.stderr)[-2500:]
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as pool:

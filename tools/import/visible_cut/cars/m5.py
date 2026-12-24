@@ -1,9 +1,10 @@
 """BMW M5 (F90, 2021, with arch_1a (cabin, floor, engine bay, tail lamp glass), arch_1b, chassis and grill_1 merged in): which part of the car is what (see
-README.md, "Another car"). vis.py with PLATES=extra_1,extra_2,extra_6. The donor (V-STR) has no lamp on its boot lid that could
-move with it, so the lid's inner lamps are red glass without a light; the ones on the wings glow."""
+README.md, "Another car"). vis.py with PLATES=extra_1,extra_2,extra_6. The donor (V-STR) has no tail lamp on
+its boot lid, only the two plate lights. The lid's inner lamps hang on those (donor.json "lamps"): they open with the lid and light at night, not for braking."""
 cs=P[T].mean(1); lum=C.mean(1); ax=np.abs(cs[:,0]); has=np.isin      # cs: middles in the source car's own frame, in metres
 paint=sh=='E029BF8E'; glass=sh=='7C98D207'; em=sh=='E515A6E7'; decal=sh=='FFE6FBEA'
-drop=decal|np.char.startswith(BN,'hub_')|has(BN,['extra_1','extra_2','extra_6'])|has(tx,['bw03r','plastic_detail','enginea_diff','amg_c','details_d','glasscolorful'])|has(BN,['1'])|has(tx,['2021m5_sign','amg_inflight','int_glow','bmw_m5_18_symbols_opac','ANJIAN','amg_hud2'])
+drop=decal|np.char.startswith(BN,'hub_')|has(BN,['extra_1','extra_2','extra_6'])|has(tx,['bw03r','plastic_detail','enginea_diff','amg_c','details_d','glasscolorful'])|has(BN,['1'])|(sh=='2A92AEE4')&np.char.startswith(BN,'wind')|has(tx,['2021m5_sign','amg_inflight','int_glow','bmw_m5_18_symbols_opac','ANJIAN','amg_hud2'])
+# (2A92AEE4 on a window is the download's tint film, a solid black sheet behind the rear panes)
 keep=seen&~drop&(area>1e-9)
 side=np.where(cs[:,0]<0,'l','r').astype(object); n=len(T)
 grp=np.full(n,'trim',object); fin=np.full(n,'black',object); bone=np.full(n,'bodyshell',object)
@@ -25,7 +26,7 @@ lamp(em&(tx=='lightsDD')&np.char.startswith(BN,'headlight'),'lamp','headlight_'+
 lamp(em&has(BN,['led_f','led_r']),'lampdrl','drlight_'+side+'f'); lamp(BN=='misc_d63','lampturn','indicator_'+side+'f')
 r=em&(tx=='stop')&~lid&has(BN,['brakelight_l','brakelight_r']); lamp(r&(cs[:,2]>=.262),'lampstop','brakelight_'+side); lamp(r&(cs[:,2]<.262),'lamptail','taillight_'+side)
 lamp(em&np.char.startswith(BN,'indicator_'),'lampblink','indicator_'+side+'r'); lamp(em&(BN=='brakelight_m'),'lampmid','brakelight_m')
-q=em&has(BN,['taillight_l','taillight_r','reversinglight_l','reversinglight_r']); bone[q]='boot'; fin[q]='chrome'
+q=em&has(BN,['taillight_l','taillight_r','reversinglight_l','reversinglight_r']); bone[q]='boot'; fin[q]='chrome'; lamp(q&(tx=='stop'),'lamplid','boot')
 # ---- glass
 grp[glass]='glass'; fin[glass]='glass'
 for w_ in('windscreen','windscreen_r','window_lf','window_rf','window_lr','window_rr'): bone[glass&(BN==w_)]=w_

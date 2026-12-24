@@ -22,7 +22,9 @@ So, at every level of detail:
 - a slot with the bone form only in stock (lamps, their glass, windows), and a bone whose stock vertices have the
   bone form or that has none in the donor (wheels): bone form;
 - a part whose hinge is not where the donor's is: bone form. It turns about its own hinge and stays shut on a dented
-  car, but does not dent itself. Run move_hinges.py first;
+  car, but does not dent itself. Run move_hinges.py first. With --dent-moved it stays in its part's cells: the
+  M340i v8 jumped while the rig (rig_table.py) still had the hinge at the donor's place, which is the only copy of
+  it left that had not moved, so with the rig in step the jump may be gone. Not proven on the console;
 - a slot left with one tiny triangle: bone form, or its three corners end up in three places;
 - everything else: its own place in the cells of its part, or for the body in the grid. Beyond the outermost cell it
   gets that cell's edge.
@@ -30,7 +32,7 @@ So, at every level of detail:
 (Single body vertices in bone form tear a crashed car into shards, 2026-12-17: a part is in one form as a whole.)
 
     python tools/import/fix_cells.py <archive> <row start> <raw export of the built car>
-        <raw export of the stock donor> [<raw export with the cells>]
+        <raw export of the stock donor> [<raw export with the cells>] [--dent-moved]
 All levels of detail share one numbering, but a coarse one has too few vertices to solve every cell for: give the
 stock near model (the .fragment with the most vertices) as the last argument there.
 The vertices are read from the archive as it is; the export only gives their places in it."""
@@ -249,6 +251,9 @@ def wanted_form(name, count, free, tied, cells, moved, part_of=part):
 
 
 def main():
+    dent = "--dent-moved" in sys.argv
+    if dent:
+        sys.argv.remove("--dent-moved")
     archive, start, built_raw, donor_raw = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
     built, donor = vehfmt.Car(built_raw, archive, start), vehfmt.load(donor_raw)
     near = vehfmt.load(sys.argv[5]) if len(sys.argv) > 5 else donor
@@ -258,7 +263,9 @@ def main():
     cells = cells_of(corners, owners, part_of)
     tied, free, moved = tied_bones(donor), cell_free(donor), moved_parts(built, donor)
     for n, d in sorted(moved.items()):
-        print(f"{n}: hinge {100 * d:.1f} cm from the donor's, so the part does not dent")
+        print(f"{n}: hinge {100 * d:.1f} cm from the donor's, " + ("in cells all the same" if dent else "so the part does not dent"))
+    if dent:
+        moved = {}
     phys = start + 0x10 + len(built.v)
     total, far = collections.Counter(), {}
     with open(archive, "r+b") as f:

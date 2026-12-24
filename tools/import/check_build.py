@@ -22,6 +22,7 @@ Raw exports: `VIMOD_RAW=1 openrage-cli rpf9 export ...` (our patch 0003). Exits 
 - buffers: vertex or index data past the section's end, or over another buffer;
 - damage lanes: a vertex that would leave its part on a dented car or dent like
   another place, and a part that jumps at the first bump because its hinge moved (fix_cells.py);
+  --dent-moved lets such parts keep their cells: the trial builds of build_cars.py "dent_moved";
 - wheels on the right that face right (the game turns them itself), as a whole or in some of their triangles, and wheels
   whose second tangents do not run round the axle, so they flash as they turn (wheel_tangents.py);
 - bones: the second table of places (skeleton +0x38) differs from the bones' own (move_hinges.py), or a part
@@ -234,13 +235,15 @@ def materials(g):
     return None if c is None or g.count < 10 else c[:, 3]
 
 
-def lane_problems(stock, built, changed, near):
+def lane_problems(stock, built, changed, near, dent_moved=False):
     """What a dented car would do that a whole one doesn't (fix_cells.py)."""
     corners = fix_cells.lattice(near)
     owners = fix_cells.cell_owners(near)
     part_of = fix_cells.cell_part(near, owners)
     cells = fix_cells.cells_of(corners, owners, part_of)
     tied, free, moved = fix_cells.tied_bones(stock), fix_cells.cell_free(stock), fix_cells.moved_parts(built, stock)
+    if dent_moved:
+        moved = {}
     bad, jumps = [], {}
     for m in built.models:
         for g in m.geometries:
@@ -458,7 +461,7 @@ def look_problems(stock, built, glows=None):
     return bad, []
 
 
-def compare(stock, built, rt="off", glows=None, near=None):
+def compare(stock, built, rt="off", glows=None, near=None, dent_moved=False):
     """(problems, notes) of the built car."""
     bad, notes = [], []
     old = {(m.level, m.index): m for m in stock.models}
@@ -489,7 +492,7 @@ def compare(stock, built, rt="off", glows=None, near=None):
         bad.append("nothing differs from the donor: openrage did not take the model back (see its 'not taken back' lines)")
     if rt == "off" and changed and traced:
         bad.append(f"{len(traced)} models are still handed to the ray tracer")
-    bad += wheel_problems(built) + lane_problems(stock, built, rebuilt, near or stock) + bone_problems(stock, built)
+    bad += wheel_problems(built) + lane_problems(stock, built, rebuilt, near or stock, dent_moved) + bone_problems(stock, built)
     wrong, said = look_problems(stock, built, glows)
     bad += wrong
     notes += said
@@ -510,6 +513,9 @@ def main():
         i = args.index("--rt")
         rt = args[i + 1]
         del args[i:i + 2]
+    dent_moved = "--dent-moved" in args
+    if dent_moved:
+        args.remove("--dent-moved")
     near = None
     if "--cells" in args:
         i = args.index("--cells")
@@ -522,7 +528,7 @@ def main():
         del args[i:i + 2]
     if len(args) != 2 or rt not in ("off", "newkey", "keep"):
         sys.exit(__doc__)
-    bad, notes = compare(vehfmt.load(args[1]), vehfmt.load(args[0]), rt, glows, near)
+    bad, notes = compare(vehfmt.load(args[1]), vehfmt.load(args[0]), rt, glows, near, dent_moved)
     for n in notes:
         print(f"check: {n}")
     for b in bad[:40]:

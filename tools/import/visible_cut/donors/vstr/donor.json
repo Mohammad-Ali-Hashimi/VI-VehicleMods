@@ -65,7 +65,25 @@
   "lip": {
    "f": 0.16,
    "r": 0.15
-  }
+  },
+  "cover": [
+   [
+    0,
+    0.124
+   ],
+   [
+    0.06,
+    0.124
+   ],
+   [
+    0.085,
+    0.1355
+   ],
+   [
+    0.255,
+    0.1355
+   ]
+  ]
  },
  "l1": {
   "paint": [
@@ -218,6 +236,25 @@
    "from": "lamprev@reversinglight_{s}",
    "to": "leda@reversinglight_{s}",
    "sections": 1
+  },
+  {
+   "from": "lamplid@boot",
+   "to": "ledb@platelight",
+   "when": [
+    [
+     "x",
+     "<",
+     0
+    ]
+   ],
+   "sections": 1,
+   "glow": false
+  },
+  {
+   "from": "lamplid@boot",
+   "to": "ledb@platelight1",
+   "sections": 1,
+   "glow": false
   }
  ],
  "glows": {},
