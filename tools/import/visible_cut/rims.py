@@ -20,7 +20,7 @@ Depths are metres outwards from the wheel bone in the donor's frame. Radii are f
   hub      how much further out the spokes come at the hub (nothing from radius .13 on)
   cover    [[radius, depth], ...], outside the donor's own wheel
   disc     [inner, outer] radius of the brake disc
-  caliper  how far the caliper's face stays behind the tyre's side
+  caliper  how far the caliper's face stays behind the tyre's side; it always stays behind the spokes
 All four wheels face left (-x) in the file: the game turns the right ones round. The caliper keeps its own side."""
 import json
 import os
@@ -203,12 +203,19 @@ def build(mesh, size, simplify, axle, shape=None, unit=1.0, caliper=None, side="
     floor = [[0, d + bell], [a * .98, d + bell], [a, d], [b, d]] + [c for c in cover if c[0] > b + .001]
     shift = lip - .008 / unit + rim_at
     move = forward(mesh, shift, hub, big, floor)
+    turning = []
     for p, nr, t, mat in mesh:
-        out += spokes(p, nr, t, mat, shift, move, floor, simplify)
+        turning += spokes(p, nr, t, mat, shift, move, floor, simplify)
+    out += turning
     if caliper is not None and len(caliper[2]):
         c, m, k = caliper
         c, g = c.copy(), 1 if side == "r" else -1
-        face = max(lip - max(s["caliper"] / unit, .3 * room), d + .008 / unit)
+        face = lip - max(s["caliper"] / unit, .3 * room)
+        # and behind the spokes: they turn, it does not
+        q = np.concatenate([np.c_[np.hypot(x[0][:, 1], x[0][:, 2]), -x[0][:, 0]] for x in turning])
+        near = np.hypot(c[:, 1], c[:, 2]).min()
+        crest = [q[np.abs(q[:, 0] - r) < .01 / unit, 1].max(initial=9) for r in np.linspace(max(near, .3 * edge), .78 * edge, 8)]
+        face = max(min(face, min(crest) - .010 / unit), d + .008 / unit)
         c[:, 0] += g * face - (c[:, 0].max() if g > 0 else c[:, 0].min())
         k = k[np.abs(c[k][:, :, 0]).max(1) > at(b)]
         w, inv = np.unique(k.reshape(-1), return_inverse=True)
