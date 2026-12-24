@@ -1530,3 +1530,21 @@ Tested on the console: both cars load, drive, dent, open and lose their bumpers.
 
 Fixed in all five cars: `sedan_bmws2`, `m8_fr36_2`, `toyota_dorado2`, `m4_dominator2`, and the same names with `_pics` (texture pack `bmw_textures`, unchanged).
 `check_build.py` finds no problems in any of them. **Not tested in game yet.** The M340i's wheel bones are 4.5 cm further in, the M5's are the donor's: a comparison.
+
+## 2026-12-24: the third builds (not tested in game yet)
+
+`sedan_bmws3`, `m8_fr36_3`, `toyota_dorado3`, `m4_dominator3` and the trial `m4_dominator3_dent`. `check_build.py` finds no problems.
+
+- **The game's wheels are in `vehicles_wheels.rpf`:** 1941 drawables, 647 models at three levels, with a registry (`hash_a95e3468b8ac9fca`); names such as
+  `rim_uni_10_alloy_016`, `tyre_*`, `brakedisc_*`, `caliper_*`. Rims are shared by many cars, and which car wears which one is not in the archives we have.
+- **How far a stock rim stands out.** A rim model is .5 wide and 1 across, drawn at twice the car's `rimWidth` along the axle and `rimRadius` across, so its lip
+  is half a `rimWidth` outside the wheel bone, and spokes reach .27 to .29 of the model: up to about .13 on a rim .25 wide. `rims.py`'s default cover (.112 to .127)
+  was too low for the V-STR (.265): in a photo its thin paired spokes show through the M5's. donor.json `rims.cover` is now set for the V-STR, FR36 and Dorado.
+- **Calipers** lay in front of the M8's spokes; `rims.py` now keeps them 1 cm behind.
+- **Lid lamps of the V-STR hang on `platelight` and `platelight1`**, which are children of its boot and wear the tail lamps' material. They should light with the
+  headlights, not for braking. **not tried in game** The Dominator Classic has no lamp under its boot.
+- **Swapping lamp names cannot help:** `swap_bones.py` changed the skeleton's hash map too, and the lamps still went by their old index. Where the game keeps that index is unknown.
+- **Do parts with a moved hinge have to stay undented?** The cells' corners are stored in the car's frame. Every place that holds a hinge was searched for in the
+  fragment: bone record, local table, inverse bind, collision and the rig. On `m340i_v8`, whose doors jumped, only the rig was left at the donor's place, and
+  `rig_table.py` now moves it. `build_cars.py` `"dent_moved": true` keeps the cells on such parts; `m4_dominator3_dent` tries it. **not tried in game**
+- **Faults found in previews:** the M4's shelf below the rear window wore body paint, and the M5's rear panes had the download's solid black tint sheet behind them.

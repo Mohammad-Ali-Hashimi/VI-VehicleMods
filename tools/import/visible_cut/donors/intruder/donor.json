@@ -435,5 +435,10 @@
    "light": 1.8
   }
  ],
- "wheel_bones_note": "4.5 cm further in than the donor's, which makes room for a deeper wheel; donor_places.py moves the bones there"
+ "wheel_bones_note": "4.5 cm further in than the donor's, which makes room for a deeper wheel; donor_places.py moves the bones there",
+ "avoid_order": {
+  "mid trimdoor": [
+   "rnd12"
+  ]
+ }
 }
