@@ -57,12 +57,11 @@ Learned on the way:
 
 - **The game turns the right wheels half way round**, so all four face left (-x) in the file and sit alike about
   their bones. Mirrored ones show their backs and stick out.
-- **Our wheel lies over the donor's.** The game goes on drawing the donor's wheel at the wheel bone, so `rims.py` builds a whole one around it:
-  tyre with lettering (`lettering.json`) and tread, deep barrel, drilled disc, bell and caliper. `"rims"` in `donor.json` says how far out of the
-  bone the lip stands (front, rear); the room to the fender limits it. Where that is too little, `"wheel_bones"` moves the bones inwards
-  (Intruder: 4.5 cm); whether the game's own wheel follows is **not tested**.
-- **Seats and wheels stand in the archive twice.** The far fragment has a second table of rest places, and the driver sits by that one.
-  `rig_table.py` writes the moved bones there too; `check_build.py` compares both.
+- **The wheels are the donor's.** The game draws rim, tyre, disc and caliper itself at the wheel bones, and a mod shop can change them. `"stock_wheels": true` in `donor.json`
+  leaves ours out of the near and mid model; the far model has to have wheels, and gets plain ones. `"track"` takes the suspension bones out to the arches of a wider car.
+  (`rims.py` builds whole wheels over the donor's when `stock_wheels` is not set. In game they looked worse than the donor's.)
+- **A part rests in several places of the archive**, the damage lattice and the collision among them. `carry_parts.py` moves them all; with only one of the two moved the game puts the
+  part off by the difference. `check_build.py` compares them.
 - **Behind the bumpers** `backing()` puts a curved inner wall, a crash beam and radiator fins, kept inside the painted sides and behind the lid.
 - **Orders that lose their cone.** `reord.py` tries an order again with positions moved by 0.1 mm. If `check_build.py` still reports a meshlet
   without a normal cone, name the order in `"avoid_order"`.
@@ -89,9 +88,9 @@ first), and the scripts read it when `DONOR` names it: `donor.json` (archive mod
 2. `donor_lamps.py` puts the lamps on the donor's bones, `to_donor.py` scales and moves the groups into the donor's frame,
    `donor_glows.py` works out the glow points from the stock registry, `reord.py` checks the room.
 3. `transplant_donor.py <stock near> <stock mid, every level> <stock far>` in place of `transplant.sh`; import as above.
-4. `finish_car.py`, `move_hinges.py` (steering wheel only), `place_bones.py`, `wheel_tangents.py` (far model too),
-   `fix_cells.py`, `check_build.py`; no `swap_bones.py`, because the lamps are on the donor's own lamp bones already.
-   Then `registry_patch.py --glows`, and `rpf9 verify-patch`.
+4. `../build_cars.py <spec.json>` does the rest: import, `carry_parts.py` (seats, steering, hinges, track), `finish_car.py`, `place_bones.py`,
+   `wheel_tangents.py`, `fix_cells.py`, `fit_glass_windows.py`, `check_build.py`, `registry_patch.py --glows` and `rpf9 verify-patch`. No `swap_bones.py`, because the
+   lamps are on the donor's own lamp bones already. `"fixed_glass": true` in the spec puts the windows on the body, unbreakable, should broken glass look wrong.
 5. `import_car.py install` finds the archive through `profiles/<car>.json` and the car's `donor.txt`.
 
 **A lamp made of LEDs** lights section by section: TEXCOORD_3.u is (k+.5)/N, and the registry's glow points carry the same
@@ -133,6 +132,9 @@ the triangles as arrays (`T`, `cs` their middles in metres, `BN` bone, `PT` movi
 - `PLATE`: the number plates. They are left out, because the game hangs its own there.
 - `SOFT`: parts so finely modelled that hard edges alone fill a slot, such as a honeycomb grille. They are welded before they are simplified.
 - `ROUGH`: a factor on the allowed error, for parts nobody sees up close (insides of lamps).
+- `CABIN`: the cabin's materials by texture: `iseat`, `iseatb` (second seat colour), `icarpet`, `iroof`, `ilow` (lower plastic), `imetal`, `itrim` (inlay), `iglass` (screens); the
+  rest is dash. `transplant_donor.py` gives each the donor's own material number and grain.
+- `WIPER_NEAR`: how close to the windscreen a long thin part has to lie to be a wiper. `HINGES`: a part's pivot, where the download's bone is somewhere else.
 - `ONE_FINISH=True`: one finish per small piece. Trim is gloss outside and black behind it, and every change of finish is a seam that can't be
   simplified away. It took the M5's trim from 10.4 to 1.4 mm in the mid model, and the Land Cruiser's from 4.7 to 0.5 mm in the near one.
 

@@ -282,5 +282,12 @@
   "door_pside_f": 0.18,
   "boot": -0.15
  },
- "seat_drop": 0.025
+ "seat_drop": 0.025,
+ "stock_wheels": true,
+ "track": {
+  "sus_dw_classic_compact_lf": -0.045,
+  "sus_dw_classic_compact_rf": 0.045,
+  "spacer_sus_lr": -0.045,
+  "spacer_sus_rr": 0.045
+ }
 }

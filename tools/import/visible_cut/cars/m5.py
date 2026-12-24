@@ -3,8 +3,8 @@ README.md, "Another car"). vis.py with PLATES=extra_1,extra_2,extra_6. The donor
 its boot lid, only the two plate lights. The lid's inner lamps hang on those (donor.json "lamps"): they open with the lid and light at night, not for braking."""
 cs=P[T].mean(1); lum=C.mean(1); ax=np.abs(cs[:,0]); has=np.isin      # cs: middles in the source car's own frame, in metres
 paint=sh=='E029BF8E'; glass=sh=='7C98D207'; em=sh=='E515A6E7'; decal=sh=='FFE6FBEA'
-drop=decal|np.char.startswith(BN,'hub_')|has(BN,['extra_1','extra_2','extra_6'])|has(tx,['bw03r','plastic_detail','enginea_diff','amg_c','details_d','glasscolorful'])|has(BN,['1'])|(sh=='2A92AEE4')&np.char.startswith(BN,'wind')|has(tx,['2021m5_sign','amg_inflight','int_glow','bmw_m5_18_symbols_opac','ANJIAN','amg_hud2'])
-# (2A92AEE4 on a window is the download's tint film, a solid black sheet behind the rear panes)
+drop=decal|np.char.startswith(BN,'hub_')|has(BN,['extra_1','extra_2','extra_6'])|has(tx,['bw03r','glasscolorful'])|has(tx,['plastic_detail','amg_c','details_d'])&(BN!='1')|(sh=='2A92AEE4')&(np.char.startswith(BN,'wind')|(BN=='1'))|has(tx,['2021m5_sign','bmw_m5_18_symbols_opac','ANJIAN','amg_hud2'])
+# (bone 1 is the engine and what stands round it; 2A92AEE4 on a window is the download's tint film, a solid black sheet behind the rear panes)
 keep=seen&~drop&(area>1e-9)
 side=np.where(cs[:,0]<0,'l','r').astype(object); n=len(T)
 grp=np.full(n,'trim',object); fin=np.full(n,'black',object); bone=np.full(n,'bodyshell',object)
@@ -47,3 +47,6 @@ def PANELS(ax,y,z): return {'bonnet':PT=='bonnet','bumper_f':(BN=='bumper_f')|((
 # the tail lamp housings mix gloss and black, and their seams alone took a third of the mid model's trim
 ROUGH=np.where(has(BN,['ll_f','ll_r']),7.,ROUGH); fin[has(BN,['ll_f','ll_r'])&(grp=='trim')]='gloss'
 ONE_FINISH=True
+# the cabin's materials, by texture (cut.py)
+CABIN={'iseat':['leather02'],'iseatb':['interiorcolourzonea_ao','red_b'],'icarpet':['carpet','shared_car_chassis_d'],'imetal':['grey','bmw logo','logo','b52'],'itrim':['carbon','bw00a'],'iglass':['amg_m8_dash','gauges','m5yibiao (2)'],'iroof':(tx=='leather01')&(cs[:,2]>.70)|(tx=='b10')&(cs[:,2]>.80),'ilow':(tx=='b10')&(cs[:,2]<=.80)|has(tx,['grille3a_diff','bw020b'])}
+CABIN['itrim']+=['int_glow']; q=has(tx,['int_glow','amg_inflight']); grp[q]=np.where(tx[q]=='int_glow','int','trim'); fin[q]=np.where(tx[q]=='int_glow','int','gloss')     # light strips in the doors and at the mirrors: left out, they were holes

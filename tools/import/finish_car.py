@@ -14,6 +14,8 @@
 
     python tools/import/finish_car.py <archive> <row start> <raw export of the built car>
         <raw export of the donor> [<raw export with the cells>] [--breakable-glass] [--keep-seats] [--anchors <anchors.json>]
+        [--carried <bone,bone>]
+--carried: bones carry_parts.py has moved already.
 The cells: fix_cells.py's last argument. After move_hinges.py run fix_cells.py again: a part with a moved hinge
 must not stay in damage cells.
 Raw exports: `VIMOD_RAW=1 openrage-cli rpf9 export ...` (our patch 0003).
@@ -56,7 +58,7 @@ def world_pos(car, b):
     return t
 
 
-def plate_moves(built, anchors):
+def plate_moves(built, anchors, carried=()):
     """name=dx,dy,dz moves taking the donor's plate bones to the new car's plates."""
     import json
     a = json.load(open(anchors))
@@ -74,13 +76,14 @@ def plate_moves(built, anchors):
         tops = [n for n in names if built.bones[built.bone_by_name[n].parent].name not in names]
         moves += [f"{n}={d[0]:.4f},{d[1]:.4f},{d[2]:.4f}" for n in tops]
         if plate == "plate_r":
-            moves += [f"{n}=0,{d[1]:.4f},0" for n in REAR_Y if n in built.bone_by_name]
+            moves += [f"{n}=0,{d[1]:.4f},0" for n in REAR_Y if n in built.bone_by_name and n not in carried]
     return moves
 
 
 def main():
     anchors = sys.argv[sys.argv.index("--anchors") + 1] if "--anchors" in sys.argv else None
-    argv = [a for i, a in enumerate(sys.argv) if not (anchors and (a == "--anchors" or a == anchors))]
+    carried = sys.argv[sys.argv.index("--carried") + 1] if "--carried" in sys.argv else ""
+    argv = [a for i, a in enumerate(sys.argv) if a not in ("--anchors", "--carried", anchors, carried)]
     args = [a for a in argv[1:] if not a.startswith("--")]
     archive, start, built_raw, donor_raw = args[0], args[1], args[2], args[3]
     built, donor = vehfmt.load(built_raw), vehfmt.load(donor_raw)
@@ -94,7 +97,7 @@ def main():
                    check=True)
     drop = built.box[1][2] - donor.box[1][2]
     print(f"roof: {built.box[1][2]:.3f} m, donor {donor.box[1][2]:.3f} m")
-    moves = plate_moves(built, anchors) if anchors else []
+    moves = plate_moves(built, anchors, carried.split(",")) if anchors else []
     if "--keep-seats" in sys.argv or drop > -MIN_DROP:
         print("seats: kept")
     else:

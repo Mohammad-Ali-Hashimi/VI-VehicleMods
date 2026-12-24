@@ -38,3 +38,5 @@ q=(grp=='lens_r')&(cen[:,2]<.30); fin[q]='lensred'; bone[q]='bumper_r'     # ref
 strip=np.zeros(n,bool); REV=strip; PLATE=BN=='plate'
 WHEEL=[([10,11,12,13,14,22,23,24,26,27],'gloss'),([15,16,17],'steel')]; WHEEL_R=.349
 def PANELS(ax,y,z): return {'bonnet':PT=='bonnet','bumper_f':(y>1.84)&(z<.37),'bumper_r':(y<-1.82)&(z<.30),'wing':(y>.84)&(y<=1.84)&(ax>.6)&(z>-.25)&(z<.62)}
+# the cabin's materials, by texture (cut.py)
+CABIN={'iseat':['cuir_bm3_d','cuir_bm1_d'],'iseatb':['cuir_bm2_d'],'icarpet':['tapis_d'],'iroof':['tissus4_d'],'imetal':['common_black053','common_black045','39'],'itrim':['carboneT2'],'ilow':['plastic2_d','Grille2_d','ceint_d','Engine_d']}

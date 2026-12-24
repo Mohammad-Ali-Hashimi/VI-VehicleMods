@@ -601,5 +601,6 @@
   "height": 0.01,
   "steps": 6,
   "finish": "leda00"
- }
+ },
+ "stock_wheels": true
 }

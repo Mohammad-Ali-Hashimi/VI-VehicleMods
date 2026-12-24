@@ -22,9 +22,9 @@ So, at every level of detail:
 - a slot with the bone form only in stock (lamps, their glass, windows), and a bone whose stock vertices have the
   bone form or that has none in the donor (wheels): bone form;
 - a part whose hinge is not where the donor's is: bone form. It turns about its own hinge and stays shut on a dented
-  car, but does not dent itself. Run move_hinges.py first. With --dent-moved it stays in its part's cells: the
-  M340i v8 jumped while the rig (rig_table.py) still had the hinge at the donor's place, which is the only copy of
-  it left that had not moved, so with the rig in step the jump may be gone. Not proven on the console;
+  car, but does not dent itself. Run move_hinges.py first. With --dent-moved it stays in its part's cells, for
+  hinges moved by carry_parts.py, which moves the damage lattice's record of them as well: the M340i v8 jumped because
+  that one had stayed at the donor's place. Not proven on the console;
 - a slot left with one tiny triangle: bone form, or its three corners end up in three places;
 - everything else: its own place in the cells of its part, or for the body in the grid. Beyond the outermost cell it
   gets that cell's edge.

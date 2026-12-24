@@ -1520,7 +1520,7 @@ Tested on the console: both cars load, drive, dent, open and lose their bumpers.
 - **The driver's head came through the roof.** The base (far) fragment holds every bone's rest place a second time: fragment +0xA0 points to the rig,
   whose +0x20 is a table (count: u16 at +0x28) of 0x30 bytes per bone: links (u16 at +2 is the parent), position (vec4 at +0x10), quaternion (+0x20).
   In four stock cars it equals the skeleton. The builds had moved the seats in the skeleton only, and a photo measured against the car puts the
-  driver at the stock seat. `rig_table.py` writes both.
+  driver at the stock seat. (Writing that table alone was a mistake, see 2026-12-24, "the third builds in game".)
 - **Wheels looked like a flat picture.** The spokes lay on a dark dish in front of the donor's wheel. They now stand in a deep barrel with a tyre of
   their own, disc and caliper.
 - **Turn signals looked dead.** The lamps lay behind glass coloured red. They now have clear glass (`lensclear`), as the reversing lamps do.
@@ -1546,5 +1546,35 @@ Fixed in all five cars: `sedan_bmws2`, `m8_fr36_2`, `toyota_dorado2`, `m4_domina
 - **Swapping lamp names cannot help:** `swap_bones.py` changed the skeleton's hash map too, and the lamps still went by their old index. Where the game keeps that index is unknown.
 - **Do parts with a moved hinge have to stay undented?** The cells' corners are stored in the car's frame. Every place that holds a hinge was searched for in the
   fragment: bone record, local table, inverse bind, collision and the rig. On `m340i_v8`, whose doors jumped, only the rig was left at the donor's place, and
-  `rig_table.py` now moves it. `build_cars.py` `"dent_moved": true` keeps the cells on such parts; `m4_dominator3_dent` tries it. **not tried in game**
+  the third builds moved it (wrongly alone, see below). `build_cars.py` `"dent_moved": true` keeps the cells on such parts; `m4_dominator3_dent` tries it. **not tried in game**
 - **Faults found in previews:** the M4's shelf below the rear window wore body paint, and the M5's rear panes had the download's solid black tint sheet behind them.
+
+## 2026-12-24: the third builds in game, and the final ones
+
+`sedan_bmws3` was tested on the console. Both cars load and drive. Faults, and what was found in the files:
+
+- **Plate 30 cm behind the lid, brake lamps and rear turn signals dead, gaps after a crash.** All of this worked in `sedan_bmws`. What had changed: `rig_table.py` moved the
+  damage lattice's bone table (fragment +0xA0, +0x20) while the collision matrices (composite +0x78) stayed the donor's. The plate hung off by exactly
+  their difference, so the game shifts a part by it. That the lamps died of the same thing is **likely, not proven**. `rig_table.py` is gone: the two now change
+  together (`carry_parts.py`) or not at all. Lamps, handles and plate go the old way, bones only. In the finished sedans lamp bones, lamp geometry and plate match
+  `sedan_bmws`. The one stock exception is `chassis_dummy`, 19 to 46 cm apart in all five donors.
+- **The driver's head and hand came through.** Every build had left the driver at the donor's seat. `carry_parts.py` moves the whole chain (`seat_base_*_mover`, `steer_parent`)
+  in every place the fragment states it, with its collision. Lids and front doors get their hinge moved the same way and keep their dents.
+- **Wheels.** Add-on wheels stay well below the game's own. The near models have none any more: stock near models hold no wheel, caliper or disc
+  either, the game draws them at the bones, and those can be changed in a mod shop. `track` in donor.json takes the suspension out to the arches of the wide cars (M8, M4, Land
+  Cruiser). Only the far model keeps simple wheels.
+- **Windows did not break.** The glass had been moved to the body. It is on the window bones again, and `fit_glass_windows.py` fits each window's matrix and outline map (HWGV
+  block) to the new pane, in all three models. Packing the stock maps again gives the stock sizes to within a few bytes. The M4's rear window stays solid: the Dominator
+  Classic has no breakable one. The M340i's side panes had to go from the doors to the window bones first.
+- **Dark, blocky cabins.** One dark plastic lay on everything. COLOR_0's last lane is a material number that means the same in every car: 44/45 dash, 205 lower plastic, 46/47 seats, 49
+  carpet, 184 headlining, 57 metal, 40/41 inlay, 42 wheel rim. TEXCOORD_1 is the fine grain, .15 a metre on all stock parts. `CABIN` in `cars/*.py` says which texture is what.
+  The cabin has about twice the triangles, taken from the wheels.
+- **Empty engine bays.** The car scripts dropped the engines, and what is seen with the bonnet open was never counted. Both changed.
+- **Holes in the shelf below the rear window** (M4, M5): the download has heating wires or a tint film in front of the glass, so the shelf counted as hidden. `cut.py` now also looks in
+  through both windscreens without them.
+- **Wipers** are found by shape and hang on the donor's wiper bones. **not tried in game**
+- **Bullets go through the body.** No difference from stock was found in our files: the collision is the donor's, shapes and flags alike. **Open.** Shooting an unchanged car the same
+  way would tell whether the game always does this.
+
+Final builds: `final_sedans`, `final_m8`, `final_toyota`, `final_m4`, and `final_sedans_pics`, `final_m8_pics`, `final_toyota_pics` with badges and screens (texture pack `bmw_textures`, unchanged;
+the M4 has none). `check_build.py` finds no problems in any of them. **Not tested in game yet.**

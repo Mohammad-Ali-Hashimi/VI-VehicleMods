@@ -387,5 +387,12 @@
   "mid trim_a": [
    "fifo16"
   ]
+ },
+ "stock_wheels": true,
+ "track": {
+  "sus_dw_modern_car_lf": -0.05,
+  "sus_dw_modern_car_rf": 0.05,
+  "sus_dw_modern_car_lr": -0.08,
+  "sus_dw_modern_car_rr": 0.08
  }
 }

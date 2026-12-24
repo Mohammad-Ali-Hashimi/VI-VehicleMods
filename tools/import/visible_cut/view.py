@@ -1,6 +1,6 @@
 """Render cut groups. view.py <dir> <out.jpg> [parts...]"""
 import sys; from car import *
-COL={'tyre':(.09,.09,.09),'paint':(.35,.5,.75),'black':(.10,.10,.10),'gloss':(.05,.05,.07),'steel':(.55,.55,.58),'chrome':(.85,.85,.88),'int':(.35,.28,.24),'lamp':(1,.9,.6),'lens':(.8,.15,.1),'glass':(.3,.45,.5)}
+COL={'tyre':(.09,.09,.09),'paint':(.35,.5,.75),'black':(.10,.10,.10),'gloss':(.05,.05,.07),'steel':(.55,.55,.58),'chrome':(.85,.85,.88),'int':(.35,.28,.24),'lamp':(1,.9,.6),'lens':(.8,.15,.1),'glass':(.3,.45,.5),'iglass':(.02,.02,.05),'idash':(.13,.13,.14),'ilow':(.2,.19,.18),'iseat':(.62,.45,.33),'iseatb':(.32,.2,.16),'icarpet':(.24,.26,.3),'iroof':(.66,.65,.62),'imetal':(.8,.8,.83),'itrim':(.3,.17,.08),'iwheel':(.08,.08,.08),'lensred':(.7,.1,.08),'lensclear':(.8,.85,.9),'mesh':(.02,.02,.02),'badge':(.9,.9,1),'screen':(.2,.6,.9)}
 def load(d,skip=('glass',)):
     P=[];T=[];K=[];B=[];n=0
     for f in sorted(os.listdir(d)):

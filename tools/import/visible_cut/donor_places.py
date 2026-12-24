@@ -9,7 +9,7 @@ M=L.read(L.g['skins'][0]['inverseBindMatrices']).reshape(-1,4,4).transpose(0,2,1
 A=json.load(open('g_hi/anchors.json')); P={}
 for n,s in json.load(open('sections.json')).items():
     if n in at: P[n]=(np.mean(list(s.values()),0)-a)*k+b
-H=A.get('marks',{}); used={n:v for n,v in H.items() if n in at and n.startswith(('handle_','exhaust'))}
+H=A.get('marks',{}); used={n:v for n,v in H.items() if n in at and n.startswith(('handle_','exhaust','wiper_'))}
 for n,v in used.items(): P[n]=np.array(v)
 if 'exhaust_2' in P and 'exhaust_4' in H: P['exhaust_2']=np.array(H['exhaust_4'])      # one on each side
 if 'exhaust_2' in P and 'exhaust_3' in H and 'exhaust_4' not in H: P['exhaust_2']=np.array(H['exhaust_3'])

@@ -40,24 +40,6 @@
    0.3428
   ]
  },
- "wheel_bones": {
-  "lf": [
-   -0.76387,
-   1.47
-  ],
-  "rf": [
-   0.76387,
-   1.47
-  ],
-  "lr": [
-   -0.77208,
-   -1.476
-  ],
-  "rr": [
-   0.77208,
-   -1.476
-  ]
- },
  "l1": {
   "paint": [
    3111,
@@ -435,10 +417,28 @@
    "light": 1.8
   }
  ],
- "wheel_bones_note": "4.5 cm further in than the donor's, which makes room for a deeper wheel; donor_places.py moves the bones there",
  "avoid_order": {
   "mid trimdoor": [
    "rnd12"
+  ]
+ },
+ "stock_wheels": true,
+ "wheel_bones": {
+  "lf": [
+   -0.8089,
+   1.47
+  ],
+  "rf": [
+   0.8089,
+   1.47
+  ],
+  "lr": [
+   -0.8168,
+   -1.476
+  ],
+  "rr": [
+   0.8168,
+   -1.476
   ]
  }
 }

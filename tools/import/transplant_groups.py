@@ -35,6 +35,9 @@ partbone: partbone=<part>:<bone> binds the vertices tagged "<finish>@<part>" (an
 ownuv: ownuv=<mesh>.<prim>:<su>,<sv>,<ou>,<ov> keeps the group's own UV (wrapped into 0..1) in TEXCOORD_0,
        scaled and offset into a box of the slot's texture, after any style.
 tileuv: tileuv=<mesh>.<prim> keeps the group's own UV as it is, for a texture that repeats (a grille's mesh).
+slotuv: slotuv=<mesh>.<prim>:<finish>[,<finish>...]:<u>,<v> is uv= for one slot only, whose texture has its plain spot elsewhere.
+grain: grain=<finish>[,<finish>...]:<d> lays TEXCOORD_1, which carries the fine grain of leather and plastic, flat along the axis
+       a vertex's faces lie nearest to, d of the texture a metre, as on stock parts (all of them have the same d).
 empty: the primitive keeps only one tiny triangle (its first three vertices, 1 mm apart at the
        bone's origin), so the part disappears.
 The geometry must stay within the old vertex and triangle counts to be patched in place.
@@ -51,7 +54,7 @@ from wheel_tangents import round_the_axle  # noqa: E402
 
 src_dir, stem, groups_dir, out_dir, bone = sys.argv[1:6]
 puts, empties, styles, tag_rules, part_bones, bone_styles, own_uv, looks, plain = {}, set(), {}, {}, {}, {}, {}, {}, {}
-tiled = set()
+tiled, grains, spots = set(), {}, {}
 for a in sys.argv[6:]:
     if a.startswith("put="):
         where, grp = a[4:].split(":")
@@ -80,6 +83,12 @@ for a in sys.argv[6:]:
         names, where = a[3:].split(":")
         for finish in names.split(","):
             plain.setdefault(finish, {})["TEXCOORD_0"] = np.array([float(x) for x in where.split(",")])
+    elif a.startswith("slotuv="):
+        where, names, spot = a[7:].split(":")
+        spots.update({(*map(int, where.split(".")), f): np.array([float(x) for x in spot.split(",")]) for f in names.split(",")})
+    elif a.startswith("grain="):
+        names, d = a[6:].split(":")
+        grains.update({finish: float(d) for finish in names.split(",")})
     elif a.startswith("section="):
         names, u = a[8:].split(":")
         for finish in names.split(","):
@@ -364,6 +373,14 @@ for mi, mesh in enumerate(g["meshes"]):
                         overrides.append((mask, {k: values[k] for k in names}))
                     if finish in plain:
                         overrides.append((mask, plain[finish]))
+                    if (*key, finish) in spots:
+                        overrides.append((mask, {"TEXCOORD_0": spots[(*key, finish)]}))
+                    if finish in grains:
+                        flat = np.abs(np.cross(pos[idx[:, 1]] - pos[idx[:, 0]], pos[idx[:, 2]] - pos[idx[:, 0]])).argmax(1)
+                        axis = np.zeros(n, int)
+                        axis[idx.reshape(-1)] = np.repeat(flat, 3)
+                        laid = np.where(axis[:, None] == 0, pos[:, [1, 2]], np.where(axis[:, None] == 1, pos[:, [0, 2]], pos[:, [0, 1]]))
+                        overrides.append((mask, {"TEXCOORD_1": laid[mask] * grains[finish]}))
                     if bone_name:
                         bones[mask] = joints.index(bone_name)
                     if rule or bone_name:

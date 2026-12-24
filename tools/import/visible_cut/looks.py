@@ -15,6 +15,9 @@ class Looks:
         if slot not in s.c:
             m,p=map(int,slot.split('.')); A=s.g['meshes'][m]['primitives'][p]['attributes']; c=s.read(A['COLOR_0']); s.c[slot]=(s.j[s.read(A['JOINTS_0'])[:,0].astype(int)],(c[:,3]*255).round().astype(int),(c[:,:3]<.05).all(1),s.read(A['COLOR_1'])[:,0])
         return s.c[slot]
+    def spot(s,slot):
+        """Where on its texture most vertices of a slot lie together: the plain spot, which every slot has elsewhere"""
+        m,p=map(int,slot.split('.')); u,k=np.unique(np.round(s.read(s.g['meshes'][m]['primitives'][p]['attributes']['TEXCOORD_0']),3),axis=0,return_counts=True); return u[k.argmax()]
     def find(s,slots,numbers,prefer=(),least=4):
         """The selector for the first of `numbers` that any of `slots` has: undyed vertices first, then on a bone whose name begins with one of
         `prefer`, then on the bone with the most of them"""

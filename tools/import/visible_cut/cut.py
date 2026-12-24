@@ -52,6 +52,22 @@ seen=W('out')>0; far=which=='low'
 if not far:
     for k in ('glass','nodoor','noboot','cabin','door_dside_f','door_pside_f','door_dside_r','door_pside_r','boot'): seen=seen|(W(k)>0)
 seen|=(W('glass')>0)
+if not far:      # and with the bonnet open: straight and slanting looks down into the engine bay
+    from trimesh.ray.ray_pyembree import RayMeshIntersector; import trimesh
+    ix_=np.flatnonzero(PT!='bonnet'); rg_=np.random.default_rng(3); ray_=RayMeshIntersector(trimesh.Trimesh(D,T[ix_],process=False)); hit_=np.zeros(len(T))
+    for _ in range(24):
+        v_=rg_.normal(size=3)*[1,1,.6]; v_[2]=1+abs(v_[2]); v_/=np.linalg.norm(v_); o_=np.c_[rg_.uniform(-.75,.75,40000),rg_.uniform(.85,2.15,40000),np.full(40000,.45)]+v_*3; h_=ray_.intersects_first(o_,np.tile(-v_,(40000,1))); np.add.at(hit_,ix_[h_[h_>=0]],1)
+    V['nobonnet']=hit_*(cen[:,1]>.8)*(cen[:,2]<.75); seen|=V['nobonnet']>1
+    # and in through both windscreens: some downloads have a film, heating wires or a tint on them, behind which the cabin counted as hidden
+    pane_=np.char.startswith(BN,'windscreen'); ix_=np.flatnonzero(~pane_&(sh!='7C98D207')); ray_=RayMeshIntersector(trimesh.Trimesh(D,T[ix_],process=False)); hit_[:]=0
+    for w_ in('windscreen','windscreen_r'):
+        q_=np.flatnonzero((BN==w_)&(sh=='7C98D207')&(area>1e-7))
+        if not len(q_): continue
+        out_=np.abs(fn[q_])/area[q_,None]/2*np.sign(cen[q_]-[0,cen[q_,1].mean()-(1 if w_=='windscreen' else -1),0])       # out of the car
+        for _ in range(12):
+            k_=rg_.choice(len(q_),40000,p=area[q_]/area[q_].sum()); b_=rg_.dirichlet((1,1,1),40000); v_=out_[k_]+.8*rg_.normal(size=(40000,3)); v_/=np.linalg.norm(v_,axis=1)[:,None]
+            h_=ray_.intersects_first((D[T[q_[k_]]]*b_[:,:,None]).sum(1),-v_); np.add.at(hit_,ix_[h_[h_>=0]],1)
+    seen|=hit_*(sh!='F9FB7331')>1
 weld=np.unique(np.round(P,4),axis=0,return_inverse=True)[1].reshape(-1); TW=weld[T]
 if not far: # one ring more, so no pinholes are left between seen triangles
     for _ in range(1):
@@ -59,6 +75,12 @@ if not far: # one ring more, so no pinholes are left between seen triangles
 strip=REV=np.zeros(len(T),bool)      # REV: the glass that gets a reversing lamp behind it
 exec(open(donor.car()).read())   # keep, grp (slot group), fin (finish), bone, F-free names: what each triangle is
 bone=bone.astype(str);fin=fin.astype(str);grp=grp.astype(str)
+# ---- the cabin's materials: one dark plastic over everything looked like clay beside a stock car's. A car's CABIN names the textures that are
+# seats, carpet, headlining ..., and transplant_donor.py gives each the donor's own material for that
+if not far:
+    q=(grp=='int')&(fin=='int'); fin=fin.astype(object); fin[q]='idash'
+    for f_,w_ in globals().get('CABIN',{}).items(): fin[q&(w_ if isinstance(w_,np.ndarray) else np.isin(tx,w_))]=f_
+    q&=(bone=='steeringwheel')&np.isin(fin,['idash','ilow','iroof','iseat','iseatb']); fin[q]='iwheel'; fin=fin.astype(str); print('cabin',{str(k):round(float(area[(fin==k)&keep].sum()),2) for k in np.unique(fin) if k[0]=='i'})
 # ---- the panels that dent and come off by themselves: bonnet, bumpers, wings. On the body's bone they followed the body's damage
 # cells, which hardly move at the back, and never fell off (m340i_intruder)
 PANELS=globals().get('PANELS')
@@ -72,6 +94,28 @@ if PANELS and not far:
         own&=~q
     bone=bone.astype(str); print('panels',{str(k):int((bone==k).sum()) for k in np.unique(bone) if k.startswith(('bumper','wing','bonnet'))})
 grp[~keep]=''
+# ---- the wipers: long thin pieces that lie on the foot of the windscreen. They go on the donor's wiper bones, and donor_places.py takes those to
+# the near end of each arm, which both turn about (the driver's blade reaches past the middle, so the two arms sweep the same way)
+WIPERS={}
+if not far:
+    import scipy.sparse as sp, scipy.sparse.csgraph as cg; from scipy.spatial import cKDTree
+    gl_=D[T[(grp=='glass')&(bone=='windscreen')]]; q=keep&(grp=='trim')&(cen[:,1]>.6)&(cen[:,1]<1.3)&(cen[:,2]>.25)&(bone=='bodyshell'); tk=TW[q]; c_=cg.connected_components(sp.coo_matrix((np.ones(len(tk)*2),(np.r_[tk[:,0],tk[:,1]],np.r_[tk[:,1],tk[:,2]])),shape=(weld.max()+1,)*2),False)[1][TW[:,0]]
+    kd_=cKDTree(np.einsum('kj,njc->nkc',np.random.default_rng(0).dirichlet([1,1,1],60),gl_).reshape(-1,3)); arms={'l':[],'r':[]}; caps=[]; small=[]
+    for k in np.unique(c_[q]):
+        p=D[np.unique(T[q&(c_==k)])]; o=np.ptp(p,0); m=p.mean(0)
+        if len(p)<12 or o[2]>.14 or o[0]<.1 or abs(m[0])>.6: continue
+        _,_,ax_=np.linalg.svd(p-m,full_matrices=False); L_,w_=np.ptp((p-m)@ax_[0]),np.ptp((p-m)@ax_[1]); d_=kd_.query(p[::max(1,len(p)//60)])[0].min()
+        if .1<L_<.26 and w_<.06 and d_<.16: caps.append((k,p))
+        elif len(p)<30: small.append((k,p))
+        elif .26<L_<.75 and w_<.066 and d_<globals().get('WIPER_NEAR',.016): arms['l' if m[0]<0 else 'r'].append((k,p))
+    for s_,l_ in arms.items():
+        if len(l_)!=2: continue
+        l_.sort(key=lambda x:x[1][:,0].min()); arm=l_[0][1]; end=arm[arm[:,0].argmin()]; ks=[x[0] for x in l_]; ends=[p[p[:,0].argmin()] for _,p in l_]
+        near_=[(np.linalg.norm(p-e_,axis=1).min(),k,p) for k,p in caps for e_ in ends if p[:,0].min()<e_[0]-.05]
+        if near_ and (g_:=min(near_,key=lambda x:x[0]))[0]<.12: ks.append(g_[1]); end=g_[2][g_[2][:,0].argmin()]
+        ks+=[k for k,p in small if any((p.min(0)>o.min(0)-.03).all() and (p.max(0)<o.max(0)+.03).all() for _,o in l_)]
+        bone=bone.astype(object); bone[q&np.isin(c_,ks)]=f'wiper_arm_{s_}f'; bone=bone.astype(str); WIPERS[f'wiper_arm_{s_}f_parent']=(end+[.015,0,0]).tolist()
+    print('wipers',{k:np.round(v,3).tolist() for k,v in WIPERS.items()})
 # importance: whole connected pieces hardly seen from outside get a coarser error
 import scipy.sparse as sp, scipy.sparse.csgraph as cg
 tk=TW[keep]; gk=sp.coo_matrix((np.ones(len(tk)*2),(np.r_[tk[:,0],tk[:,1]],np.r_[tk[:,1],tk[:,2]])),shape=(weld.max()+1,)*2); lab=cg.connected_components(gk,False)[1][TW[:,0]]
@@ -83,6 +127,8 @@ if far:
     # big outer pieces only; the glass a second time in black in place of the cabin
     keep&=glass|(ca>np.where(grp=='paint',.035,.02))&(dens[lab]>.12*rate)&np.isin(grp,['paint','trim'])&np.isin(fin,['paint','gloss'])
 keep&=glass|(cv>=np.where((grp=='paint'),40,250))&~((grp=='int')&(ca<.0006)); grp[~keep]=''
+if not far:
+    q=keep&(V['nobonnet']>1)&(W('out')==0)&(grp=='trim')&(fin=='black')&(bone=='bodyshell')&(cen[:,1]>.8); fin[q&(lum>.30)]='steel'; print('engine bay',int((keep&(V['nobonnet']>1)&(W('out')==0)).sum()))
 soft=(which=='low')|(grp=='int')|((grp=='trim')&lowimp)
 # parts so finely modelled that their hard edges alone fill a slot (a car's `SOFT`): welded first, edges found again after
 soft|=np.isin(grp,['trim','lamps'])&globals().get('SOFT',np.zeros(len(T),bool))
@@ -90,7 +136,7 @@ soft|=np.isin(grp,['trim','lamps'])&globals().get('SOFT',np.zeros(len(T),bool))
 if globals().get('ONE_FINISH'):
     q=(grp=='trim')&np.isin(fin,['gloss','black']); g_=np.bincount(lab,area*(q&(fin=='gloss')),lab.max()+1)[lab]; b_=np.bincount(lab,area*(q&(fin=='black')),lab.max()+1)[lab]
     q&=(g_+b_<.35); fin[q]=np.where(g_[q]>=b_[q]*.6,'gloss','black')
-F=np.where(lowimp|under,3.0,1.0); F[(grp=='paint')&(F>1)]=5.0; F[grp=='int']=2.0; F[(grp=='int')&(bone=='steeringwheel')]=.45; F[(grp=='int')&(bone=='Interior')&(cen[:,1]>.25)&(cen[:,2]>.15)&(~lowimp)]=1.1
+F=np.where(lowimp|under,3.0,1.0); F[(grp=='paint')&(F>1)]=5.0; F[grp=='int']=1.3; F[(grp=='int')&(bone=='steeringwheel')]=.45; F[(grp=='int')&(bone=='Interior')&(cen[:,1]>.25)&(cen[:,2]>.15)&(~lowimp)]=.8
 F=F*globals().get('ROUGH',1.)     # a car's own list of parts that may be coarser
 groups={k:[] for k in ('paint','trim','int','glass','lamps','lens_f','lens_r')}
 print({k:int((grp==k).sum()) for k in groups},'of',n)
@@ -99,6 +145,7 @@ WB=donor.J.get('wheels') or json.load(open(donor.path('wheels.json')))
 # where to put them: the game turns the right ones about their bone, so there they sit as the left ones do
 WAT={'lf':(-.831934,1.470317),'rf':(.831934,1.470317),'lr':(-.811957,-1.476118),'rr':(.811957,-1.476118)}
 WAT=donor.pairs(donor.J.get('wheel_bones',WAT))
+for k_,d_ in donor.J.get('track',{}).items(): WAT[k_[-2:]]=(WAT[k_[-2:]][0]+d_,WAT[k_[-2:]][1])      # build_cars.py takes the bones out by this much
 WF=dict(WB)
 for e_ in 'fr':
     l,r_=WB['wheel_l'+e_],WB['wheel_r'+e_]; WF['wheel_r'+e_]=[WAT['r'+e_][0]+l[0]-WAT['l'+e_][0],WAT['r'+e_][1]-(l[1]-WAT['l'+e_][1]),*r_[2:]]
@@ -164,6 +211,7 @@ def far_wheels():
 def wheels(et,er):
     # all four face left (-x): the game turns the ones on the right half way round, as the Tulip's far model shows
     if far: return far_wheels()
+    if donor.J.get('stock_wheels'): return []      # the game draws the donor's own wheels, which a mod shop can change
     unit=donor.J.get('scale',1); shape={**({} if donor.DIR else rims.CLASSIC),**donor.J.get('rims',{})}; r=[]; R0=globals().get('WHEEL_R',.334)
     cat=lambda ids:(np.concatenate([wh[i][0] for i in ids]),np.concatenate([wh[i][1] for i in ids]),np.concatenate([wh[i][2]+o for i,o in zip(ids,np.cumsum([0]+[len(wh[j][0]) for j in ids]))]))
     mesh=[(*cat(ids),f) for ids,f in globals().get('WHEEL',[([1],'steel')])]
@@ -253,7 +301,7 @@ def whole(w): return w-np.round((w.min(0)+w.max(0))/2)     # near 0, where the s
 if 'mesh' in B_:
     r=[]
     for t_ in B_['mesh'].get('textures',['grille7a_gloss','bmw_m4coupe_2021_grille1a_diffuseaoso','grill1']):
-        t_=np.char.lower(tx)==t_.lower()
+        t_=np.char.lower(tx)==t_.lower(); w_=t_&(grp=='trim')&np.char.startswith(bone.astype(str),'wing_'); bone[w_]='bumper_f'      # the slot's bone numbers are bytes, a wing's can be past 255
         for b_ in np.unique(bone[t_&(grp=='trim')]):
             q=t_&(grp=='trim')&(bone==b_); m=fn[q].sum(0); up=np.array([0,-m[2],m[1]])/np.hypot(m[1],m[2])*np.sign(m[1])
             r.append(part(q,f'mesh@b.{b_}',lambda u:whole(np.c_[-np.sign(m[1])*D[u,0],-D[u]@up]*MESH))); v_=np.unique(T[q]); D=np.array(D); D[v_]-=N[v_]*.012
@@ -270,7 +318,12 @@ def chunks(gname):
 def thinned(a):
     gname,e,(tg,f,t,w_)=a
     # a paint normal off by 0.1 counts as 1.5 cm: reflections show it long before the shape does
-    return simp(D,N,t,e*f,nw={'paint':.15,'trim':.03}.get(gname,.004),weld=w_,ang=(60 if which=='hi' else 85) if gname=='int' else 40)+(tg,)
+    r=simp(D,N,t,e*f,nw={'paint':.15,'trim':.03}.get(gname,.004),weld=w_,ang=(50 if which=='hi' else 85) if gname=='int' else 40)
+    return (grain(*r) if gname=='int' and which=='hi' and len(r[2]) else r)+(tg,)
+def grain(p,m,t):
+    """Corners parted where the faces they join lie nearest different axes: transplant_groups.py lays the leather's grain along those"""
+    k=np.repeat(np.abs(np.cross(p[t[:,1]]-p[t[:,0]],p[t[:,2]]-p[t[:,0]])).argmax(1),3); u,inv=np.unique(np.c_[t.reshape(-1),k],axis=0,return_inverse=True)
+    return p[u[:,0]],m[u[:,0]],inv.reshape(-1,3)
 LAST={}      # a group that is cut again for a little less room starts from the error it had
 def pool(gname,vcap,tcap,extra=None,emin=.0002,emax=.4):
     ch=sorted(chunks(gname),key=lambda c:-len(c[2])); lo=LAST.get(gname,emin); hi=min(emax,lo*1.15) if gname in LAST else emax; best=None; again=gname in LAST
@@ -346,7 +399,7 @@ def backing():
             r.append((p,m/(np.linalg.norm(m,axis=1)[:,None]+1e-12),t,f+'@b.chassis'))
         sheet(np.concatenate([foot[None],w,head[None]]),'black')
         k=np.flatnonzero(np.abs(an)<np.radians(62)); at=lambda h:np.array([[np.interp(h,z,w[:,j,c]) for c in range(3)] for j in k]); mid_=z[0]+(z[-1]-z[0])*.52; out_=.7*inside*np.array([0,sg,0]); b0,b1=at(mid_-.05),at(mid_+.05); y_=sg*np.max([sg*at(mid_+h)[:,1] for h in np.linspace(-.05,.05,5)],0); b0[:,1]=b1[:,1]=y_
-        sheet(np.stack([b0,b0+out_,b1+out_,b1]),'steel',True)
+        an_=np.radians(np.linspace(-90,90,7)); sheet(np.stack([(b0+b1)/2+(b1-b0)/2*np.sin(a_)+out_*(.35+.65*np.cos(a_)) for a_ in an_]),'gloss')      # round and dark: flat and bright it looked like a strip of paper
         if sg>0:      # the radiator's fins, above and below the beam
             k=np.flatnonzero(np.abs(an)<np.radians(24))
             for h in np.r_[np.arange(z[0]+.03,mid_-.06,.018),np.arange(mid_+.075,z[-1]-.02,.018)]: a_=at(h)+out_*.25; sheet(np.stack([a_,a_+[0,0,.007]]),'gloss')
@@ -373,7 +426,7 @@ def fill(parts,slots):
     while q:
         p=q.pop(0); fit=[l for l in left if l[1]>=len(p[0]) and l[2]>=len(p[2])]
         # doors go where the donor has its own: the importer looks a bone up in the masks of the donor's slots
-        door='@b.door_' in p[3]; big=p[3].partition('@b.')[2] in BONES.get('far_bones',[])
+        door='@b.door_' in p[3] or 'wiper' in p[3]; big=p[3].partition('@b.')[2] in BONES.get('far_bones',[])
         if big: fit=[l for l in fit if l[0] not in BONES.get(which,[])]      # these slots number their bones in one byte
         if fit: l=min(fit,key=lambda l:(door!=('door' in l[0] or l[0]=='int_b'),l[2]))
         else:
@@ -393,12 +446,17 @@ for gname,slots in order:
         parts=pool(gname,int((sum(s[1] for s in slots)+more[0])*k),int((sum(s[2] for s in slots)+more[1])*k),ex)
         if more[0]:
             # doors and steering wheel stay in the cabin's slots, the fixed cabin is cut by length
-            fixed=[p for p in parts if p[3].endswith('@b.Interior')]; own=[p for p in parts if not p[3].endswith('@b.Interior')]
-            pos=np.concatenate([p[0] for p in fixed]); nr=np.concatenate([p[1] for p in fixed]); of=np.cumsum([0]+[len(p[0]) for p in fixed]); t=np.concatenate([p[2]+q for p,q in zip(fixed,of)])
-            rv=sum(s[1] for s in slots)*k-sum(len(p[0]) for p in own); rt=sum(s[2] for s in slots)*k-sum(len(p[2]) for p in own); n_=int(min(1,rv/len(pos),rt/len(t))*len(t)*.97)
-            keep_,rest=cutp((pos,nr,t,'int@b.Interior'),n_); 
-            while len(keep_[0])>rv: n_=int(n_*.98); keep_,rest=cutp((pos,nr,t,'int@b.Interior'),n_)
-            spill=[rest]; parts=own+[keep_]; print('spilled into the trim',len(rest[0]),len(rest[2]))
+            fixed=sorted([p for p in parts if p[3].endswith('@b.Interior')],key=lambda p:-len(p[2])); own=[p for p in parts if not p[3].endswith('@b.Interior')]; spill=[]
+            rv=sum(s[1] for s in slots)*k-sum(len(p[0]) for p in own); rt=sum(s[2] for s in slots)*k-sum(len(p[2]) for p in own)
+            for p in fixed:
+                n_=int(min(1,rv/len(p[0]),rt/len(p[2]))*len(p[2])*.97) if len(p[0])>rv or len(p[2])>rt else len(p[2])
+                if n_<200 and n_<len(p[2]): spill.append(p); continue
+                if n_<len(p[2]):
+                    a_,b_=cutp(p,n_)
+                    while len(a_[0])>rv: n_=int(n_*.97); a_,b_=cutp(p,n_)
+                    spill.append(b_); p=a_
+                own.append(p); rv-=len(p[0]); rt-=len(p[2])
+            parts=own; print('spilled into the trim',sum(len(p[0]) for p in spill),sum(len(p[2]) for p in spill))
         try: fill(parts,[tuple(s) for s in slots]); break
         except SystemExit as x: print(x); k-=.012
 for k_,r in PICTURE.items():   # Blender's v, up, as in every group
@@ -408,5 +466,5 @@ for k_,r in PICTURE.items():   # Blender's v, up, as in every group
     save(name,[p[:4] for p in r],np.c_[uv[:,0],1-uv[:,1]])
 pl=P[T[PLATE]].reshape(-1,3); pl=Q(pl[pl[:,1]<0])     # some cars bring a front plate as well
 json.dump({'plate_r':[0.0,float(pl[:,1].min()),float((pl[:,2].min()+pl[:,2].max())/2)],'body_rear_y':float(D[T[keep]][:,:,1].min()),
- 'hinges':{k:Q(JP[k]).tolist() for k in('door_dside_f','door_pside_f','door_dside_r','door_pside_r','boot','steeringwheel') if k in JP},'lamps':{k:Q(JP[k]).tolist() for k in JP if 'light' in k},'marks':{k:Q(JP[k]).tolist() for k in JP if k.startswith(('exhaust','handle_','seat_'))}},open(f'{out}/anchors.json','w'),indent=1)
+ 'hinges':{**{k:Q(JP[k]).tolist() for k in('door_dside_f','door_pside_f','door_dside_r','door_pside_r','boot','steeringwheel') if k in JP},**globals().get('HINGES',{})},'lamps':{k:Q(JP[k]).tolist() for k in JP if 'light' in k},'marks':{**{k:Q(JP[k]).tolist() for k in JP if k.startswith(('exhaust','handle_','seat_'))},**WIPERS}},open(f'{out}/anchors.json','w'),indent=1)
 print(open(f'{out}/anchors.json').read())

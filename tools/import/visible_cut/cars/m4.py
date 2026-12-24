@@ -11,7 +11,7 @@ isdoor=np.char.startswith(PT,'door_'); bone[isdoor]=PT[isdoor]; bone[PT=='boot']
 out_=W('out')>0; fin[out_&(cs[:,2]>-.27)]='gloss'
 box=(ax<.80)&(cs[:,1]>-1.70)&(cs[:,1]<1.0)&(cs[:,2]>-.42)
 INT=['Leather_1B','leather_2','RED120','carbon_interior','fabrica_surface_addedroughnessaoso','seatbeldfs_b','bmw_m2g87_2023_interior_patterna_033000','bmw_m4competitiong82_2021_interior_stitchespatterna_materialaosomask','B005','B070','B078']
-inter=~paint&~glass&~em&box&((W('glass')==0)|has(tx,INT)|has(BN,['seat','dashboard','interior','dials'])); sw=BN=='steeringwheel'; inter|=sw&~glass
+inter=~paint&~glass&~em&box&((W('glass')==0)|has(tx,INT)|has(BN,['seat','dashboard','interior','dials'])); inter|=(BN=='interior')&np.char.startswith(tx,'fabrica')&(cs[:,2]>.55); sw=BN=='steeringwheel'; inter|=sw&~glass
 grp[inter]='int'; fin[inter]='int'; m=inter&~isdoor&~lid; bone[m]='Interior'; bone[sw]='steeringwheel'; keep&=~(sw&glass)
 grp[paint]='paint'; fin[paint]='paint'
 q=paint&(BN=='interior'); grp[q]='int'; fin[q]='int'; bone[q]='Interior'     # the shelf below the rear window wears body colour in the download
@@ -41,3 +41,8 @@ def PANELS(ax,y,z): return {'bonnet':PT=='bonnet','bumper_f':(BN=='bodyshell_f')
 
 ONE_FINISH=True
 SOFT=np.full(len(T),which=='mid')
+# the cabin's materials, by texture (cut.py)
+keep&=~((tx=='RED120')&(BN=='windscreen_r'))     # the rear window's heating wires
+CABIN={'iseat':['leather_2'],'iseatb':np.char.startswith(tx,'bmw_m4competitiong82_2021_in')|(tx=='RED120')|(tx=='generic_plastic_1B')&(BN=='seat'),'icarpet':['vehicle_generic_smallspecmap'],'iroof':(tx=='B078')|np.char.startswith(tx,'fabrica_surface'),'imetal':['b053','bmw_badge_003_diff','bmw_emblem_024_basecoloralph','B070'],'itrim':['carbon_interior'],'iglass':(tx=='bmw_m4_dash')|(tx=='bmw_m4competitiong82_2021_in')&(BN=='dashboard'),'ilow':(tx=='generic_plastic_1B')&(BN!='seat')|np.isin(tx,['B005','seatbeldfs_b'])}
+WIPER_NEAR=.07     # its wipers lie on the cowl, not on the glass
+HINGES={'steeringwheel':[-.36558,.23096,.50902]}     # its bone is not at the wheel; the middle of the wheel's rim, in the cut's frame

@@ -42,3 +42,7 @@ WHEEL=[([0],'black'),([1],'steel')]; WHEEL_R=.417
 def PANELS(ax,y,z): return {'bonnet':PT=='bonnet','bumper_f':(BN=='bumper_f')|((y>1.95)&(z<.10)&(grp=='trim')&(BN!='chassis')),'bumper_r':BN=='bumper_r','wing':(y>.84)&(y<=2.0)&(ax>.66)&(z>-.30)&(z<.60)}
 ONE_FINISH=True
 SOFT=has(BN,['bumper_f','bumper_r','boot','fari.001'])&has(tx,['black','vehicle_generic_detail2'])|(which=='mid')     # honeycomb grilles, modelled hole by hole
+# the cabin's materials (cut.py): this car has one picture per part, so its brightness tells leather from plastic
+keep&=~((tx=='black')&(BN=='bumper_f')&(np.abs(cen[:,0])>.86)&(cen[:,1]>1.95)&(cen[:,1]<2.05))     # the filler in the seam to the wing lies on the paint and pokes through it
+CABIN={'iseat':(tx=='seats')&(lum>.16),'iseatb':(tx=='seats')&(lum<=.16),'iroof':(tx=='salon')&(cen[:,2]>.86),'icarpet':(tx=='salon')&(cen[:,2]<.12),'ilow':(tx=='salon')&(cen[:,2]<=.86)&(cen[:,2]>=.12)&(lum<.25)|np.isin(tx,['belts','bedside']),'iglass':np.isin(tx,['buttons','script_rt_dials_supergt']),'imetal':np.isin(tx,['doorbuttons','steeringwheelbuttons'])}
+CABIN['iseat']|=np.isin(tx,['backdoor','frontdoorleft','frontdoorright'])&(lum>.3)

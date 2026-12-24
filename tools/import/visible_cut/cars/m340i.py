@@ -1,5 +1,5 @@
 """BMW M340i (G20): which part of the car is what. Run by cut.py in its own names, see README.md, "Another car"."""
-decal=sh=='FFE6FBEA'; drop=decal|np.char.startswith(BN,'hub_')|(BN=='extra_1')|np.isin(BN,['misc_o','misc_p','misc_u','misc_z'])|np.isin(tx,['b20','RAZIK_EXTRA','snowperf'])
+decal=sh=='FFE6FBEA'; drop=decal|np.char.startswith(BN,'hub_')|(BN=='extra_1')|np.isin(BN,['misc_u','misc_z'])|np.isin(tx,['b20','RAZIK_EXTRA','snowperf'])
 keep=seen&~drop&(area>1e-9)
 side=np.where(cen[:,0]<0,'l','r'); dp=np.where(cen[:,0]<0,'dside','pside')
 n=len(T); grp=np.full(n,'',object); fin=np.full(n,'black',object); bone=np.full(n,'bodyshell',object)
@@ -43,7 +43,7 @@ i_=em&(tx=='lights_lod0_a')&(cen[:,1]>1)&(C[:,0]>.55)&(C[:,2]<.25)&(C[:,1]>.25);
 r=(tx=='lights_red')&(sh=='D963B58B'); grp[r]='lens_r'; fin[r]='lens'; bone[r]='taillight_'+side[r].astype(object)+'_glass'
 grp[glass]='glass'; fin[glass]='glass'
 q=glass&(bone.astype(str)=='steeringwheel'); grp[q]='int'; fin[q]='int'  # the window slot can't hold the steering wheel's bone
-for a,b in (('windscreen','windscreen'),('windscreen_r','windscreen_r')): bone[glass&(BN==a)]=b
+for w_ in('windscreen','windscreen_r','window_lf','window_rf','window_lr','window_rr'): bone[glass&(BN==w_)]=w_
 r=glass&(cen[:,1]<-1.5)&~np.isin(BN,['windscreen_r','window_lr','window_rr']); grp[r]='lens_r'; fin[r]='lens'; bone[r]='taillight_'+side[r].astype(object)+'_glass'
 f=glass&(cen[:,1]>1)&(BN!='windscreen'); grp[f]='lens_f'; fin[f]='lens'; bone[f]='headlight_'+side[f].astype(object)+'_glass'
 f=glass&mir; grp[f]='trim'; fin[f]='chrome'; bone[f]=mb[f]
@@ -59,3 +59,6 @@ fin[(grp=='int')&(PT=='boot')&(cen[:,1]<-1.5)]='int'; q=(grp=='int')&(PT=='boot'
 PLATE=BN=='extra_1'
 WHEEL=[([1],'steel')]; WHEEL_R=.334   # wheel.glb's rim, and the radius of its tyre
 def PANELS(ax,y,z): return {'bumper_f':(BN=='misc_n')|((y>1.95)&(z<.38)&(grp=='trim')),'bumper_r':(y<-1.82)&(z<.27),'bonnet':PT=='bonnet','wing':BN=='misc_a'}
+# the cabin's materials, by texture (cut.py)
+CABIN={'iseat':['leather'],'iseatb':['dinghyblack'],'iroof':['alcsn'],'icarpet':['carpetblk','underbody'],'imetal':['7','bmwlogonew','badgea_diff','vehicle_generic_smallspecmap','harmankardonlg'],'itrim':['carbon1'],'iglass':['midtrkscrn','dashboardtrk','aclow'],'ilow':['grille6_diff','mbelts','speakersd']}
+q=(tx=='dinghyblack')&(BN!='misc_i')&(BN!='misc_j'); CABIN['iseatb']=(tx=='dinghyblack')&~q; CABIN['ilow']=np.isin(tx,CABIN['ilow'])|(q&(cen[:,2]<.35))

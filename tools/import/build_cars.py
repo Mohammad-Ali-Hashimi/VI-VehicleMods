@@ -12,7 +12,7 @@ anchors.json; its numbers sit in visible_cut/donors/<car>/ (donor.json, places.j
    "cars": [{"donor": "intruder", "from": "<that car's out/>", "registry": "<stock registry>.xml",
              "stock": {"hi": "<raw export of the stock model>", "mid": "...", "far": "..."}}]}
 
-  "dent_moved": true   parts whose hinge moves (donor.json "hinges") keep the damage cells, so that they dent; a trial, see fix_cells.py
+  "fixed_glass": true   windows that never break: the way back if broken glass goes wrong (glass_to_body.py)
 
 The build is <work>/out/<archive>.rpf; a line per finding is printed, and the steps' own output is in <work>/<car>_<model>.log."""
 import concurrent.futures
@@ -23,6 +23,9 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "research")]
+import finish_car  # noqa: E402
+import vehfmt  # noqa: E402
 
 
 def run(args, log, **env):
@@ -34,6 +37,37 @@ def run(args, log, **env):
     return r
 
 
+def carried_parts(J, places, stock):
+    """(what carry_parts.py moves, the bones that go with it, the places left for place_bones.py)"""
+    car = vehfmt.load(stock)
+    at = lambda n: finish_car.world_pos(car, car.bone_by_name[n])
+    text = lambda p: ",".join(f"{x:.4f}" for x in p)
+    parts, bones = [], []
+
+    def carry(kind, bone, spec):
+        if bone in car.bone_by_name:
+            parts.append(f"{kind}:{bone}={spec}")
+            bones.append(bone)
+    # the front seats, with the driver and everything on them; the steering column with its wheel
+    for root, held in (("seat_base_lf_mover", "seat_dside_f"), ("seat_base_rf_mover", "seat_pside_f"), ("steer_parent", "steeringwheel")):
+        if held in places:
+            carry("part", root, f"@{held}:{text(places[held])}")
+            bones.append(held)
+    for n in ("seat_dside_r", "seat_pside_r"):
+        if n in places:
+            carry("part", n, text(places[n]))
+    # what lies in the boot goes with the boot's end, or it sticks out through the lid
+    back = places["plate_r"][1] - at("plate_r")[1]
+    for n in ("cargo_volume", "body_storage"):
+        carry("part", n, f"-,~{back:.4f},-")
+    for n, d in J.get("hinges", {}).items():        # these turn at the new edge
+        carry("hinge", n, f"-,~{d},-")
+    for n, d in J.get("track", {}).items():         # the wheels further out, for a wider body
+        carry("part", n, f"~{d},-,-")
+    left = {n: p for n, p in places.items() if n not in bones and not n.startswith("wheel_")}
+    return parts, bones, left
+
+
 def main():
     spec = json.load(open(sys.argv[1]))
     cli, exe, stock, work = (os.path.abspath(os.path.expanduser(spec[k])) for k in ("cli", "exe", "archive", "work"))
@@ -41,7 +75,6 @@ def main():
     built = os.path.join(work, "out", name)
     src = os.path.join(work, "from", name)
     os.makedirs(src, exist_ok=True)
-    dent = ["--dent-moved"] if spec.get("dent_moved") else []
     cars = []
     for car in spec["cars"]:
         d = os.path.join(HERE, "visible_cut", "donors", car["donor"])
@@ -71,9 +104,9 @@ def main():
         J, model = car["J"], car["J"]["models"][which]
         start, stockdir, near = start_of(model), car["stock"][which], car["stock"]["hi"]
         log = open(os.path.join(work, f"{car['donor']}_{which}.log"), "w")
-        places = os.path.join(car["dir"], "places.json")
-        wheel = ",".join(f"{v:.3f}" for v in json.load(open(places))["steeringwheel"])
-        moved = [f"{n}=-,~{d},-" for n, d in J.get("hinges", {}).items()]      # these turn at the new edge
+        parts, carried, rest = carried_parts(J, json.load(open(os.path.join(car["dir"], "places.json"))), stockdir)
+        places = os.path.join(work, f"{car['donor']}_{which}_places.json")
+        json.dump(rest, open(places, "w"))
         raw = os.path.join(work, "x", f"{car['donor']}_{which}")
 
         def export():
@@ -84,15 +117,25 @@ def main():
 
         def step(tool, *args):
             return run([sys.executable, os.path.join(HERE, tool), *args], log)
-        step("finish_car.py", built, start, export(), stockdir, near, "--anchors", os.path.join(car["from"], "anchors.json"))
-        step("move_hinges.py", built, start, export(), f"steeringwheel={wheel}", *moved)
+        glass = [] if spec.get("fixed_glass") else ["--breakable-glass"]
+        step("carry_parts.py", built, start, export(), *parts)      # first: it needs the bones as the donor has them
+        step("finish_car.py", built, start, export(), stockdir, near, "--keep-seats", *glass,
+             "--anchors", os.path.join(car["from"], "anchors.json"), "--carried", ",".join(carried))
         step("place_bones.py", built, start, export(), places)
-        step("rig_table.py", built, start, export())
-        step("wheel_tangents.py", built, start, export())
-        step("fix_cells.py", built, start, export(), stockdir, near, *dent)
+        step("wheel_tangents.py", built, start, export())       # the far model's wheels; the near ones are the game's own
+        step("fix_cells.py", built, start, export(), stockdir, near, "--dent-moved")
+        if glass:
+            step("fit_glass_windows.py", built, start, export(), car["near"])
         r = step("check_build.py", export(), stockdir, "--rt", "newkey", "--cells", near,
-                 "--glows", os.path.join(car["dir"], "glows.json"), *dent)
+                 "--glows", os.path.join(car["dir"], "glows.json"), "--dent-moved")
         return f"=== {car['donor']} {which} (row at {start})\n" + (r.stdout + r.stderr)[-2500:]
+
+    for car in cars:        # every level's windows are fitted to the near model's panes
+        model = car["J"]["models"]["hi"]
+        car["near"] = os.path.join(work, "near", name, model)
+        shutil.rmtree(car["near"], ignore_errors=True)
+        run([cli, "rpf9", "export", built, "--out", os.path.join(work, "near"), "--kind", "fragment", "--under", f"{name}/{model}",
+             "--exe", exe], main_log, VIMOD_EVERY_LOD="1", VIMOD_RAW="1")
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as pool:
         for text in pool.map(lambda a: finish(*a), [(c, w) for c in cars for w in c["J"]["models"]]):

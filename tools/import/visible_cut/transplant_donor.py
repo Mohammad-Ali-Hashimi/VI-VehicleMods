@@ -8,6 +8,7 @@ from looks import Looks,mat
 from glaze import glaze
 J=donor.J; HI,MID,FAR=sys.argv[1:4]; TG=os.path.join(donor.HERE,'..','transplant_groups.py'); os.makedirs('out',exist_ok=True)
 LEDS={p:n if isinstance(n,list) else [n,n] for p,n in J['leds'].items()}   # groups, sections
+SPOT={}; put_=('int_a','int_b','int_c'); CABIN=('idash','ilow','iseat','iseatb','icarpet','iroof','imetal','itrim','iwheel')
 def run(src,stem,groups,dst,bone,rules):
     r=subprocess.run([sys.executable,TG,src,stem,groups,dst,bone,*rules],capture_output=True,text=True); open(f't_{groups}.txt','w').write(r.stdout+r.stderr)
     if r.returncode: sys.exit(f'{groups}: '+(r.stdout+r.stderr)[-900:])
@@ -22,6 +23,11 @@ def looks(folder,stem,near):
     for k,p in(('badge',r['plastic']),('screen',None)):
         a=J.get('atlas',{}).get(k,{}).get('material')
         if k in near: r[k]=f([near[k]],[a]) if a else p or f'{near[k]}:>-5'
+    # the cabin's materials (cut.py, CABIN), by what stock cars wear where: 42 the wheel's rim, 44 the dashboard and the door tops, 46 and 47 the seats,
+    # 49 the carpet, 184 the headlining, 57 metal, 41 the inlays, 205 the hard plastic below
+    same=lambda p:'4AA38282' in json.dumps(L.g['materials'][p['material']]); cab=body+[near[k] for k in('int_a','int_b','int_c') if k in near]; cab+=[f'{m}.{p}' for m in range(3) for p,q in enumerate(L.g['meshes'][m]['primitives']) if same(q) and f'{m}.{p}' not in cab]
+    for k,l_,b_ in(('idash',[44,45,43],['interior']),('ilow',[205,204,44],['interior']),('iseat',[46,45,44],['seat']),('iseatb',[47,46,44],['seat']),('icarpet',[49,53,205],['interior']),('iroof',[184,52,44],['interior']),('imetal',[57,44],['interior']),('itrim',[41,40,44],['interior']),('iwheel',[42,43,44],['steering'])): r[k]=f(cab,l_,b_)
+    for k in[k for k in put_ if k in near]: SPOT[stem,k]=L.spot(near[k])
     r['ledm']=r['led']; r.update(J.get('looks',{})); return r
 def level(src,stem,groups,dst,put,near,ms,K):
     """put: this level's slots; near: the most detailed level's, still stock, which the looks K are read from"""
@@ -34,6 +40,7 @@ def level(src,stem,groups,dst,put,near,ms,K):
     r+=[f'tag=ledm:{K["ledm"]}',f"tag=lensclear:{K['clear']}",f"style={put['lens_r']}:{K['lens']}",f"style={put['lens_f']}:{K['clear']}"]
     r+=[f"style={put['int_a']}:{K['int_a']}",f"style={put['int_b']}:{K['int_b']}",f"tag=int:{K['int_a']}"]+[f"style={put[g]}:{K['int_a']}" for g in put if g=='int_c']+[f'tag={t}:{K[t]}' for t in('tyre','chrome','mirror','steel')]+[f"tag=steel@b.{b}:{K['pipe']}" for b in("bodyshell","bumper_r")]
     r+=[f"tag=chrome@b.door_{s}_f:{K['plastic']}" for s in('dside','pside')]
+    r+=[f'tag={t}:{K[t]}' for t in CABIN]+[f"tag=iglass:{K['plastic']}",'uv=iglass:0.0010,0.9993']+['uv='+','.join(CABIN)+':0.0010,0.9993']+[f'slotuv={put[k]}:'+','.join((*CABIN,'iglass'))+':%.4f,%.4f'%tuple(SPOT[stem,k]) for k in put_ if k in put]+['grain='+','.join(CABIN)+':.15']
     # plain finishes on plain spots of the texture, a lamp on the middle of the picture of a bulb or an LED
     r+=['uv=gloss,black,steel,chrome,mirror,tyre:0.0010,0.9993','uv=paint:0.0006,0.9997','uv=lamp:0.183,0.365','uv='+','.join(f'{pre}{k:02d}' for pre,n in LEDS.items() for k in range(n[0]))+':0.7809,0.5311']
     if 'badge' in put: r+=[f"style={put['badge']}:{K['badge']}",f"tileuv={put['badge']}"]      # atlas.py's pictures
