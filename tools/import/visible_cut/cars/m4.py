@@ -1,7 +1,7 @@
 """BMW M4 (G82): which part of the car is what (see README.md, "Another car"). vis.py with PLATES=extra_1,extra_2,extra_5,extra_6.
 The car stands on its origin in the download; car.glb was moved down so that the wheels are at -.297 as in the others.
-The donor (Dominator Classic) has no lamp that opens with its boot lid, so the lid's lamps are red glass without a light."""
-cs=P[T].mean(1); lum=C.mean(1); ax=np.abs(cs[:,0]); has=np.isin      # cs: middles in the source car's own frame, in metres
+Lamps as on the M5: projectors, daylight bars and signals each on a lamp of their own, and the lid's own strip and reversing lamps."""
+cs=P[T].mean(1); lum=C.mean(1); ax=np.abs(cs[:,0]); has=np.isin; wide=np.abs(cen[:,0])*.98/SX[0]      # cs: middles in the source car's own frame, in metres
 paint=sh=='F9FB7331'; glass=sh=='7C98D207'; em=sh=='E515A6E7'; decal=sh=='FFE6FBEA'; plates=['extra_1','extra_2','extra_5','extra_6']
 drop=decal|(sh=='C9866CC2')|np.char.startswith(BN,'hub_')|has(BN,plates)|(em&has(tx,['b128']))
 keep=seen&~drop&(area>1e-9)
@@ -17,23 +17,26 @@ grp[paint]='paint'; fin[paint]='paint'
 q=paint&(BN=='interior'); grp[q]='int'; fin[q]='int'; bone[q]='Interior'     # the shelf below the rear window wears body colour in the download
 q=~inter&~paint&~glass&(ax>.35)&(ax<.75)&(cs[:,1]<-2.05)&(cs[:,2]<-.24)&has(tx,['b053','b097','b033']); fin[q]='steel'
 fin[(tx=='rgba3459c9ff')&~inter]='chrome'     # the badges are black, with their letters and white fields laid on (donor.json, pictures); so is the tail lamps' housing
-# ---- lamps. In front the projectors and the inner light bar are the headlamp, the outer bar the turn signal
+LID_LAMPS={r['to'].partition('@')[2] for r in donor.J.get('lamps',[])}     # a donor whose lid has reversing lamps gets the car's own there, not in the wings
+# ---- lamps. In front the projectors are the headlamp, both light bars and the small lamp beside them the daylight
 def lamp(q,f,b): grp[q]='lamps'; fin[q]=f; bone[q]=b[q] if isinstance(b,np.ndarray) else b
 fin[em]=np.where(cs[em,1]>0,'chrome','gloss'); bar=em&(tx=='lightdim_alpha50')&(cs[:,1]>1); dot=em&np.char.endswith(tx,'LightFront_A_Light_ColourB')
-lamp((em&np.char.startswith(BN,'headlight'))|(bar&(ax<=.672)),'lamp','headlight_'+side); lamp(dot|(bar&(ax>.672)),'lampturn','indicator_'+side+'f')
+lamp(em&np.char.startswith(BN,'headlight'),'lamp','headlight_'+side); lamp(dot|bar,'lampdrl','drlight_'+side+'f')
+lamp(em&isdoor&np.char.endswith(tx,'LightFront_A_Light_Headlight'.lower()),'lampside','indicator_'+side+'m')     # the signal in the mirror
 lamp(em&np.char.startswith(BN,'taillight'),'lamptail','taillight_'+side); lamp(em&has(BN,['brakelight_l','brakelight_r']),'lampstop','brakelight_'+side)
 lamp(em&np.char.startswith(BN,'indicator_'),'lamp','indicator_'+side+'r'); q=em&(BN=='brakelight_m'); fin[q]='gloss'
+lamp(em&(BN=='lightsolid_boot')&(ax>.3),'lamplid','boot'); lamp(em&np.char.startswith(BN,'reversinglight'),'lampback','boot')
 # ---- glass. The tail lamps' upper glass is grey in the download and looked like bare crystal in game: all red, as on the real car, but for the strip over the turn signal
 grp[glass]='glass'; fin[glass]='glass'; q=glass&(tx=='black'); grp[q]='trim'; fin[q]='black'
 for a_,b in(('windscreen',)*2,('windscreen_r',)*2,('window_lf',)*2,('window_rf',)*2,('window_lr',)*2,('window_rr',)*2): bone[glass&(BN==a_)]=b
 v=np.char.startswith(BN,'wind'); lg=has(BN,['lightglass','lightglass_boot','lightsolid','lightsolid_boot'])
 r=glass&lg&(cs[:,1]<-1.2); red_=tx=='redlightglasss_R65A50'; grp[r]='lens_r'; fin[r]='lens'; bone[r]='taillight_'+side[r]+'_glass'
-q=r&lid; fin[q&red_]='lensred'; bone[q]='boot'; keep&=~(q&~red_)
+q=r&lid; fin[q&red_]='lensred'; bone[q]='boot'; keep&=~(q&~red_); fin[q&red_&(cen[:,2]<.4825)]='lensback'     # below the strip it is clear, over the reversing lamp
 r=glass&lg&(cs[:,1]>1); grp[r]='lens_f'; fin[r]='lens'; bone[r]='headlight_'+side[r]+'_glass'; keep&=~(r&(BN=='lightsolid'))
 keep&=~(glass&(tx!='black')&~v&~(lg&(np.abs(cs[:,1])>1)))
 q=glass&(BN=='lightglass')&(cs[:,1]<-1.2)&(cs[:,2]<.12); fin[q]='lensred'; bone[q]='bumper_r'     # reflectors
-# under the wing's swoosh of tail light the glass is clear: inside over the turn signal, outside over the reversing lamp
-low_=(grp=='lens_r')&red_&~lid&(cen[:,2]>.35)&((.3617*np.abs(cen[:,0])+.9323*cen[:,2]<.656)|(cen[:,2]<.442)); REV=low_&(cen[:,2]<.442)&(np.abs(cen[:,0])>.693); q=low_&~REV
+# under the wing's swoosh of tail light the glass is clear: inside over the turn signal, outside over the reversing lamp, on a donor that has it there
+low_=(grp=='lens_r')&~lid&(cen[:,2]>.35)&(red_&(cen[:,2]<.442)|(.3617*wide+.9323*cen[:,2]<.676)&(wide<.72)); REV=low_&(cen[:,2]<.442)&(wide>.693)&('reversinglight_m' not in LID_LAMPS); q=low_&~REV
 fin[low_]='lensclear'; bone[REV]='reversinglight_'+side[REV]+'_glass'; bone[q]='indicator_'+side[q]+'r_glass'
 PLATE=has(BN,plates)
 WHEEL=[([4,5,6,10,11,12],'gloss'),([13,14,15],'steel'),([7],'chrome')]; WHEEL_R=.340

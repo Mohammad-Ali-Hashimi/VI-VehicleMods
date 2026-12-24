@@ -1602,5 +1602,29 @@ backport). Lamps, wheels, wipers and windscreens work on all five cars. Faults, 
   a colour, so its roundels are black and white, drawn as outlines like its dials.
 - **The M340i's pale centre screen** is sunlight on black glass: its texture is black. Nothing was changed.
 
+(`fit_shapes.py` is gone since the next round, see below; `fit_places.py` moves the named places.)
+
 Builds: `full_sedans`, `full_m8`, `full_toyota` (need `bmw_textures`) and `full_m4`. `check_build.py` finds no problems, and lamps, lamp bones and wheel bones are the same as in the `final_*`
 builds but for the M4's tail lamp glass and the M5's plate, 1.8 cm lower. **Not tested in game yet.**
+
+## 2026-12-24, later: the full builds in game, and three new donors
+
+`full_*` were tested. The M8's lamps, driver and steering wheel are right, and are the measure for the others. Faults, and what was found in the files:
+
+- **All glass broke and doors shifted at the slightest bump.** Main suspect: the collision hulls scaled to the new car (`fit_shapes.py`) no longer lay in the damage lattice, which kept the
+  donor's shape. The hulls are the donor's own again; `fit_places.py` moves only the named places. **Not proven**, and bullets may pass at the edges where car and hull differ.
+- **Side windows never broke.** A pane is layers, numbered in the last lane of vertex channel 25; the import had given every layer the same number. `glass_layers.py` restores them.
+- **The M340i was the worst fit**: the Intruder's tail is 28 cm longer, its seat 17 cm further forward and 11 cm higher. New donors: M340i on `jugular` (tail 8 cm longer), M4 on `drafter` (breakable
+  rear window, lamps on the lid), Land Cruiser on `montagne`. Its roof stands 16 cm above the Montagne's.
+- **Rear turn signals not visible.** All but the M8 used the reflector's material (11) for them, now the bulb's (23). In the M4 the signal also lay under red glass: `indicator_*r_glass` is clear.
+- **LED sections**: a glow only lights a section the stock lamp has geometry in. `transplant_donor.py` moves ours to the nearest such section (`own_sections` exempts a lamp that was seen working).
+- **Chrome tail lamps** (Land Cruiser): the outer glass was clear. Red now, except over the turn signal.
+- **A lamp could be thinned away** as hardly visible: the M5's third brake lamp was. `cut.py` keeps the last piece of every lamp.
+- **A bone survives an import only while its slot still names it.** `transplant_groups.py` leaves one tiny triangle per bone that would be lost, also in emptied slots.
+- **See-through spots**: floors, sunroof and grille were modelled from one side only. `backs.py` turns round what shows only its back and gives the rest a second side, as far as the slots have room.
+- **The far model had no roof** (Land Cruiser): `cutlow.py` stopped at 1.05 m above the car's middle. It goes by the car's own height now.
+
+Textures nobody else uses: Jugular 405, 69, 186; Montagne 701, 276; V-STR 649, 433; FR36 666, 127. The Drafter has none.
+
+Builds: `full5_m340i`, `full5_coupes` (M8 and M4), `full5_toyota`, `full5_sedan` (M5; the Intruder is stock) with the texture pack `bmw_textures2`. `check_build.py` finds no problems.
+**Not tested in game yet.**

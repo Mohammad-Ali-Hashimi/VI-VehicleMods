@@ -45,6 +45,7 @@ for c_ in json.load(open(donor.car('cuts.json'))).get(os.environ.get('CAR','m340
     q=np.isin(sh,['F9FB7331','E029BF8E'])|(tx=='ms_paint') if c_['of']=='paint' else np.isin(sh,['7C98D207','D963B58B'])
     lo,hi=D[T].min(1),D[T].max(1); far_=np.abs(D[T][:,:,0]).max(1); near_=np.abs(D[T][:,:,0]).min(1); lo[:,0],hi[:,0]=near_,far_
     for k,(a_,b_) in c_['where'].items(): j='xyz'.index(k); q&=(hi[:,j]>=a_)&(lo[:,j]<=b_)
+    if 'sx' in c_: c_['plane'][0]*=c_['sx']/SX[0]      # numbers taken at another width
     print('cut',c_['of'],c_['plane'],slice_at(c_['plane'],q))
 cen=D[T].mean(1); fn=np.cross(D[T[:,1]]-D[T[:,0]],D[T[:,2]]-D[T[:,0]]); area=np.linalg.norm(fn,axis=1)/2
 # ---- what is seen
@@ -134,7 +135,8 @@ allv=sum(W(k) for k in V if k not in('PT','BN','glass','out'))*.5+W('out'); cv=n
 if far:
     # big outer pieces only; the glass a second time in black in place of the cabin
     keep&=glass|(ca>np.where(grp=='paint',.035,.02))&(dens[lab]>.12*rate)&np.isin(grp,['paint','trim'])&np.isin(fin,['paint','gloss'])
-keep&=glass|(cv>=np.where((grp=='paint'),40,250))&~((grp=='int')&(ca<.0006)); grp[~keep]=''
+last=np.isin(bone.astype(str),list(set(bone[keep&(grp=='lamps')].astype(str))-set(bone[keep&(grp=='lamps')&(cv>=250)].astype(str))))&(grp=='lamps')     # all that a lamp has: the M5's third brake lamp, small and behind the rear window
+keep&=glass|last|(cv>=np.where((grp=='paint'),40,250))&~((grp=='int')&(ca<.0006)); grp[~keep]=''
 if not far:
     q=keep&(V['nobonnet']>1)&(W('out')==0)&(grp=='trim')&(bone=='bodyshell')&(cen[:,1]>.8)
     if 'BAY' in globals():        # a bay with one light texture on everything came out as a mirror (the M4): big pieces dull, pieces under BAY m2 glossy
@@ -150,6 +152,9 @@ if globals().get('ONE_FINISH'):
     q&=(g_+b_<.35); fin[q]=np.where(g_[q]>=b_[q]*.6,'gloss','black')
 F=np.where(lowimp|under,3.0,1.0); F[(grp=='paint')&(F>1)]=5.0; F[grp=='int']=1.3; F[(grp=='int')&(bone=='steeringwheel')]=.45; F[(grp=='int')&(bone=='Interior')&(cen[:,1]>.25)&(cen[:,2]>.15)&(~lowimp)]=.8
 F=F*globals().get('ROUGH',1.)     # a car's own list of parts that may be coarser
+if donor.J.get('paint_share') and which!='low':      # the donor's slots for paint are too small: painted lids and doors share the trim's, as some of its own paint does
+    q=(grp=='paint')&(np.char.startswith(bone.astype(str),'door_')|np.isin(bone.astype(str),['bonnet','boot'])); grp[q]='trim'; F[q]*=donor.J['paint_share']
+FACT={}      # finer or coarser than the rest of its group: parts on a bone that only some slots can hold (fill)
 groups={k:[] for k in ('paint','trim','int','glass','lamps','lens_f','lens_r')}
 print({k:int((grp==k).sum()) for k in groups},'of',n)
 # ---- wheels: the car's own, on the wheel bones
@@ -330,7 +335,7 @@ def chunks(gname):
 def thinned(a):
     gname,e,(tg,f,t,w_)=a
     # a paint normal off by 0.1 counts as 1.5 cm: reflections show it long before the shape does
-    r=simp(D,N,t,e*f,nw={'paint':.15,'trim':.03}.get(gname,.004),weld=w_,ang=(50 if which=='hi' else 85) if gname=='int' else 40)
+    r=simp(D,N,t,e*f*FACT.get(tg.partition('@b.')[2],1.),nw=.15 if tg.startswith('paint@') else {'trim':.03}.get(gname,.004),weld=w_,ang=(50 if which=='hi' else 85) if gname=='int' else 40)
     return (grain(*r) if gname=='int' and which=='hi' and len(r[2]) else r)+(tg,)
 def grain(p,m,t):
     """Corners parted where the faces they join lie nearest different axes: transplant_groups.py lays the leather's grain along those"""
@@ -432,30 +437,64 @@ def cutp(p,k):
         u,inv=np.unique(t[s].reshape(-1),return_inverse=True); r.append((pos[u],nr[u],inv.reshape(-1,3),tg))
     return r
 BONES=json.load(open(donor.path('bones.json'))) if donor.DIR and os.path.exists(donor.path('bones.json')) else {}
+def allowed(b_,slots):
+    """The slots whose model has the bone: the importer refuses it in any other. All, if none has it"""
+    none=BONES.get('none',{}).get(which,{}); far_=b_ in BONES.get('far_bones',[])
+    r=[s for s in slots if b_ not in none.get(s,[]) and not(far_ and s in BONES.get(which,[])) and (s!='lamps_t' or far_)]; return r or list(slots)      # lamps_t: see transplant_donor.py
+def tight(parts,slots):
+    """The bones whose slots can't hold what is on them, or None"""
+    names=[s[0] for s in slots]; on={}
+    for p in parts: b_=p[3].partition('@b.')[2]; x=on.setdefault(frozenset(allowed(b_,names)),[set(),0,0]); x[0].add(b_); x[1]+=len(p[0]); x[2]+=len(p[2])
+    for S in on:
+        if len(S)==len(names): continue
+        v,t=(sum(x[k] for A,x in on.items() if A<=S) for k in(1,2)); V,T_=(sum(s[k] for s in slots if s[0] in S) for k in(1,2))
+        if v>.97*V or t>.97*T_: return set().union(*(x[0] for A,x in on.items() if A<=S)),max(v/V,t/T_)
 def fill(parts,slots):
     """spread parts over slots [(name,vcap,tcap)], splitting a part where a slot is full"""
-    parts=sorted(parts,key=lambda p:-len(p[2])); left=[[s,v,t,[]] for s,v,t in slots]; q=list(parts)
+    names=[s[0] for s in slots]; free=lambda p:len(allowed(p[3].partition('@b.')[2],names)); parts=sorted([p for p in parts if len(p[2])],key=lambda p:(free(p),-len(p[2]))); left=[[s,v,t,[]] for s,v,t in slots]; q=list(parts)
     while q:
         p=q.pop(0); fit=[l for l in left if l[1]>=len(p[0]) and l[2]>=len(p[2])]
         # doors go where the donor has its own: the importer looks a bone up in the masks of the donor's slots
         door='@b.door_' in p[3] or 'wiper' in p[3]; big=p[3].partition('@b.')[2] in BONES.get('far_bones',[])
         if big: fit=[l for l in fit if l[0] not in BONES.get(which,[])]      # these slots number their bones in one byte
-        if fit: l=min(fit,key=lambda l:(door!=('door' in l[0] or l[0]=='int_b'),l[2]))
+        ok_=allowed(p[3].partition('@b.')[2],names); fit=[l for l in fit if l[0] in ok_]
+        if fit and BONES.get('none'): l=min(fit,key=lambda l:(-len(BONES['none'][which].get(l[0],[])),l[2]))      # keep the slots that hold more kinds of parts
+        elif fit: l=min(fit,key=lambda l:(door!=('door' in l[0] or l[0]=='int_b'),l[2]))
         else:
-            l=max([l for l in left if not(big and l[0] in BONES.get(which,[]))],key=lambda l:min(l[1],l[2])); k=int(min(l[1]/len(p[0]),l[2]/len(p[2]))*len(p[2])*.93)
+            l=max([l for l in left if l[0] in ok_],key=lambda l:min(l[1],l[2])); k=int(min(l[1]/len(p[0]),l[2]/len(p[2]))*len(p[2])*.93)
             if k<20: raise SystemExit(f'slots full: {p[3]} {len(p[2])} left')
             p,rest=cutp(p,k); q.insert(0,rest)
             while len(p[0])>l[1]: p,x=cutp(p,int(len(p[2])*.95)); q.insert(0,x)
         l[1]-=len(p[0]); l[2]-=len(p[2]); l[3].append(p)
     for s,_,_,ps in left: save(s,ps)
 B_=json.load(open(donor.path(f'budget_{which}.json'))); spill=[]
+def divert(parts,slots,room):
+    """Door panels that the cabin's slots with doors can't hold go to the trim's, as far as `room` [vertices, triangles] goes: (what stays, what goes)"""
+    names=[s[0] for s in slots]; doors=sorted([p for p in parts if '@b.door_' in p[3]],key=lambda p:len(p[2])); rest=[p for p in parts if '@b.door_' not in p[3]]; go=[]
+    if not doors or not room[0] or len(ok:=allowed(doors[0][3].partition('@b.')[2],names))==len(names): return parts,[]
+    V,T_=(.95*sum(s[k] for s in slots if s[0] in ok) for k in(1,2)); v,t=(sum(len(p[k]) for p in doors) for k in(0,2)); gv=gt=0
+    while doors and (v>V or t>T_):
+        p=doors.pop(0); f=min(1,max((v-V)/len(p[0]),(t-T_)/len(p[2]))*1.05,(room[0]-gv)/len(p[0]),(room[1]-gt)/len(p[2]))
+        if f*len(p[2])<20: doors.insert(0,p); break
+        if f<1: p,q=cutp(p,int(f*len(p[2]))); doors.insert(0,q)
+        go.append(p); v-=len(p[0]); t-=len(p[2]); gv+=len(p[0]); gt+=len(p[2])
+        if f<1 and (gv>.97*room[0] or gt>.97*room[1]): break
+    return rest+doors,go
 order=sorted(B_['groups'].items(),key=lambda x:x[0]!='int')      # the cabin first: what its slots can't hold goes into the trim's
 for gname,slots in order:
+    FACT.clear()
     k=B_.get('fill',.985); ex=wheels(*B_['wheel'])+spill+backing()+LETTERS if 'trim' in gname else strip_lens() if gname=='lens_r' and not far else reversing() if gname=='lamps' and not far else None
     if ex: print('wheels and cabin',sum(len(x[0]) for x in ex),sum(len(x[2]) for x in ex))
     more=B_.get('spill',[0,0]) if gname=='int' else [0,0]
     while True:
         parts=pool(gname,int((sum(s[1] for s in slots)+more[0])*k),int((sum(s[2] for s in slots)+more[1])*k),ex)
+        away=[]
+        if more[0] and not far: parts,away=divert(parts,slots,B_.get('door_spill',[0,0]))
+        for _ in range(12):
+            if far or not BONES.get('none') or not (x:=tight(parts,slots)): break
+            for b_ in x[0]: FACT[b_]=FACT.get(b_,1.)*max(1.12,x[1]**1.4)
+            print('coarser',round(max(FACT[b_] for b_ in x[0]),2),sorted(x[0])); LAST.pop(gname,None); parts=pool(gname,int((sum(s[1] for s in slots)+more[0])*k),int((sum(s[2] for s in slots)+more[1])*k),ex)
+            if more[0]: parts,away=divert(parts,slots,B_.get('door_spill',[0,0]))
         if more[0]:
             # doors and steering wheel stay in the cabin's slots, the fixed cabin is cut by length
             fixed=sorted([p for p in parts if p[3].endswith('@b.Interior')],key=lambda p:-len(p[2])); own=[p for p in parts if not p[3].endswith('@b.Interior')]; spill=[]
@@ -468,7 +507,7 @@ for gname,slots in order:
                     while len(a_[0])>rv: n_=int(n_*.97); a_,b_=cutp(p,n_)
                     spill.append(b_); p=a_
                 own.append(p); rv-=len(p[0]); rt-=len(p[2])
-            parts=own; print('spilled into the trim',sum(len(p[0]) for p in spill),sum(len(p[2]) for p in spill))
+            spill+=away; parts=own; print('spilled into the trim',sum(len(p[0]) for p in spill),sum(len(p[2]) for p in spill))
         try: fill(parts,[tuple(s) for s in slots]); break
         except SystemExit as x: print(x); k-=.012
 for k_,r in PICTURE.items():   # Blender's v, up, as in every group

@@ -19,6 +19,7 @@ donor.json (visible_cut/donors/<car>) says what goes where:
 Writes <number>.png for every texture and prints the `ttpf replace` arguments. The normal maps follow the game's: x to the right, y down
 the image, 127 for flat; the upper edges of what stands out have the low green, the left ones the low red."""
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -30,8 +31,9 @@ FINE = 4        # slopes are worked out on a map this many times finer
 
 
 def texture(folder, name):
+    plain = lambda t: re.sub(r"[^0-9a-z]", "_", t.lower())      # exporters write brackets and spaces their own way
     for p in Path(folder).iterdir():
-        if p.name.lower() == f"{name}.png".lower():
+        if p.suffix.lower() == ".png" and plain(p.stem) == plain(name):
             return Image.open(p).convert("RGBA")
     sys.exit(f"no texture {name} in {folder}")
 

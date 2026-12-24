@@ -1,7 +1,7 @@
 """Tag the mirrors' glass (flat faces that look back, on the front doors' mirrors) as its own finish. Usage: mirror.py <groups dir> ..."""
 import sys,os,numpy as np
 for d in sys.argv[1:]:
-    for f in('trim_a','trim_b','trimdoor'):
+    for f in('trim_a','trim_b','trim_c','trimdoor'):
         p=f'{d}/{f}.npz'
         if not os.path.exists(p): continue
         z=dict(np.load(p)); I=z['idx'].astype(int); t=z['tag'].copy(); tags=[str(x) for x in z['tags']]; P=z['pos']

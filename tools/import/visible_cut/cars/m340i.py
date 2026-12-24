@@ -25,6 +25,7 @@ grp[inter]='int'; fin[inter]='int'; m=inter&~isdoor; bone[m]='Interior'; bone[sw
 grp[paint]='paint'; fin[paint]='paint'
 m=em&~inter; grp[m]='trim'; fin[m]='chrome'
 f=em&(tx=='lights_lod0_a')&(cen[:,1]>1); grp[f]='lamps'; fin[f]='lamp'; bone[f]='headlight_'+side[f].astype(object)
+d_=f&(BN=='misc_g'); fin[d_]='lampdrl'; bone[d_]='drlight_'+side[d_].astype(object)+'f'     # the two L strips are the daylight, on lamps of their own as on the M5
 r=(em&np.isin(tx,['lights_lod0_a','lights_red'])&(cen[:,1]<-1.5)); grp[r]='lamps'; fin[r]='lamp'
 kind=np.where(red&((tx=='lights_red')|(np.abs(cen[:,0])<.705)),'brakelight_',np.where(red,'taillight_',np.where(orange,'brakelight_','reversinglight_')))
 bone[r]=kind[r].astype(object)+side[r].astype(object)

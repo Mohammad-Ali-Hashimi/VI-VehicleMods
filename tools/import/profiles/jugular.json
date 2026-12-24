@@ -1,0 +1,21 @@
+{
+  "name": "Jugular (Ocelot)",
+  "about": "Donor car. Used by install and restore only: its cars are built with tools/import/visible_cut (DONOR=donors/jugular) and build_cars.py, not with `import_car.py build`.",
+  "game": {
+    "title_id": "PPSA38500",
+    "version": "01.002.001"
+  },
+  "archive": {
+    "name": "vehicles_cars_sport.rpf",
+    "app0_path": "data/levels/americas/vehicles/vehicles_cars_sport.rpf",
+    "container": "levels_concat.rpf",
+    "offset": 196090934608,
+    "size": 370294544,
+    "sha256": "f7a369bd4817743e64d8140a189c1667807bd50b72c3b27315722640d2f7505f"
+  },
+  "fragment": "hash_d99054a258b1d7d4",
+  "mid": {
+    "fragment": "hash_33e1343ce7640d20"
+  },
+  "bone": "bodyshell"
+}

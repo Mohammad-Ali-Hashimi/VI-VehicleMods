@@ -8,7 +8,7 @@ import numpy as np,sys,glob,trimesh,json,os; from PIL import Image; from trimesh
 d,at_,dj,out=sys.argv[1:5]; P=[];T=[];U=[];Nn=[];C=[];K=[];n=0; COL={'paint':(.15,.25,.5),'chrome':(.8,.8,.8),'steel':(.55,.55,.55),'gloss':(.09,.09,.09),'black':(.05,.05,.05),'tyre':(.06,.06,.06),'int':(.16,.15,.15),'mesh':(.25,.25,.25),'mirror':(.6,.6,.7)}
 for f in sorted(glob.glob(d+'/*.npz')):
     k=f.split('/')[-1][:-4]
-    if k in('glass','lens_r','lens_f'): continue
+    if k in('glass','lens_r','lens_t','lens_f'): continue
     z=np.load(f); t=z['idx'].astype(int); P.append(z['pos']);Nn.append(z['nrm']);U.append(np.c_[z['uv'][:,0],1-z['uv'][:,1]]);T.append(t+n);n+=len(z['pos']); tg=z['tags'][z['tag'][t[:,0]]]; C+= [COL.get(str(x).split('@')[0],(.5,.1,.1)) for x in tg]; K+=[k]*len(t)
 P,Nn,U,T=map(np.concatenate,(P,Nn,U,T)); C=np.array(C); K=np.array(K); R=RayMeshIntersector(trimesh.Trimesh(P,T,process=False))
 A=json.load(open(dj)).get('atlas',{}); im_=lambda n:np.asarray(Image.open(f'{at_}/{n}.png').convert('RGB'))/255.; COLR={g:im_(a['color']) for g,a in A.items() if 'color' in a and a.get('paper')!=[128,128,4]}; NRM={g:im_(a['normal']) for g,a in A.items() if 'normal' in a}

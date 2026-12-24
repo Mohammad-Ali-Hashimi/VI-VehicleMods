@@ -1,0 +1,698 @@
+{
+ "about": "Drafter (coupe archive), for the BMW M4 G82. The cut is made at the size it had on the Dominator Classic, where cars/m4.py's limits hold; 'scale' then fits it to the Drafter's wheelbase.",
+ "wheelbase": 2.84394,
+ "sx": 1.01,
+ "name": 2576480000709855562,
+ "rename": {
+  "Interior": "interior",
+  "bumper_f2": "bumper_f",
+  "bumper_r2": "bumper_r"
+ },
+ "slots": {
+  "hi": {
+   "paint": "1.0",
+   "trim_a": "2.1",
+   "trim_b": "1.1",
+   "trimdoor": "0.0",
+   "trim_c": "1.3",
+   "int_a": "2.2",
+   "int_b": "0.3",
+   "glass": "0.11",
+   "lamps": "0.1",
+   "lens_r": "0.7",
+   "lens_t": "0.10",
+   "lens_f": "0.9",
+   "mesh": "1.7",
+   "under": "2.8"
+  },
+  "mid": {
+   "paint": "1.0",
+   "trim_a": "2.1",
+   "trim_b": "1.1",
+   "trimdoor": "0.0",
+   "trim_c": "1.3",
+   "int_a": "2.2",
+   "int_b": "0.3",
+   "glass": "0.9",
+   "lamps": "0.2",
+   "lens_r": "0.5",
+   "lens_t": "0.8",
+   "lens_f": "0.7",
+   "mesh": "1.7",
+   "lamps_t": "0.1",
+   "under": "2.7"
+  },
+  "l1": {
+   "paint": "4.0",
+   "trim_a": "5.1",
+   "trim_b": "4.1",
+   "trimdoor": "3.0",
+   "trim_c": "4.3",
+   "int_a": "5.2",
+   "int_b": "3.3",
+   "glass": "3.9",
+   "lamps": "3.2",
+   "lens_r": "3.5",
+   "lens_t": "3.8",
+   "lens_f": "3.7",
+   "lamps_t": "3.1",
+   "under": "5.6"
+  }
+ },
+ "far_slots": {
+  "body": "0.0",
+  "lens": "0.1",
+  "glass": "0.2"
+ },
+ "budget": {
+  "wheel": {
+   "hi": [
+    0.0045,
+    0.003
+   ],
+   "mid": [
+    0.009,
+    0.005
+   ]
+  },
+  "spill": {
+   "hi": [
+    17000,
+    18000
+   ],
+   "mid": [
+    7500,
+    6800
+   ]
+  },
+  "mesh": [
+   "zigzag_002_glos"
+  ],
+  "cap": {
+   "hi": {
+    "trim_c": [
+     4080,
+     4760
+    ],
+    "lamps": [
+     1800,
+     2300
+    ]
+   },
+   "mid": {
+    "trim_c": [
+     1890,
+     1790
+    ],
+    "lamps": [
+     830,
+     1050
+    ]
+   }
+  }
+ },
+ "lamps": [
+  {
+   "from": "lamptail@taillight_{s}",
+   "to": "ledt@taillight_{s}",
+   "sections": 64,
+   "bins": 8
+  },
+  {
+   "from": "lampstop@brakelight_{s}",
+   "to": "ledb@brakelight_{s}",
+   "sections": 5
+  },
+  {
+   "from": "lamp@indicator_{s}r",
+   "to": "ledi@indicator_{s}r",
+   "sections": 5
+  },
+  {
+   "from": "lampside@indicator_{s}m",
+   "to": "ledf@indicator_{s}m",
+   "sections": 46,
+   "bins": 4
+  },
+  {
+   "from": "lamplid@boot",
+   "to": "ledm@taillight_m",
+   "sections": 248,
+   "bins": 16,
+   "whole": true
+  },
+  {
+   "from": "lampback@boot",
+   "when": [
+    [
+     "x",
+     "<",
+     0
+    ]
+   ],
+   "to": "leda@reversinglight_m",
+   "sections": 6,
+   "bins": 3
+  },
+  {
+   "from": "lampback@boot",
+   "to": "leda@reversinglight_m1",
+   "sections": 6,
+   "bins": 3
+  },
+  {
+   "from": "lampdrl@drlight_{s}f",
+   "to": "ledd@drlight_{s}f",
+   "sections": 51,
+   "bins": 8
+  },
+  {
+   "from": "lamp@headlight_{s}",
+   "when": [
+    [
+     "|x|",
+     "<",
+     0.65
+    ]
+   ],
+   "to": "ledh@headlight_hi_{s}",
+   "sections": 2
+  },
+  {
+   "from": "lamp@headlight_{s}",
+   "to": "ledh@headlight_{s}",
+   "sections": 2
+  },
+  {
+   "from": "lensback@boot",
+   "when": [
+    [
+     "x",
+     "<",
+     0
+    ]
+   ],
+   "to": "lensclear@reversinglight_m_glass"
+  },
+  {
+   "from": "lensback@boot",
+   "to": "lensclear@reversinglight_m1_glass"
+  },
+  {
+   "from": "lensred@boot",
+   "to": "lens@taillight_m_glass"
+  }
+ ],
+ "leds": {
+  "ledt": [
+   8,
+   64
+  ],
+  "ledb": 5,
+  "ledi": 5,
+  "ledf": [
+   4,
+   46
+  ],
+  "ledm": [
+   16,
+   248
+  ],
+  "leda": [
+   3,
+   6
+  ],
+  "ledd": [
+   8,
+   51
+  ],
+  "ledh": 2
+ },
+ "looks": {},
+ "glows": {
+  "foglight_lf": [
+   0.0,
+   -1.3,
+   0.0
+  ],
+  "foglight_rf": [
+   0.0,
+   -1.3,
+   0.0
+  ]
+ },
+ "glow_spacing": 0.0095,
+ "glow_rest": [
+  0.0,
+  -1.3,
+  0.0
+ ],
+ "rims": {
+  "lip": 0.157,
+  "cover": [
+   [
+    0,
+    0.119
+   ],
+   [
+    0.1,
+    0.116
+   ],
+   [
+    0.188,
+    0.116
+   ],
+   [
+    0.198,
+    0.127
+   ],
+   [
+    0.255,
+    0.127
+   ]
+  ]
+ },
+ "stock_wheels": true,
+ "pictures": [
+  {
+   "texture": "bmw_badge_003_diff",
+   "from": [
+    0,
+    0,
+    1,
+    1
+   ],
+   "as": "outline",
+   "finish": "chrome",
+   "by": [
+    "R",
+    0.5
+   ]
+  },
+  {
+   "texture": "bmw_m4competitiong82_2021_exterior_a_badges_colouropacity",
+   "from": [
+    0,
+    0,
+    1,
+    1
+   ],
+   "as": "outline",
+   "finish": "chrome",
+   "by": [
+    "R",
+    0.5
+   ]
+  },
+  {
+   "texture": "bmw_m4_dash",
+   "from": [
+    0,
+    0,
+    1,
+    1
+   ],
+   "as": "outline",
+   "finish": "chrome",
+   "by": [
+    "R",
+    0.45
+   ],
+   "fine": 2.0
+  }
+ ],
+ "l1_fill": {
+  "lamps": 0.66
+ },
+ "far_front_glass": false,
+ "hinges": {
+  "boot": [
+   0.056,
+   -0.022
+  ]
+ },
+ "models": {
+  "hi": "hash_f19a3fff68e8fc32.fragment",
+  "mid": "hash_9e0612ae4efadb80.fragment",
+  "far": "drafter"
+ },
+ "most": {
+  "hi": {
+   "paint": [
+    17919,
+    27356
+   ],
+   "trim_a": [
+    51379,
+    50657
+   ],
+   "trim_b": [
+    21052,
+    21837
+   ],
+   "trimdoor": [
+    3026,
+    2710
+   ],
+   "trim_c": [
+    4266,
+    4938
+   ],
+   "int_a": [
+    13267,
+    14588
+   ],
+   "int_b": [
+    2958,
+    3370
+   ],
+   "glass": [
+    2304,
+    2796
+   ],
+   "lamps": [
+    2391,
+    2438
+   ],
+   "lens_r": [
+    2360,
+    2740
+   ],
+   "lens_t": [
+    1561,
+    2294
+   ],
+   "lens_f": [
+    1022,
+    1160
+   ],
+   "mesh": [
+    217,
+    262
+   ],
+   "under": [
+    1824,
+    1722
+   ]
+  },
+  "mid": {
+   "paint": [
+    10945,
+    16002
+   ],
+   "trim_a": [
+    30341,
+    26237
+   ],
+   "trim_b": [
+    14301,
+    13421
+   ],
+   "trimdoor": [
+    1197,
+    832
+   ],
+   "trim_c": [
+    2003,
+    1886
+   ],
+   "int_a": [
+    8588,
+    8738
+   ],
+   "int_b": [
+    2272,
+    2554
+   ],
+   "glass": [
+    1748,
+    2088
+   ],
+   "lamps": [
+    1329,
+    1153
+   ],
+   "lens_r": [
+    1280,
+    1078
+   ],
+   "lens_t": [
+    972,
+    1388
+   ],
+   "lens_f": [
+    582,
+    590
+   ],
+   "mesh": [
+    157,
+    193
+   ],
+   "lamps_t": [
+    282,
+    268
+   ],
+   "under": [
+    792,
+    700
+   ]
+  },
+  "l1": {
+   "paint": [
+    2738,
+    2774
+   ],
+   "trim_a": [
+    10284,
+    6899
+   ],
+   "trim_b": [
+    6050,
+    4680
+   ],
+   "trimdoor": [
+    658,
+    396
+   ],
+   "trim_c": [
+    635,
+    471
+   ],
+   "int_a": [
+    2849,
+    1985
+   ],
+   "int_b": [
+    889,
+    704
+   ],
+   "glass": [
+    463,
+    392
+   ],
+   "lamps": [
+    564,
+    415
+   ],
+   "lens_r": [
+    279,
+    159
+   ],
+   "lens_t": [
+    269,
+    280
+   ],
+   "lens_f": [
+    237,
+    172
+   ],
+   "lamps_t": [
+    104,
+    88
+   ],
+   "under": [
+    240,
+    160
+   ]
+  }
+ },
+ "from": [
+  0,
+  -0.003,
+  -0.0525
+ ],
+ "scale": 0.9735119235639401,
+ "to": [
+  0.0,
+  0.05943,
+  -0.17207
+ ],
+ "wheels": {
+  "wheel_lf": [
+   -0.832,
+   1.419,
+   -0.0497,
+   0.357
+  ],
+  "wheel_rf": [
+   0.832,
+   1.419,
+   -0.0497,
+   0.357
+  ],
+  "wheel_lr": [
+   -0.832,
+   -1.425,
+   -0.0553,
+   0.357
+  ],
+  "wheel_rr": [
+   0.832,
+   -1.425,
+   -0.0553,
+   0.357
+  ]
+ },
+ "wheel_bones": {
+  "lf": [
+   -0.832,
+   1.419
+  ],
+  "rf": [
+   0.832,
+   1.419
+  ],
+  "lr": [
+   -0.832,
+   -1.425
+  ],
+  "rr": [
+   0.832,
+   -1.425
+  ]
+ },
+ "l1": {
+  "paint": [
+   2738,
+   2774
+  ],
+  "trim_a": [
+   10284,
+   6899
+  ],
+  "trim_b": [
+   6050,
+   4680
+  ],
+  "trimdoor": [
+   658,
+   396
+  ],
+  "trim_c": [
+   635,
+   471
+  ],
+  "int_a": [
+   2849,
+   1985
+  ],
+  "int_b": [
+   889,
+   704
+  ],
+  "glass": [
+   463,
+   392
+  ],
+  "lamps": [
+   564,
+   415
+  ],
+  "lens_r": [
+   279,
+   159
+  ],
+  "lens_t": [
+   269,
+   280
+  ],
+  "lens_f": [
+   237,
+   172
+  ],
+  "lamps_t": [
+   104,
+   88
+  ],
+  "under": [
+   240,
+   160
+  ]
+ },
+ "far": {
+  "body": [
+   3034,
+   2278
+  ],
+  "glass": [
+   88,
+   56
+  ]
+ },
+ "room": {
+  "hi": {
+   "paint": 157712,
+   "trim_a": 318768,
+   "trim_b": 135600,
+   "trimdoor": 17440,
+   "trim_c": 30016,
+   "int_a": 88976,
+   "int_b": 20192,
+   "glass": 16480,
+   "lamps": 15072,
+   "lens_r": 16384,
+   "lens_t": 13104,
+   "lens_f": 6976,
+   "mesh": 1600,
+   "under": 10912
+  },
+  "mid": {
+   "paint": 92928,
+   "trim_a": 172480,
+   "trim_b": 85680,
+   "trimdoor": 5952,
+   "trim_c": 11984,
+   "int_a": 54416,
+   "int_b": 15360,
+   "glass": 12368,
+   "lamps": 7552,
+   "lens_r": 7152,
+   "lens_t": 7936,
+   "lens_f": 3680,
+   "mesh": 1168,
+   "lamps_t": 1728,
+   "under": 4560
+  },
+  "l1": {
+   "paint": 17280,
+   "trim_a": 49888,
+   "trim_b": 31920,
+   "trimdoor": 3040,
+   "trim_c": 3296,
+   "int_a": 14128,
+   "int_b": 4784,
+   "glass": 2592,
+   "lamps": 2912,
+   "lens_r": 1264,
+   "lens_t": 1744,
+   "lens_f": 1232,
+   "lamps_t": 592,
+   "under": 1184
+  },
+  "low": {
+   "body": 15712,
+   "lens": 384,
+   "glass": 432
+  }
+ }
+}

@@ -11,7 +11,7 @@ AVOID=donor.J.get('avoid_order',{})      # {'mid trim_a': ['fifo16']}: orders ch
 bad=0
 for w in ROOM:
     for k,room in ROOM[w].items():
-        if not os.path.exists(f'g_{w}/{k}.npz') and k in('badge','screen'): continue      # a PLAIN=1 cut has none
+        if not os.path.exists(f'g_{w}/{k}.npz'): continue      # the cut had nothing for this slot
         p=f'g_{w}/{k}.npz'; z=dict(np.load(p)); n=len(z['pos']); b=bytag(z['idx'],z['tag']); best=plain=None
         for nm,f in (('vc',lambda a:vc(a,n)),('strip',lambda a:strip(a,n)),*((f'fifo{c}',lambda a,c=c:fifo(a,n,c)) for c in(16,20,24,28,30,31)),*((f'vc>f{c}',lambda a,c=c:fifo(vc(a,n),n,c)) for c in(18,22,26)),*((f'rnd{q}',lambda a,q=q:vc(a[np.random.default_rng(q).permutation(len(a))],n)) for q in range(300))):
             if nm in AVOID.get(f'{w} {k}',[]): continue

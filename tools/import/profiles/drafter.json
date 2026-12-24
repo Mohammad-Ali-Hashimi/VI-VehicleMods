@@ -1,0 +1,21 @@
+{
+  "name": "Drafter (Obey)",
+  "about": "Donor car. Used by install and restore only: its cars are built with tools/import/visible_cut (DONOR=donors/drafter) and build_cars.py, not with `import_car.py build`. The FR36 shares this archive, so both go into one patched copy.",
+  "game": {
+    "title_id": "PPSA38500",
+    "version": "01.002.001"
+  },
+  "archive": {
+    "name": "vehicles_cars_coupe.rpf",
+    "app0_path": "data/levels/americas/vehicles/vehicles_cars_coupe.rpf",
+    "container": "levels_concat.rpf",
+    "offset": 191955340960,
+    "size": 312258096,
+    "sha256": "bf12db3f28bf087c9cd7894469f5c7905b2f98e813f04796d47deb0cbc2cb90c"
+  },
+  "fragment": "hash_f19a3fff68e8fc32",
+  "mid": {
+    "fragment": "hash_9e0612ae4efadb80"
+  },
+  "bone": "bodyshell"
+}

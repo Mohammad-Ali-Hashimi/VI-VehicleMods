@@ -44,6 +44,7 @@ import numpy as np
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent / "research")]
 import fix_cells  # noqa: E402
+from glass_layers import layers  # noqa: E402
 import carry_parts  # noqa: E402
 import vehfmt  # noqa: E402
 import wheel_tangents  # noqa: E402
@@ -220,6 +221,7 @@ def unread_bits(car):
 
 
 MATERIAL_SHADERS = {0x4AA38282: "trim", 0x476AC73A: "trim", 0x03B27476: "lamps"}   # those whose colour names a material
+GLOW_ONLY = 0x29648098          # lamps of a middle model that are nothing but light, without a material number
 GLOW_REST = [0.0, -1.3, 0.0]
 GLOW = 23                       # the material of a lit bulb
 CHROME = (8, 11, 12, 94, 95)    # on the '72 Tulip: wipers, reflectors, trim, grille
@@ -414,18 +416,22 @@ def sections(car):
 def look_problems(stock, built, glows=None):
     """(problems, notes) of lamps and trim."""
     def survey(car):
-        glow, trim, points = {}, {}, [np.zeros((0, 3))]
+        glow, trim, points = {}, {}, [np.zeros((0, 3, 3))]
         for m in car.models:
             for g in m.geometries:
                 ids, names = materials(g), fix_cells.one_bone(car, m, g)
+                if g.shader_hash == GLOW_ONLY and m.level == 0:
+                    points.append(g.positions()[np.asarray(g.triangles).reshape(-1, 3)])
                 if ids is None or names is None:
                     continue
                 if MATERIAL_SHADERS[g.shader_hash] == "trim":
+                    out_of_doors = names != "interior"      # the outlines of dials and buttons are bright too, in a car without pictures
                     have = trim.setdefault(m.level, [0, 0])
-                    have[0] += int(np.isin(ids, CHROME).sum())
-                    have[1] += len(ids)
-                elif m.level == 0:
-                    points.append(g.positions())
+                    have[0] += int((np.isin(ids, CHROME) & out_of_doors).sum())
+                    have[1] += int(out_of_doors.sum())
+                    continue                                # a projector's rings are trim, of the number a lit bulb has among lamps
+                if m.level == 0:
+                    points.append(g.positions()[np.asarray(g.triangles).reshape(-1, 3)])
                 for n in set(names.tolist()):
                     if n.startswith(LAMPS) and not n.endswith("_glass"):
                         lit = (names == n) & (ids == GLOW)
@@ -456,12 +462,24 @@ def look_problems(stock, built, glows=None):
         near = [np.linalg.norm(at[built.bone_by_name[n].index] - p) for n in UNLIT if p is not None and n in built.bone_by_name]
         if near and min(near) < 0.15:
             continue            # the plate's and the cabin's light shine from no lamp of the body's
-        d = np.linalg.norm(lamps - np.array(p), axis=1).min() if p is not None and len(lamps) else 0
+        d = to_triangles(np.array(p, float), lamps) if p is not None and len(lamps) else 0      # a light bar can be a few long triangles
         if d > 0.05:
             bad.append(f"glow point {i} is {100 * d:.0f} cm from any lamp")
     dark = sorted({n for level, n in g0 if level == 0 and g0[0, n][0]} - {n for level, n in g1 if level == 0})
     bad += [f"{n} has no lamp: its light shows as a dot" for n in dark if n not in UNLIT and not n.startswith("bootlight")]
     return bad, []
+
+
+def glass_problems(stock, built):
+    """A window all of whose vertices lie in a layer that never breaks (glass_layers.py)"""
+    bad = []
+    for m, g, lanes in layers(built):
+        if m.level == 0 and any(np.array_equal(g.index_data, h.index_data) for _, h, _ in layers(stock)):
+            continue
+        n = int((lanes[:, 3] != 0).sum())
+        if n:
+            bad.append(f"{m.level}/{m.index}.{g.index}: {n} of {g.count} glass vertices are not on the pane that breaks")
+    return bad
 
 
 def compare(stock, built, rt="off", glows=None, near=None, dent_moved=False):
@@ -495,7 +513,7 @@ def compare(stock, built, rt="off", glows=None, near=None, dent_moved=False):
         bad.append("nothing differs from the donor: openrage did not take the model back (see its 'not taken back' lines)")
     if rt == "off" and changed and traced:
         bad.append(f"{len(traced)} models are still handed to the ray tracer")
-    bad += wheel_problems(built) + lane_problems(stock, built, rebuilt, near or stock, dent_moved) + bone_problems(stock, built)
+    bad += glass_problems(stock, built) + wheel_problems(built) + lane_problems(stock, built, rebuilt, near or stock, dent_moved) + bone_problems(stock, built)
     wrong, said = look_problems(stock, built, glows)
     bad += wrong
     notes += said

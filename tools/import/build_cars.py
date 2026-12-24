@@ -66,8 +66,8 @@ def carried_parts(J, places, stock):
     back = places["plate_r"][1] - at("plate_r")[1]
     for n in ("cargo_volume", "body_storage"):
         carry("part", n, f"-,~{back:.4f},-")
-    for n, d in J.get("hinges", {}).items():        # these turn at the new edge
-        carry("hinge", n, f"-,~{d},-")
+    for n, d in J.get("hinges", {}).items():        # these turn at the new edge: along the car, or [along, up]
+        carry("hinge", n, f"-,~{d},-" if not isinstance(d, list) else f"-,~{d[0]},~{d[1]}")
     for n, d in J.get("track", {}).items():         # the wheels further out, for a wider body
         carry("part", n, f"~{d},-,-")
     left = {n: p for n, p in places.items() if n not in bones and not n.startswith("wheel_")}
@@ -134,7 +134,8 @@ def main():
         step("fix_cells.py", built, start, export(), stockdir, near, "--dent-moved")
         if glass:
             step("fit_glass_windows.py", built, start, export(), car["near"], near, stockdir)
-        step("fit_shapes.py", built, start, export(), stockdir, near, car["near"])
+        step("glass_layers.py", built, start, export())
+        step("fit_places.py", built, start, export(), stockdir, near, car["near"])
         r = step("check_build.py", export(), stockdir, "--rt", "newkey", "--cells", near,
                  "--glows", os.path.join(car["dir"], "glows.json"), "--dent-moved")
         return f"=== {car['donor']} {which} (row at {start})\n" + (r.stdout + r.stderr)[-2500:]

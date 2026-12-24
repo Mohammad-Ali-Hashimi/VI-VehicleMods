@@ -3,9 +3,10 @@ import sys
 s=open(__file__.replace('cutlow.py','cut.py')).read().rsplit("\nB_=json.load",1)[0]; out='g_low'; sys.argv=['x','low',out]
 s=s.replace("if far:\n    # big","if False:\n    #"); exec(s)
 from scipy import ndimage as nd; from scipy.spatial import cKDTree; from skimage import measure
-src_=((W('out')>0)|(W('glass')>0)|glass)&~drop&(np.abs(cen[:,2]-.3)<.75)
+src_=((W('out')>0)|(W('glass')>0)|glass)&~drop&(cen[:,2]>-.45)&(cen[:,2]<max(1.05,cen[grp=='paint',2].max()+.1))     # an off-roader's roof is higher than 1.05
 # dense samples of the seen surface with a label: 0 paint, 1 dark, 2 rear lamp
 lbl=np.where(fin=='paint',0,1); lbl[(grp=='lens_r')]=2; lbl[(grp=='lens_f')|(grp=='lamps')&(cen[:,1]>0)]=3
+if not donor.J.get('far_front_glass',True): lbl[lbl==3]=1      # a donor whose far model has glass on the rear lamps alone: its headlights are dark body
 q=D[T[src_]]; a=area[src_]; k=np.maximum(1,np.ceil(a/2.0e-5)).astype(int); tid=np.repeat(np.arange(len(q)),k); u=rng_=np.random.default_rng(0).random((len(tid),2)); sq=np.sqrt(u[:,:1])
 sp_=q[tid,0]*(1-sq)+q[tid,1]*sq*(1-u[:,1:])+q[tid,2]*sq*u[:,1:]; sl=lbl[src_][tid]
 nrm_=fn[src_]/(np.linalg.norm(fn[src_],axis=1)[:,None]+1e-12); sn=nrm_[tid]

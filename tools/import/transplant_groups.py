@@ -30,6 +30,7 @@ uv:    uv=<finish>[,<finish>...]:<u>,<v> puts these finishes' TEXCOORD_0 at one 
        (m340i_v9). Stock parts without artwork of their own all sit on one plain spot, on the Tulip near 0.0025,0.9935.
 section: section=<finish>[,<finish>...]:<u> puts these finishes on one section of their lamp: TEXCOORD_3's u is its middle,
        (k + 0.5) / N for lamp k of N, and the game lights and breaks each section on its own.
+material: material=<finish>[,<finish>...]:<n> gives these finishes this material number and leaves the rest of their look.
 partbone: partbone=<part>:<bone> binds the vertices tagged "<finish>@<part>" (an opening panel
        cut by tools/research/suzuki_groups.py: door_df, door_pf, door_dr, door_pr, bonnet, boot) to a bone.
 ownuv: ownuv=<mesh>.<prim>:<su>,<sv>,<ou>,<ov> keeps the group's own UV (wrapped into 0..1) in TEXCOORD_0,
@@ -53,7 +54,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from wheel_tangents import round_the_axle  # noqa: E402
 
 src_dir, stem, groups_dir, out_dir, bone = sys.argv[1:6]
-puts, empties, styles, tag_rules, part_bones, bone_styles, own_uv, looks, plain = {}, set(), {}, {}, {}, {}, {}, {}, {}
+puts, empties, styles, tag_rules, part_bones, bone_styles, own_uv, looks, plain, numbers = {}, set(), {}, {}, {}, {}, {}, {}, {}, {}
 tiled, grains, spots = set(), {}, {}
 for a in sys.argv[6:]:
     if a.startswith("put="):
@@ -89,6 +90,9 @@ for a in sys.argv[6:]:
     elif a.startswith("grain="):
         names, d = a[6:].split(":")
         grains.update({finish: float(d) for finish in names.split(",")})
+    elif a.startswith("material="):
+        names, number = a[9:].split(":")
+        numbers.update({finish: int(number) for finish in names.split(",")})
     elif a.startswith("section="):
         names, u = a[8:].split(":")
         for finish in names.split(","):
@@ -334,6 +338,54 @@ for key, grp_name in list(puts.items()):
         del puts[key]
         empties.add(key)
 
+def bone_of(tname):
+    """The bone a tag's vertices go on, or None for the default one"""
+    finish, _, part = str(tname).partition("@")
+    rule = tag_rules.get(str(tname)) or tag_rules.get(finish)
+    return (rule[3] if rule and rule[3] else None) or part_bones.get(part) or (part[2:] if part.startswith("b.") else None)
+
+
+def carriers():
+    """Bones that a model's new groups use, but no longer in the slot that had them: openrage takes a bone only while some slot of the
+    model still has it, and forgets one whose slot was filled first (2026-12-24, the lid lamps' glass). {slot: bones it keeps a speck on}"""
+    out = {}
+    for mi, mesh in enumerate(orig_meshes):
+        old, new = {}, {}
+        for pi, prim in enumerate(mesh["primitives"]):
+            j = read(prim["attributes"]["JOINTS_0"])[:, 0].astype(int)
+            old[pi] = {joints[k] for k in np.unique(j)}
+            if (mi, pi) in puts:
+                z = np.load(Path(groups_dir) / f"{puts[mi, pi]}.npz")
+                new[pi] = {bone_of(z["tags"][t]) or bone for t in np.unique(z["tag"])} if "tag" in z else {bone}
+            elif (mi, pi) not in empties:
+                new[pi] = old[pi]
+        for b in sorted(set().union(*new.values())) if new else ():
+            had = [pi for pi in old if b in old[pi]]
+            if had and any(b in v and b not in old[pi] for pi, v in new.items()) and not any(b in new.get(pi, ()) for pi in had):
+                full = [pi for pi in had if (mi, pi) in puts] or [pi for pi in had if (mi, pi) in empties]
+                if full:
+                    out.setdefault((mi, full[0]), []).append(b)
+    return out
+
+
+def with_specks(grp, names):
+    """The group with a triangle of a third of a millimetre on each of these bones"""
+    n, tags = len(grp["pos"]), [str(t) for t in grp["tags"]]
+    finish = tags[int(grp["tag"][grp["idx"][0, 0]])].partition("@")[0]
+    out = dict(grp)
+    v = np.repeat(grp["idx"][0, 0], 3 * len(names))
+    for k in ("pos", "nrm", "uv"):
+        out[k] = np.concatenate([grp[k], grp[k][v]])
+    out["pos"][n:] += np.tile([[0, 0, 0], [3e-4, 0, 0], [0, 3e-4, 0]], (len(names), 1)).astype(out["pos"].dtype)
+    out["idx"] = np.concatenate([grp["idx"], np.arange(n, n + 3 * len(names)).reshape(-1, 3).astype(grp["idx"].dtype)])
+    out["tag"] = np.concatenate([grp["tag"], np.repeat(np.arange(len(tags), len(tags) + len(names)), 3).astype(grp["tag"].dtype)])
+    out["tags"] = np.array(tags + [f"{finish}@b.{b}" for b in names])
+    return out
+
+
+SPECKS = carriers()
+if SPECKS:
+    print("specks:", {f"{m}.{p}": b for (m, p), b in SPECKS.items()})
 for mi, mesh in enumerate(g["meshes"]):
     for pi, prim in enumerate(mesh["primitives"]):
         key = (mi, pi)
@@ -341,7 +393,8 @@ for mi, mesh in enumerate(g["meshes"]):
         old_n = g["accessors"][attrs["POSITION"]]["count"]
         old_t = g["accessors"][prim["indices"]]["count"] // 3
         if key in puts:
-            grp = first_use_order(dict(np.load(Path(groups_dir) / f"{puts[key]}.npz")))
+            grp = dict(np.load(Path(groups_dir) / f"{puts[key]}.npz"))
+            grp = first_use_order(with_specks(grp, SPECKS[key]) if key in SPECKS else grp)
             pos, nrm, uv, idx = grp["pos"], grp["nrm"], grp["uv"], grp["idx"]
             n = len(pos)
             if n > old_n or len(idx) > old_t:
@@ -373,6 +426,9 @@ for mi, mesh in enumerate(g["meshes"]):
                         overrides.append((mask, {k: values[k] for k in names}))
                     if finish in plain:
                         overrides.append((mask, plain[finish]))
+                    if finish in numbers:
+                        c = next((v["COLOR_0"] for _, v in reversed(overrides) if "COLOR_0" in v), style.get("COLOR_0"))
+                        overrides.append((mask, {"COLOR_0": np.r_[c[:3], numbers[finish] / 255]}))
                     if (*key, finish) in spots:
                         overrides.append((mask, {"TEXCOORD_0": spots[(*key, finish)]}))
                     if finish in grains:
@@ -429,17 +485,17 @@ for mi, mesh in enumerate(g["meshes"]):
             prim["indices"] = write(prim["indices"], idx.reshape(-1, 1))
             print(f"put   {mi}.{pi:<2} {puts[key]:<6} {n:6d} verts {len(idx):6d} tris (was {old_n} / {old_t})")
         elif key in empties:
-            new = {}
+            new, on = {}, [joints.index(b) for b in SPECKS.get(key, [])] or [bone_index]       # one tiny triangle per bone
             for name, ai in attrs.items():
-                arr = read(ai)[:3].astype(np.float64)
+                arr = np.tile(read(ai)[:3].astype(np.float64), (len(on), 1))
                 if name == "POSITION":
-                    arr = np.array([[0, 0, 0], [0.001, 0, 0], [0, 0.001, 0]], np.float64)
+                    arr = np.tile(np.array([[0, 0, 0], [0.001, 0, 0], [0, 0.001, 0]], np.float64), (len(on), 1))
                 elif name in ("JOINTS_0", "WEIGHTS_0"):
-                    jt, w = joints_weights(attrs["JOINTS_0"], attrs["WEIGHTS_0"], 3, mi=mi)
+                    jt, w = joints_weights(attrs["JOINTS_0"], attrs["WEIGHTS_0"], 3 * len(on), np.repeat(on, 3), mi=mi)
                     arr = jt if name == "JOINTS_0" else w
                 new[name] = write(ai, arr)
             prim["attributes"] = new
-            prim["indices"] = write(prim["indices"], np.array([[0], [1], [2]]))
+            prim["indices"] = write(prim["indices"], np.arange(3 * len(on)).reshape(-1, 1))
             print(f"empty {mi}.{pi:<2} (was {old_n} / {old_t})")
 
 for (mi, name), alt in sorted(MOVED.items()):

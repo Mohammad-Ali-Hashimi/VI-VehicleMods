@@ -141,6 +141,14 @@ the triangles as arrays (`T`, `cs` their middles in metres, `BN` bone, `PT` movi
 A downloaded car that comes in several fragments (body, wide arches, grille) is put into one file first: `merge_parts.py`.
 `vis.py` works out what can be seen; `PLATES=<bones>` tells it what to look through.
 
+`make_donor.py` writes most of a donor folder from the stock exports: slots, budgets, bones, lamp bones, and `most`, the vertices and triangles each slot
+holds. `--sizes` adds only `most` to a folder made by hand. Look at the result: lamp rules and hinges still need an eye.
+
+`backs.py <groups> <hi|mid|l1>` runs after `to_donor.py` and before `reord.py`. It closes what can be seen from behind, in the slots that have room; slot `under` in `donor.json` is an unused
+stock slot of the underbody for that. Run it on fresh groups only, not twice.
+
+More keys in `donor.json`: `own_sections` (lamps whose LED sections stay as they are), `material=` in a slot's rule (`<finishes>:<number>`, such as bulbs on 23).
+
 For a new donor, `donors/<car>/bones.json` lists the slots that number their bones in one byte and the bones past 255, which must stay out of
 them. The importer also refuses a bone that no stock part of the same model uses, so door parts go in the slots where the donor has doors.
 

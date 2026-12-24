@@ -11,7 +11,10 @@ Writes sections.json: the middle of every section in the cut's frame, for donor_
 import sys,json,os,numpy as np,donor
 RULES=donor.J['lamps']; edges={}; places={}
 for d in sys.argv[1:]:
-    for f in('lamps','lens_r','lens_f'):
+    if os.path.exists(f'{d}/lamps_t.npz'):      # the distant lamps' own shader knows no sections: they take that slot's one look (transplant_donor.py)
+        z=dict(np.load(f'{d}/lamps_t.npz')); z['tags']=np.array(['glow@b.'+str(x).partition('@b.')[2] for x in z['tags']]); np.savez(f'{d}/lamps_t.npz',**z)
+    for f in('lamps','lens_r','lens_t','lens_f'):
+        if not os.path.exists(f'{d}/{f}.npz'): continue      # lens_t: a second part for the rear lamps' glass, where the donor splits it
         p=f'{d}/{f}.npz'; z=dict(np.load(p)); I=z['idx'].astype(int); P=z['pos'].astype(float); t=z['tags'][z['tag'][I[:,0]]].astype(object); c=P[I].mean(1)
         A=np.linalg.norm(np.cross(P[I[:,1]]-P[I[:,0]],P[I[:,2]]-P[I[:,0]]),axis=1)/2; new=t.copy(); taken=np.zeros(len(t),bool)
         for r in RULES:
@@ -39,7 +42,8 @@ def repeaters(d):
     """Turn signals for mirrors whose donor has them there and the new car not: a slim strip laid on the front of the housing"""
     import trimesh; from trimesh.ray.ray_pyembree import RayMeshIntersector
     R=donor.J['mirror_strip']; P=[];T=[];n=0
-    for f in('trim_a','trim_b','trimdoor'):
+    for f in('trim_a','trim_b','trim_c','trimdoor','paint','paintdoor'):
+        if not os.path.exists(f'{d}/{f}.npz'): continue
         z=np.load(f'{d}/{f}.npz'); keep=np.array(['door_' in str(x) for x in z['tags']])[z['tag'][z['idx'][:,0]]]; P.append(z['pos']); T.append(z['idx'][keep].astype(int)+n); n+=len(z['pos'])
     ray=RayMeshIntersector(trimesh.Trimesh(np.concatenate(P).astype(float),np.concatenate(T),process=False)); z=dict(np.load(f'{d}/lamps.npz')); tags=[str(x) for x in z['tags']]
     for s,sg in(('l',-1),('r',1)):

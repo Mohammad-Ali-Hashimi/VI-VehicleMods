@@ -2,12 +2,20 @@
 Once per folder. Usage: DONOR=<folder> to_donor.py <groups dir> ..."""
 import sys,os,json,numpy as np,donor
 J=donor.J; k,a,b=J['scale'],np.array(J['from']),np.array(J['to']); f=lambda p:(np.asarray(p,float)-a)*k+b
+def warp(p,bone):
+    """Wheel arches made wider where the donor's tyre is bigger than the car's own: donor.json "arches", in the donor's frame: the wheel's middle
+    (y, z), the radius the arch has, how far to push it out, over how much body that fades away"""
+    s=lambda x:np.clip(x,0,1)**2*(3-2*np.clip(x,0,1)); p=p.copy()
+    for A in J.get('arches',[]):
+        q=p[:,1:]-A['at']; d=np.maximum(np.linalg.norm(q,axis=1),1e-6); w=s((A['lip']+A['fade']-d)/A['fade'])*s((q[:,1]/d+.1)/.5)*s((np.abs(p[:,0])-.55)/.15)*(d>.5*A['lip'])
+        w*=~np.char.startswith(bone,'wheel'); p[:,1:]+=q/d[:,None]*(A['push']*w)[:,None]
+    return p
 for d in sys.argv[1:]:
     done=f'{d}/in_donor_frame'
     if os.path.exists(done): print(d,'was moved before'); continue
     for n in sorted(os.listdir(d)):
         if not n.endswith('.npz'): continue
-        z=dict(np.load(f'{d}/{n}')); z['pos']=f(z['pos']).astype(np.float32); t=[]
+        z=dict(np.load(f'{d}/{n}')); z['pos']=warp(f(z['pos']),np.array([str(x).partition('@b.')[2] for x in z['tags']])[z['tag']]).astype(np.float32); t=[]
         for x in z['tags']:
             m,_,bone=str(x).partition('@b.'); t.append(f"{m}@b.{J.get('rename',{}).get(bone,bone)}" if bone else m)
         z['tags']=np.array(t); np.savez(f'{d}/{n}',**z)

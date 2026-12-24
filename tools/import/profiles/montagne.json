@@ -1,0 +1,21 @@
+{
+  "name": "Montagne (Vapid)",
+  "about": "Donor car. Used by install and restore only: its cars are built with tools/import/visible_cut (DONOR=donors/montagne) and build_cars.py, not with `import_car.py build`. The Dorado shares this archive.",
+  "game": {
+    "title_id": "PPSA38500",
+    "version": "01.002.001"
+  },
+  "archive": {
+    "name": "vehicles_cars_suv.rpf",
+    "app0_path": "data/levels/americas/vehicles/vehicles_cars_suv.rpf",
+    "container": "levels_concat.rpf",
+    "offset": 196731024896,
+    "size": 667338416,
+    "sha256": "29fa6cb49d47878df238e3e1ccf5be98217a7f04707ff2fcffa7457b27a21458"
+  },
+  "fragment": "hash_2d862f26160993a6",
+  "mid": {
+    "fragment": "hash_f3148e3226063fa1"
+  },
+  "bone": "bodyshell"
+}
