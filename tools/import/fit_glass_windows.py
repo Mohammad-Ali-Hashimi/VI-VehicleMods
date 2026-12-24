@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Refit each breakable window of a built car to its new glass, in place in the archive.
 
-    python tools/import/fit_glass_windows.py <archive.rpf> <row start> <raw export of that row> [<raw export of the near model>] [--dry-run]
+    python tools/import/fit_glass_windows.py <archive.rpf> <row start> <raw export of that row> [<raw export of the near model>] [<raw export of the stock near model>] [--dry-run]
 
 A vehicle fragment's glass block (root +0xF0, HWGV) has one window per glass piece, tied to a child on a window bone. Its
 first 64 bytes are a row-vector matrix: [x y z 1] @ M = (u, v, d, w) takes a point in the car's frame to its cell of the
@@ -13,7 +13,11 @@ same from the right, 255 for "none" (one span when the whole row is near an edge
 Glass off its window's plane or outside its map breaks wrongly (the M3 G80 on the Bogan, findings 2026-12-10). So for each
 window the matrix is made anew from the new glass on its bone: the plane through it, the stock axes laid into that plane,
 and the pane's bounds where the stock pane's were; and the map from the new pane's outline, where it fits in the old one's
-bytes. All three models have the block, but only the near one has every pane as a shape of its own: give it as the source."""
+bytes. All three models have the block, but only the near one has every pane as a shape of its own: give it as the source.
+
+A door window without a frame has 1 at +0x60 and a map of five or six rows: it covers only the foot of the pane, where shards
+stay in the seal, and the glass reaches 12 rows beyond it. There the stock scale and the place of the lower edge are kept.
+Stock glass lies a centimetre or so outside its plane, not on both sides of it: with the stock near model given, the new one does too."""
 import struct
 import sys
 from pathlib import Path
@@ -65,8 +69,15 @@ def stock_bounds(v, at):
     return np.array([.5, 1.5]), np.array([width - .5, rows - 1.5])
 
 
-def refit(m, tri, low, high):
-    """The new matrix, and how far the glass lies off its plane"""
+def ends(m, tri):
+    """The least and the most of (u, v, d) over a pane"""
+    q = (np.c_[tri.reshape(-1, 3), np.ones(3 * len(tri))] @ m)[:, :3]
+    return q.min(0), q.max(0)
+
+
+def refit(m, tri, low, high, off=0., foot=None):
+    """The new matrix, and how far the glass lies off its plane. off: where the middle of the glass lies, in metres from the plane;
+    foot: the row of the lower edge, for a map that covers the foot of the pane only"""
     p = tri.reshape(-1, 3)
     area = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
     c = (tri.mean(1) * area[:, None]).sum(0) / area.sum()
@@ -83,9 +94,13 @@ def refit(m, tri, low, high):
     for k, axis in ((0, u), (1, v)):
         x = p @ axis
         s = (high[k] - low[k]) / np.ptp(x)
+        if k and foot is not None:
+            s = np.linalg.norm(m[:3, 1])
+            out[:3, k], out[3, k] = s * axis, foot - s * x.max()
+            continue
         out[:3, k], out[3, k] = s * axis, low[k] - s * x.min()
     d = p @ n
-    out[:3, 2], out[3, 2] = n, -(d.min() + d.max()) / 2
+    out[:3, 2], out[3, 2] = n, off - (d.min() + d.max()) / 2
     return out, np.ptp(d) / 2, float(n @ old)
 
 
@@ -139,6 +154,14 @@ def main():
     archive, start = args[0], int(args[1])
     car = vehfmt.load(args[2])
     glass = panes(vehfmt.load(args[3]) if len(args) > 3 else car)
+    stock = vehfmt.load(args[4]) if len(args) > 4 else None
+    was = {}        # child -> the stock pane in its window's (u, v, d)
+    if stock:
+        glass0, bones0 = panes(stock), bone_of_child(stock.v)
+        for child, at in windows(stock.v):
+            name = stock.bones[bones0[child]].name
+            if name in glass0:
+                was[name] = ends(np.frombuffer(stock.v, "<f4", 16, at).reshape(4, 4).astype(float), glass0[name])
     v, bones, patches = bytearray(car.v), bone_of_child(car.v), 0
     with open(archive, "rb") as f:
         f.seek(start + 0x10)
@@ -151,14 +174,18 @@ def main():
             continue
         old = np.frombuffer(car.v, "<f4", 16, at).reshape(4, 4).astype(float)
         low, high = stock_bounds(v, at)
+        aside = (was[name][0][2] + was[name][1][2]) / 2 if name in was else 0.
+        foot = None
+        if struct.unpack_from("<H", v, at + 0x60)[0] == 1:
+            foot = was[name][1][1] if name in was else rows - 1.9
         h = np.concatenate([glass[name], np.ones((len(glass[name]), 3, 1))], 2)
         for smaller in np.arange(1, .69, -.03):        # on fewer cells where the map's bytes would not do
-            new, off, turned = refit(old, glass[name], low, low + (high - low) * smaller)
+            new, off, turned = refit(old, glass[name], low, low + (high - low) * smaller, aside, foot)
             body = map_of(outline(h @ new, width, rows), size)
             if body:
                 break
         else:
-            new, off, turned = refit(old, glass[name], low, high)
+            new, off, turned = refit(old, glass[name], low, high, aside, foot)
         away = np.abs(h @ old)[:, :, 2].max()
         struct.pack_into("<16f", v, at, *new.ravel())
         if body:

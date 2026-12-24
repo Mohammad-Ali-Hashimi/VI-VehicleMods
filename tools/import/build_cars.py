@@ -48,7 +48,12 @@ def carried_parts(J, places, stock):
         if bone in car.bone_by_name:
             parts.append(f"{kind}:{bone}={spec}")
             bones.append(bone)
-    # the front seats, with the driver and everything on them; the steering column with its wheel
+    # The front seats, with the driver and everything on them; the steering column with its wheel. The game sets how far these
+    # stand along each axis in `interior` anew every moment (their bones have the bits 0x70), to the donor's numbers: with only
+    # them moved the driver stayed where the donor's sits. So `interior` itself goes back and down, and they keep their place in it.
+    if "seat_dside_f" in places and "interior" in car.bone_by_name:
+        d = [b - a for a, b in zip(at("seat_dside_f"), places["seat_dside_f"])]
+        carry("hinge", "interior", f"-,~{d[1]:.4f},~{d[2]:.4f}")
     for root, held in (("seat_base_lf_mover", "seat_dside_f"), ("seat_base_rf_mover", "seat_pside_f"), ("steer_parent", "steeringwheel")):
         if held in places:
             carry("part", root, f"@{held}:{text(places[held])}")
@@ -125,7 +130,8 @@ def main():
         step("wheel_tangents.py", built, start, export())       # the far model's wheels; the near ones are the game's own
         step("fix_cells.py", built, start, export(), stockdir, near, "--dent-moved")
         if glass:
-            step("fit_glass_windows.py", built, start, export(), car["near"])
+            step("fit_glass_windows.py", built, start, export(), car["near"], near)
+        step("fit_shapes.py", built, start, export(), stockdir, near, car["near"])
         r = step("check_build.py", export(), stockdir, "--rt", "newkey", "--cells", near,
                  "--glows", os.path.join(car["dir"], "glows.json"), "--dent-moved")
         return f"=== {car['donor']} {which} (row at {start})\n" + (r.stdout + r.stderr)[-2500:]
