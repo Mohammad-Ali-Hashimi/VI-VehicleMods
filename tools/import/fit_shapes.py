@@ -33,12 +33,13 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "research")]
 import vehfmt  # noqa: E402
 from carry_parts import Fragment  # noqa: E402
-from fit_glass_windows import windows  # noqa: E402
+from fit_glass_windows import panes, windows  # noqa: E402
 from fix_cells import one_bone  # noqa: E402
 from move_bones import worlds  # noqa: E402
 
 STAY = ("seat_", "steer", "brakedisc", "wheel_", "cargo", "body_storage", "plate", "exhaust", "fuel_tank", "mirror_mount",
         "shifter", "door_droop", "mirror", "chassis_dummy")
+SUNK = .45          # metres
 STAY_ON = ("seat_", "steer", "wheel_", "brakedisc", "caliper", "mirror", "wiper", "plate", "sus_", "handle", "window_")
 BODY = ("bodyshell", "chassis", "wing_", "door_", "bumper_", "bonnet", "boot")
 LOW = .3            # metres: below this no mirror stands out of a door
@@ -191,7 +192,8 @@ def main():
     archive, start = args[0], int(args[1])
     f, stock = Fragment(vehfmt.load(args[2])), vehfmt.load(args[3])
     c = f.c
-    old, new = meshes(vehfmt.load(args[4])), meshes(vehfmt.load(args[5]))
+    old, near = meshes(vehfmt.load(args[4])), vehfmt.load(args[5])
+    new, glazed = meshes(near), panes(near)
     whole = between(body_box(old), body_box(new))
     floor = body_box(old)[0, 2]
     whole[0][2] = (body_box(new)[1, 2] - floor) / (body_box(old)[1, 2] - floor)
@@ -208,12 +210,16 @@ def main():
             before = corners(f, rank)
             if child in glass:
                 a, b = glass[child]
-                if np.abs(a - b).max() < 1e-5:
+                if name not in glazed:      # the new car has no such pane (a quarter light): out of the way, into the door below it
+                    def move(p):
+                        return p - [0, 0, SUNK]
+                elif np.abs(a - b).max() < 1e-5:
                     continue
-                t = a @ np.linalg.inv(b)
+                else:
+                    t = a @ np.linalg.inv(b)
 
-                def move(p, t=t):
-                    return (np.c_[p, np.ones(len(p))] @ t)[:, :3]
+                    def move(p, t=t):
+                        return (np.c_[p, np.ones(len(p))] @ t)[:, :3]
             else:
                 a, b = part_box(name, old), part_box(name, new)
                 own = a is not None and b is not None and name not in ("chassis", "bodyshell")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Refit each breakable window of a built car to its new glass, in place in the archive.
 
-    python tools/import/fit_glass_windows.py <archive.rpf> <row start> <raw export of that row> [<raw export of the near model>] [<raw export of the stock near model>] [--dry-run]
+    python tools/import/fit_glass_windows.py <archive.rpf> <row start> <raw export of that row> [<raw export of the near model>] [<raw export of the stock near model>] [<raw export of this row's stock model>] [--dry-run]
 
 A vehicle fragment's glass block (root +0xF0, HWGV) has one window per glass piece, tied to a child on a window bone. Its
 first 64 bytes are a row-vector matrix: [x y z 1] @ M = (u, v, d, w) takes a point in the car's frame to its cell of the
@@ -17,7 +17,9 @@ bytes. All three models have the block, but only the near one has every pane as 
 
 A door window without a frame has 1 at +0x60 and a map of five or six rows: it covers only the foot of the pane, where shards
 stay in the seal, and the glass reaches 12 rows beyond it. There the stock scale and the place of the lower edge are kept.
-Stock glass lies a centimetre or so outside its plane, not on both sides of it: with the stock near model given, the new one does too."""
+Stock glass lies a centimetre or so outside its plane, not on both sides of it: with the stock near model given, the new one does too.
+The three models' windows differ (the FR36's near one covers more of the pane than its far one): the row's own stock model says where
+this row's lower edge was. Taken from the near one, the far model's side windows, the ones shots hit, were 9 to 32 cm too high."""
 import struct
 import sys
 from pathlib import Path
@@ -157,7 +159,9 @@ def main():
     stock = vehfmt.load(args[4]) if len(args) > 4 else None
     was = {}        # child -> the stock pane in its window's (u, v, d)
     if stock:
-        glass0, bones0 = panes(stock), bone_of_child(stock.v)
+        glass0 = panes(stock)
+        stock = vehfmt.load(args[5]) if len(args) > 5 else stock
+        bones0 = bone_of_child(stock.v)
         for child, at in windows(stock.v):
             name = stock.bones[bones0[child]].name
             if name in glass0:

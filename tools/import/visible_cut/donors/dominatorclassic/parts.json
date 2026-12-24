@@ -1,0 +1,170 @@
+[
+ {
+  "name": "dominatorclassic_dmg_mod_bonnet_001",
+  "bone": "bonnet",
+  "hi": "caa10ad97b26fdb6",
+  "mid": "c41e8152b24d32e1",
+  "far": "7d91236b50e061ef"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_bonnet_002",
+  "bone": "bonnet",
+  "hi": "b623d2242bc260aa",
+  "mid": "d73fc87cc32dbfe6",
+  "far": "7e222bbd0475e806"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_bonnet_003",
+  "bone": "bonnet",
+  "hi": "c2cb462fb31b0693",
+  "mid": "38ba3f379d00d0ed",
+  "far": "80a162514dde9fc9"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_boot_001",
+  "bone": "boot",
+  "hi": "415e1e469d25849b",
+  "mid": "3b85a0cf2daf0d55",
+  "far": "3ccc0db763bfaac1"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_boot_002",
+  "bone": "boot",
+  "hi": "52aa3a3ee4428848",
+  "mid": "445cf26942fd8e48",
+  "far": "fb7eba36999257d5"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_boot_003",
+  "bone": "boot",
+  "hi": "66a5081b66bdd449",
+  "mid": "4a7d7d587d961645",
+  "far": "223384111976085e"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_bumper_f_001",
+  "bone": "bumper_f",
+  "hi": "b439af6efef53926",
+  "mid": "9b66a4076c00b8c7",
+  "far": "9e1f5b4189e6e2de"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_bumper_f_002",
+  "bone": "bumper_f",
+  "hi": "63cc18134b6c907d",
+  "mid": "545d393db7d5dd8a",
+  "far": "3b8715e6ff71948f"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_bumper_f_003",
+  "bone": "bumper_f",
+  "hi": "265f4fb5804e9c7e",
+  "mid": "68b9dc6ff67c623c",
+  "far": "28b851d166bc0809"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_bumper_f2_001",
+  "bone": "bumper_f2",
+  "hi": "f4722a365c280be6",
+  "mid": "66beb640564a5f3d",
+  "far": "359f143fadff053d"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_bumper_f2_002",
+  "bone": "bumper_f2",
+  "hi": "60bff0bae5f21db1",
+  "mid": "2acbf420e1b4872a",
+  "far": "ee0f6460ffa7ea59"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_bumper_f2_003",
+  "bone": "bumper_f2",
+  "hi": "784d204c3dc2d3de",
+  "mid": "2608cc6780b1a305",
+  "far": "d861bd7dcef3b3e9"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_bumper_r_001",
+  "bone": "bumper_r",
+  "hi": "b37abcd867396ac5",
+  "mid": "04fe7bd7ea7a4aad",
+  "far": "8957016f5c59514b"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_bumper_r_002",
+  "bone": "bumper_r",
+  "hi": "8cd0a0875656030b",
+  "mid": "7b9bf11bdd54911e",
+  "far": "38dbf24ae066b6da"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_bumper_r_003",
+  "bone": "bumper_r",
+  "hi": "a09f665f23e26087",
+  "mid": "2a7753b8228a149e",
+  "far": "8435d8fd207a5fd2"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_bumper_r2_001",
+  "bone": "bumper_r2",
+  "hi": "9cc9a2c402ea2511",
+  "mid": "e3223868557255fe",
+  "far": "db26d81f40afee30"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_bumper_r2_002",
+  "bone": "bumper_r2",
+  "hi": "bb0d624a45cf016c",
+  "mid": "86f787c2049727a3",
+  "far": "acec26991284089c"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_bumper_r2_003",
+  "bone": "bumper_r2",
+  "hi": "9deb63ef3476debd",
+  "mid": "ad2377ded012d221",
+  "far": "682656f69cc13181"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_wing_lf_001",
+  "bone": "wing_lf",
+  "hi": "d9a2bf5ba5de95b0",
+  "mid": "cf842d8bbe6d1c7a",
+  "far": "342d2d667729d64e"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_wing_lf_002",
+  "bone": "wing_lf",
+  "hi": "196808165b39c5af",
+  "mid": "b67484dd53a2c3e5",
+  "far": "ca81a28aab72fe2d"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_wing_lf_003",
+  "bone": "wing_lf",
+  "hi": "7a1d88097c939590",
+  "mid": "890f22ecc65f7e25",
+  "far": "f64d8a1a4f20ba04"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_wing_rf_001",
+  "bone": "wing_rf",
+  "hi": "5daec0e5ab5c0de0",
+  "mid": "c36d7966edfe0b27",
+  "far": "e71c9c886f846f37"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_wing_rf_002",
+  "bone": "wing_rf",
+  "hi": "49d1015e540bd842",
+  "mid": "bb72c8589908ec27",
+  "far": "734c88c122ea0740"
+ },
+ {
+  "name": "dominatorclassic_dmg_mod_wing_rf_003",
+  "bone": "wing_rf",
+  "hi": "0892b12b4257d909",
+  "mid": "208afe448a3302e5",
+  "far": "f71a16507fee5ffc"
+ }
+]

@@ -62,3 +62,4 @@ def PANELS(ax,y,z): return {'bumper_f':(BN=='misc_n')|((y>1.95)&(z<.38)&(grp=='t
 # the cabin's materials, by texture (cut.py)
 CABIN={'iseat':['leather'],'iseatb':['dinghyblack'],'iroof':['alcsn'],'icarpet':['carpetblk','underbody'],'imetal':['7','bmwlogonew','badgea_diff','vehicle_generic_smallspecmap','harmankardonlg'],'itrim':['carbon1'],'iglass':['midtrkscrn','dashboardtrk','aclow'],'ilow':['grille6_diff','mbelts','speakersd']}
 q=(tx=='dinghyblack')&(BN!='misc_i')&(BN!='misc_j'); CABIN['iseatb']=(tx=='dinghyblack')&~q; CABIN['ilow']=np.isin(tx,CABIN['ilow'])|(q&(cen[:,2]<.35))
+QUARTER=-.945     # the divider in the rear door's window, in the donor's frame

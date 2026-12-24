@@ -602,5 +602,11 @@
   "steps": 6,
   "finish": "leda00"
  },
- "stock_wheels": true
+ "stock_wheels": true,
+ "glow_spacing": 0.0095,
+ "glow_rest": [
+  0.0,
+  -1.3,
+  0.0
+ ]
 }

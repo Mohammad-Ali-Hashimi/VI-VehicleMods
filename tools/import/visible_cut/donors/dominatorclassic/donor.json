@@ -289,5 +289,53 @@
   "sus_dw_classic_compact_rf": 0.045,
   "spacer_sus_lr": -0.045,
   "spacer_sus_rr": 0.045
- }
+ },
+ "pictures": [
+  {
+   "texture": "bmw_badge_003_diff",
+   "from": [
+    0,
+    0,
+    1,
+    1
+   ],
+   "as": "outline",
+   "finish": "chrome",
+   "by": [
+    "R",
+    0.5
+   ]
+  },
+  {
+   "texture": "bmw_m4competitiong82_2021_exterior_a_badges_colouropacity",
+   "from": [
+    0,
+    0,
+    1,
+    1
+   ],
+   "as": "outline",
+   "finish": "chrome",
+   "by": [
+    "R",
+    0.5
+   ]
+  },
+  {
+   "texture": "bmw_m4_dash",
+   "from": [
+    0,
+    0,
+    1,
+    1
+   ],
+   "as": "outline",
+   "finish": "chrome",
+   "by": [
+    "R",
+    0.45
+   ],
+   "fine": 2.0
+  }
+ ]
 }

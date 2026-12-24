@@ -394,5 +394,11 @@
   "sus_dw_modern_car_rf": 0.05,
   "sus_dw_modern_car_lr": -0.08,
   "sus_dw_modern_car_rr": 0.08
- }
+ },
+ "glow_spacing": 0.028,
+ "glow_rest": [
+  0.0,
+  -1.3,
+  0.0
+ ]
 }

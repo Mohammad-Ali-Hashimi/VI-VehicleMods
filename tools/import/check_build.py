@@ -220,6 +220,7 @@ def unread_bits(car):
 
 
 MATERIAL_SHADERS = {0x4AA38282: "trim", 0x476AC73A: "trim", 0x03B27476: "lamps"}   # those whose colour names a material
+GLOW_REST = [0.0, -1.3, 0.0]
 GLOW = 23                       # the material of a lit bulb
 CHROME = (8, 11, 12, 94, 95)    # on the '72 Tulip: wipers, reflectors, trim, grille
 TOUCH = ("exhaust", "exhaust_2", "handle_dside_f", "handle_pside_f", "handle_dside_r", "handle_pside_r", "boot_latch",
@@ -450,6 +451,8 @@ def look_problems(stock, built, glows=None):
             bad.append(f"{n} is bone {new}, the donor's is {old}: it stays dark")
     at = places(built)
     for i, p in enumerate(glows or []):
+        if p == GLOW_REST:
+            continue            # left over, put away inside the car (visible_cut/donor_glows.py)
         near = [np.linalg.norm(at[built.bone_by_name[n].index] - p) for n in UNLIT if p is not None and n in built.bone_by_name]
         if near and min(near) < 0.15:
             continue            # the plate's and the cabin's light shine from no lamp of the body's

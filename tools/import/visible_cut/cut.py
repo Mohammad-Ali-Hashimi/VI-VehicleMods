@@ -75,6 +75,14 @@ if not far: # one ring more, so no pinholes are left between seen triangles
 strip=REV=np.zeros(len(T),bool)      # REV: the glass that gets a reversing lamp behind it
 exec(open(donor.car()).read())   # keep, grp (slot group), fin (finish), bone, F-free names: what each triangle is
 bone=bone.astype(str);fin=fin.astype(str);grp=grp.astype(str)
+# ---- the small pane behind the divider of a rear door goes on the donor's own bone for it (a car's QUARTER: the divider's y in the donor's frame):
+# the donor's crack map for the big pane ends at its divider
+if 'QUARTER' in globals():
+    yd=donor.J.get('scale',1)*(cen[:,1]-donor.J.get('from',[0,0,0])[1])+donor.J.get('to',[0,0,0])[1]; p_=grp=='glass'; q=p_&np.isin(bone,['window_lr','window_rr'])
+    import scipy.sparse as sp, scipy.sparse.csgraph as cg; w_=np.unique(np.round(P,4),axis=0,return_inverse=True)[1].reshape(-1)[T]; c_=cg.connected_components(sp.coo_matrix((np.ones(q.sum()*2),(np.r_[w_[q,0],w_[q,1]],np.r_[w_[q,1],w_[q,2]])),shape=(w_.max()+1,)*2),False)[1][w_[:,0]]
+    for k in np.unique(c_[q]):
+        m=q&(c_==k)
+        if yd[m].max()<QUARTER+.03: bone=bone.astype(object); bone[m]=['window_quarter_'+str(b)[-2:] for b in bone[m]]; bone=bone.astype(str); print('quarter pane',int(m.sum()))
 # ---- the cabin's materials: one dark plastic over everything looked like clay beside a stock car's. A car's CABIN names the textures that are
 # seats, carpet, headlining ..., and transplant_donor.py gives each the donor's own material for that
 if not far:
@@ -128,7 +136,11 @@ if far:
     keep&=glass|(ca>np.where(grp=='paint',.035,.02))&(dens[lab]>.12*rate)&np.isin(grp,['paint','trim'])&np.isin(fin,['paint','gloss'])
 keep&=glass|(cv>=np.where((grp=='paint'),40,250))&~((grp=='int')&(ca<.0006)); grp[~keep]=''
 if not far:
-    q=keep&(V['nobonnet']>1)&(W('out')==0)&(grp=='trim')&(fin=='black')&(bone=='bodyshell')&(cen[:,1]>.8); fin[q&(lum>.30)]='steel'; print('engine bay',int((keep&(V['nobonnet']>1)&(W('out')==0)).sum()))
+    q=keep&(V['nobonnet']>1)&(W('out')==0)&(grp=='trim')&(bone=='bodyshell')&(cen[:,1]>.8)
+    if 'BAY' in globals():        # a bay with one light texture on everything came out as a mirror (the M4): big pieces dull, pieces under BAY m2 glossy
+        fin[q]=np.where(np.bincount(lab,area*q,lab.max()+1)[lab[q]]<BAY,'gloss','black')
+    else: q&=(fin=='black'); fin[q&(lum>.30)]='steel'
+    print('engine bay',int((keep&(V['nobonnet']>1)&(W('out')==0)).sum()))
 soft=(which=='low')|(grp=='int')|((grp=='trim')&lowimp)
 # parts so finely modelled that their hard edges alone fill a slot (a car's `SOFT`): welded first, edges found again after
 soft|=np.isin(grp,['trim','lamps'])&globals().get('SOFT',np.zeros(len(T),bool))
@@ -465,6 +477,6 @@ for k_,r in PICTURE.items():   # Blender's v, up, as in every group
     if len(uv)>vc_ or nt>tc_: raise SystemExit(f'{k_} slot full: {len(uv)} v {nt} t, room for {vc_} {tc_}')
     save(name,[p[:4] for p in r],np.c_[uv[:,0],1-uv[:,1]])
 pl=P[T[PLATE]].reshape(-1,3); pl=Q(pl[pl[:,1]<0])     # some cars bring a front plate as well
-json.dump({'plate_r':[0.0,float(pl[:,1].min()),float((pl[:,2].min()+pl[:,2].max())/2)],'body_rear_y':float(D[T[keep]][:,:,1].min()),
+json.dump({'plate_r':[0.0,float(pl[:,1].min()),float((pl[:,2].min()+pl[:,2].max())/2)-globals().get('PLATE_DOWN',0.)],'body_rear_y':float(D[T[keep]][:,:,1].min()),
  'hinges':{**{k:Q(JP[k]).tolist() for k in('door_dside_f','door_pside_f','door_dside_r','door_pside_r','boot','steeringwheel') if k in JP},**globals().get('HINGES',{})},'lamps':{k:Q(JP[k]).tolist() for k in JP if 'light' in k},'marks':{**{k:Q(JP[k]).tolist() for k in JP if k.startswith(('exhaust','handle_','seat_'))},**WIPERS}},open(f'{out}/anchors.json','w'),indent=1)
 print(open(f'{out}/anchors.json').read())

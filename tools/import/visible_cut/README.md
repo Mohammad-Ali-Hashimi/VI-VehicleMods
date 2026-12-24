@@ -148,3 +148,13 @@ them. The importer also refuses a bone that no stock part of the same model uses
 pane turns it solid grey. `donor_places.py` moves the seats together with the steering wheel, because the driver is posed by both.
 
 `../build_cars.py <spec.json>` imports every car of one archive into one file, finishes it and checks it. State of each build: `docs/findings.md`.
+
+## Spare panels
+
+Some donors have dented spare panels in their archive that the game puts on at random (`<car>_dmg_mod_bonnet_001`). Left alone, they show the donor's bonnet on the new
+car. Look the names up in the archive's registry (CVehicleModResourceData), list them in `donors/<car>/parts.json`, export their stock models raw, and run
+
+    DONOR=donors/<car> CAR=<car> python fill_parts.py out <stock exports> <new folder>
+
+in the source car's folder after the cut. Give the new folder as `parts` and the stock exports as `stock_parts` in the spec of `build_cars.py`, which imports them
+with the car and gives them their damage cells (`part_cells.py`). For few vertices a bumper needs two bones: painted skin on `bumper_f`, trim on `bumper_f2` (see `cars/m4.py`).

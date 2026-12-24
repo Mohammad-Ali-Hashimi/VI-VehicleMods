@@ -50,3 +50,5 @@ ONE_FINISH=True
 # the cabin's materials, by texture (cut.py)
 CABIN={'iseat':['leather02'],'iseatb':['interiorcolourzonea_ao','red_b'],'icarpet':['carpet','shared_car_chassis_d'],'imetal':['grey','bmw logo','logo','b52'],'itrim':['carbon','bw00a'],'iglass':['amg_m8_dash','gauges','m5yibiao (2)'],'iroof':(tx=='leather01')&(cs[:,2]>.70)|(tx=='b10')&(cs[:,2]>.80),'ilow':(tx=='b10')&(cs[:,2]<=.80)|has(tx,['grille3a_diff','bw020b'])}
 CABIN['itrim']+=['int_glow']; q=has(tx,['int_glow','amg_inflight']); grp[q]=np.where(tx[q]=='int_glow','int','trim'); fin[q]=np.where(tx[q]=='int_glow','int','gloss')     # light strips in the doors and at the mirrors: left out, they were holes
+QUARTER=-1.07     # the divider in the rear door's window, in the donor's frame
+PLATE_DOWN=.018     # the game's plates are taller than the download's: the top row was under the lid's edge

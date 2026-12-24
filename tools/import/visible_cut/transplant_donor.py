@@ -24,9 +24,9 @@ def looks(folder,stem,near):
         a=J.get('atlas',{}).get(k,{}).get('material')
         if k in near: r[k]=f([near[k]],[a]) if a else p or f'{near[k]}:>-5'
     # the cabin's materials (cut.py, CABIN), by what stock cars wear where: 42 the wheel's rim, 44 the dashboard and the door tops, 46 and 47 the seats,
-    # 49 the carpet, 184 the headlining, 57 metal, 41 the inlays, 205 the hard plastic below
+    # 178 and 48 the floor (49 was black in the game), 184 the headlining, 57 metal, 41 the inlays, 204 and 207 the hard plastic below
     same=lambda p:'4AA38282' in json.dumps(L.g['materials'][p['material']]); cab=body+[near[k] for k in('int_a','int_b','int_c') if k in near]; cab+=[f'{m}.{p}' for m in range(3) for p,q in enumerate(L.g['meshes'][m]['primitives']) if same(q) and f'{m}.{p}' not in cab]
-    for k,l_,b_ in(('idash',[44,45,43],['interior']),('ilow',[205,204,44],['interior']),('iseat',[46,45,44],['seat']),('iseatb',[47,46,44],['seat']),('icarpet',[49,53,205],['interior']),('iroof',[184,52,44],['interior']),('imetal',[57,44],['interior']),('itrim',[41,40,44],['interior']),('iwheel',[42,43,44],['steering'])): r[k]=f(cab,l_,b_)
+    for k,l_,b_ in(('idash',[44,45,43],['interior']),('ilow',[204,207,205,44],['doorcard','interior']),('iseat',[46,45,44],['seat']),('iseatb',[47,46,44],['seat']),('icarpet',[178,48,49,53,205],['interior']),('iroof',[184,52,44],['interior']),('imetal',[57,44],['interior']),('itrim',[41,40,44],['interior']),('iwheel',[42,43,44],['steering'])): r[k]=f(cab,l_,b_)
     for k in[k for k in put_ if k in near]: SPOT[stem,k]=L.spot(near[k])
     r['ledm']=r['led']; r.update(J.get('looks',{})); return r
 def level(src,stem,groups,dst,put,near,ms,K):

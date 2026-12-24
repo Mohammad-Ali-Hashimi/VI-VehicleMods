@@ -16,18 +16,18 @@ grp[inter]='int'; fin[inter]='int'; m=inter&~isdoor&~lid; bone[m]='Interior'; bo
 grp[paint]='paint'; fin[paint]='paint'
 q=paint&(BN=='interior'); grp[q]='int'; fin[q]='int'; bone[q]='Interior'     # the shelf below the rear window wears body colour in the download
 q=~inter&~paint&~glass&(ax>.35)&(ax<.75)&(cs[:,1]<-2.05)&(cs[:,2]<-.24)&has(tx,['b053','b097','b033']); fin[q]='steel'
-fin[(tx=='bmw_badge_003_diff')&~inter]='chrome'; fin[(tx=='rgba3459c9ff')&~inter]='chrome'; fin[np.char.startswith(tx,'BMW_M4CompetitionG82_2021_LightRear')&~em]='chrome'
+fin[(tx=='rgba3459c9ff')&~inter]='chrome'     # the badges are black, with their letters and white fields laid on (donor.json, pictures); so is the tail lamps' housing
 # ---- lamps. In front the projectors and the inner light bar are the headlamp, the outer bar the turn signal
 def lamp(q,f,b): grp[q]='lamps'; fin[q]=f; bone[q]=b[q] if isinstance(b,np.ndarray) else b
-fin[em]='chrome'; bar=em&(tx=='lightdim_alpha50')&(cs[:,1]>1); dot=em&np.char.endswith(tx,'LightFront_A_Light_ColourB')
+fin[em]=np.where(cs[em,1]>0,'chrome','gloss'); bar=em&(tx=='lightdim_alpha50')&(cs[:,1]>1); dot=em&np.char.endswith(tx,'LightFront_A_Light_ColourB')
 lamp((em&np.char.startswith(BN,'headlight'))|(bar&(ax<=.672)),'lamp','headlight_'+side); lamp(dot|(bar&(ax>.672)),'lampturn','indicator_'+side+'f')
 lamp(em&np.char.startswith(BN,'taillight'),'lamptail','taillight_'+side); lamp(em&has(BN,['brakelight_l','brakelight_r']),'lampstop','brakelight_'+side)
 lamp(em&np.char.startswith(BN,'indicator_'),'lamp','indicator_'+side+'r'); q=em&(BN=='brakelight_m'); fin[q]='gloss'
-# ---- glass
+# ---- glass. The tail lamps' upper glass is grey in the download and looked like bare crystal in game: all red, as on the real car, but for the strip over the turn signal
 grp[glass]='glass'; fin[glass]='glass'; q=glass&(tx=='black'); grp[q]='trim'; fin[q]='black'
 for a_,b in(('windscreen',)*2,('windscreen_r',)*2,('window_lf',)*2,('window_rf',)*2,('window_lr',)*2,('window_rr',)*2): bone[glass&(BN==a_)]=b
 v=np.char.startswith(BN,'wind'); lg=has(BN,['lightglass','lightglass_boot','lightsolid','lightsolid_boot'])
-r=glass&lg&(cs[:,1]<-1.2); red_=tx=='redlightglasss_R65A50'; grp[r]='lens_r'; fin[r]=np.where(red_[r],'lens','lensclear'); bone[r]='taillight_'+side[r]+'_glass'
+r=glass&lg&(cs[:,1]<-1.2); red_=tx=='redlightglasss_R65A50'; grp[r]='lens_r'; fin[r]='lens'; bone[r]='taillight_'+side[r]+'_glass'
 q=r&lid; fin[q&red_]='lensred'; bone[q]='boot'; keep&=~(q&~red_)
 r=glass&lg&(cs[:,1]>1); grp[r]='lens_f'; fin[r]='lens'; bone[r]='headlight_'+side[r]+'_glass'; keep&=~(r&(BN=='lightsolid'))
 keep&=~(glass&(tx!='black')&~v&~(lg&(np.abs(cs[:,1])>1)))
@@ -37,12 +37,17 @@ low_=(grp=='lens_r')&red_&~lid&(cen[:,2]>.35)&((.3617*np.abs(cen[:,0])+.9323*cen
 fin[low_]='lensclear'; bone[REV]='reversinglight_'+side[REV]+'_glass'; bone[q]='indicator_'+side[q]+'r_glass'
 PLATE=has(BN,plates)
 WHEEL=[([4,5,6,10,11,12],'gloss'),([13,14,15],'steel'),([7],'chrome')]; WHEEL_R=.340
-def PANELS(ax,y,z): return {'bonnet':PT=='bonnet','bumper_f':(BN=='bodyshell_f')|((y>1.95)&(z<.12)&(grp=='trim')&(BN!='lightsolid')),'bumper_r':(y<-1.82)&(z<.26),'wing':(y>.84)&(y<=1.95)&(ax>.6)&(z>-.25)&(z<.55)}
+def PANELS(ax,y,z):
+    # painted bumper skins on one bone, the black grilles and the diffuser on the donor's second one: the game has spare, dented bumpers for
+    # each (fill_parts.py), and one alone has too few vertices for all of it
+    front=(BN=='bodyshell_f')|((y>1.95)&(z<.12)&(grp=='trim')&(BN!='lightsolid')); back=(y<-1.82)&(z<.26)
+    return {'bonnet':PT=='bonnet','bumper_f2':front&(grp=='trim'),'bumper_r2':back&(grp=='trim'),'bumper_f':front,'bumper_r':back,'wing':(y>.84)&(y<=1.95)&(ax>.6)&(z>-.25)&(z<.55)}
 
 ONE_FINISH=True
 SOFT=np.full(len(T),which=='mid')
 # the cabin's materials, by texture (cut.py)
 keep&=~((tx=='RED120')&(BN=='windscreen_r'))     # the rear window's heating wires
-CABIN={'iseat':['leather_2'],'iseatb':np.char.startswith(tx,'bmw_m4competitiong82_2021_in')|(tx=='RED120')|(tx=='generic_plastic_1B')&(BN=='seat'),'icarpet':['vehicle_generic_smallspecmap'],'iroof':(tx=='B078')|np.char.startswith(tx,'fabrica_surface'),'imetal':['b053','bmw_badge_003_diff','bmw_emblem_024_basecoloralph','B070'],'itrim':['carbon_interior'],'iglass':(tx=='bmw_m4_dash')|(tx=='bmw_m4competitiong82_2021_in')&(BN=='dashboard'),'ilow':(tx=='generic_plastic_1B')&(BN!='seat')|np.isin(tx,['B005','seatbeldfs_b'])}
+CABIN={'iseat':['leather_2'],'iseatb':np.char.startswith(tx,'bmw_m4competitiong82_2021_in')|(tx=='RED120')|(tx=='generic_plastic_1B')&(BN=='seat'),'icarpet':['vehicle_generic_smallspecmap'],'iroof':(tx=='B078')|np.char.startswith(tx,'fabrica_surface'),'imetal':['b053','bmw_emblem_024_basecoloralph','B070'],'itrim':['carbon_interior'],'iglass':(tx=='bmw_m4_dash')|(tx=='bmw_m4competitiong82_2021_in')&(BN=='dashboard'),'ilow':(tx=='generic_plastic_1B')&(BN!='seat')|np.isin(tx,['B005','seatbeldfs_b','bmw_badge_003_diff'])}
 WIPER_NEAR=.07     # its wipers lie on the cowl, not on the glass
 HINGES={'steeringwheel':[-.36558,.23096,.50902]}     # its bone is not at the wheel; the middle of the wheel's rim, in the cut's frame
+BAY=.04     # its engine is one light grey, and so is the cowl under the windscreen: both came out as mirrors

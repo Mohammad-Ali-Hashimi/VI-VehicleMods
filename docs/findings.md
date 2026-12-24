@@ -1578,3 +1578,29 @@ Fixed in all five cars: `sedan_bmws2`, `m8_fr36_2`, `toyota_dorado2`, `m4_domina
 
 Final builds: `final_sedans`, `final_m8`, `final_toyota`, `final_m4`, and `final_sedans_pics`, `final_m8_pics`, `final_toyota_pics` with badges and screens (texture pack `bmw_textures`, unchanged;
 the M4 has none). `check_build.py` finds no problems in any of them. **Not tested in game yet.**
+
+## 2026-12-24: the final builds in game, and the full ones
+
+`final_*` were tested on the console, then `final_sedans_pics` with the texture pack `bmw_textures`. **FW 12.70 takes the changed texture pack** (same size, served as a
+backport). Lamps, wheels, wipers and windscreens work on all five cars. Faults, and what was found in the files:
+
+- **The driver still sat too high and too far forward** (M340i, M8). The game sets the local places of the seats' and the steering wheel's mover bones from the donor's data all
+  the time, so moving those does nothing. Their parent `interior` is moved now, by the driver seat's offset (`build_cars.py`). The grey panel across the first-person view was the
+  headlining, with the camera above it. In the files there is as much room over the seat bone as in the stock cars. **Not tested in game yet.**
+- **Bullets went through the body; side windows did not break.** The collision hulls had the donor's shape and place. `fit_shapes.py` scales them to the new car, each part to its own
+  mesh, and takes a window's hull along with its glass. The three models' window blocks differ: for a door window without a frame (`fit_glass_windows.py`) the row's
+  own stock model has to say where the lower edge was. With the near model's number, the far model's windows, whose hulls count, were 9 cm (FR36) and 32 cm (Dominator Classic) too high.
+  A donor's quarter light that the new car lacks goes down into the door.
+- **Boxes and bags outside the boot lid.** The fragment has a table of named places (root +0x38: 0x40 a row, quaternion, place at +0x10, bone hash at +0x38). `boot`'s and `bumper_r`'s
+  lay at the donor's tail. `fit_shapes.py` moves them as well.
+- **The M4 spawned deformed, two times of three.** The archive has 24 dented spare panels of the Dominator Classic, `dominatorclassic_dmg_mod_<part>_00<1-3>`, for bonnet, boot, both
+  bumpers in two layers and front wings. The game puts some on at random and hides the car's own part. `visible_cut/fill_parts.py` gives them the new car's panels, `part_cells.py`
+  their damage cells: they name cells of the whole car's lattice, at panel place plus bone. None of the other four donors has any.
+- **Red glare at the tail** (M8, M5): the registry's glow points lay 6 to 23 in one spot. They now keep the donor's spacing (`glow_spacing` in donor.json).
+- **Black cabins low down**: carpets are material 178 or 48 in stock cars, lower door cards 204 or 207, not 49 and 205.
+- **M4**: a light grey engine and cowl came out as chrome (`BAY`), and the tail lamps' chrome housing glittered through clear glass. COLOR_0's red, green and blue are dirt, rust and wear, not
+  a colour, so its roundels are black and white, drawn as outlines like its dials.
+- **The M340i's pale centre screen** is sunlight on black glass: its texture is black. Nothing was changed.
+
+Builds: `full_sedans`, `full_m8`, `full_toyota` (need `bmw_textures`) and `full_m4`. `check_build.py` finds no problems, and lamps, lamp bones and wheel bones are the same as in the `final_*`
+builds but for the M4's tail lamp glass and the M5's plate, 1.8 cm lower. **Not tested in game yet.**

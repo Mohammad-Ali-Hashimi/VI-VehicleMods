@@ -10,7 +10,8 @@ anchors.json; its numbers sit in visible_cut/donors/<car>/ (donor.json, places.j
 <spec.json>:
   {"cli": "bin/openrage-cli", "exe": "game/eboot.self.bin", "archive": "<stock>.rpf", "work": "<empty folder>",
    "cars": [{"donor": "intruder", "from": "<that car's out/>", "registry": "<stock registry>.xml",
-             "stock": {"hi": "<raw export of the stock model>", "mid": "...", "far": "..."}}]}
+             "stock": {"hi": "<raw export of the stock model>", "mid": "...", "far": "..."},
+             "parts": "<folder from visible_cut/fill_parts.py>", "stock_parts": "<raw exports of the donor's own>"}]}
 
   "fixed_glass": true   windows that never break: the way back if broken glass goes wrong (glass_to_body.py)
 
@@ -50,10 +51,10 @@ def carried_parts(J, places, stock):
             bones.append(bone)
     # The front seats, with the driver and everything on them; the steering column with its wheel. The game sets how far these
     # stand along each axis in `interior` anew every moment (their bones have the bits 0x70), to the donor's numbers: with only
-    # them moved the driver stayed where the donor's sits. So `interior` itself goes back and down, and they keep their place in it.
+    # them moved the driver stayed where the donor's sits. So `interior` itself goes back, down and to the driver's place, and they keep their place in it.
     if "seat_dside_f" in places and "interior" in car.bone_by_name:
         d = [b - a for a, b in zip(at("seat_dside_f"), places["seat_dside_f"])]
-        carry("hinge", "interior", f"-,~{d[1]:.4f},~{d[2]:.4f}")
+        carry("hinge", "interior", f"~{d[0]:.4f},~{d[1]:.4f},~{d[2]:.4f}")
     for root, held in (("seat_base_lf_mover", "seat_dside_f"), ("seat_base_rf_mover", "seat_pside_f"), ("steer_parent", "steeringwheel")):
         if held in places:
             carry("part", root, f"@{held}:{text(places[held])}")
@@ -88,6 +89,8 @@ def main():
             to = os.path.join(src, model)
             shutil.rmtree(to, ignore_errors=True)
             shutil.copytree(os.path.join(car["from"], model), to)
+        for part in os.listdir(car["parts"]) if car.get("parts") else ():
+            shutil.copytree(os.path.join(car["parts"], part), os.path.join(src, part), dirs_exist_ok=True)
     main_log = open(os.path.join(work, "build.log"), "w")
     r = run([cli, "rpf9", "import", stock, "--from", os.path.join(work, "from"), "--out", os.path.join(work, "out"),
              "--exe", exe], main_log, VIMOD_RT="newkey", VIMOD_EVERY_LOD="1")
@@ -130,7 +133,7 @@ def main():
         step("wheel_tangents.py", built, start, export())       # the far model's wheels; the near ones are the game's own
         step("fix_cells.py", built, start, export(), stockdir, near, "--dent-moved")
         if glass:
-            step("fit_glass_windows.py", built, start, export(), car["near"], near)
+            step("fit_glass_windows.py", built, start, export(), car["near"], near, stockdir)
         step("fit_shapes.py", built, start, export(), stockdir, near, car["near"])
         r = step("check_build.py", export(), stockdir, "--rt", "newkey", "--cells", near,
                  "--glows", os.path.join(car["dir"], "glows.json"), "--dent-moved")
@@ -146,6 +149,31 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as pool:
         for text in pool.map(lambda a: finish(*a), [(c, w) for c in cars for w in c["J"]["models"]]):
             print(text, flush=True)
+    def finish_part(car, listed, part):
+        """A spare panel (a dented bonnet the game puts on at random): one bone, so only its damage cells follow the new shape"""
+        raw, stem = os.path.join(work, "x", part), part.split(".")[0]
+        log = open(os.path.join(work, f"part_{stem}.log"), "w")
+
+        def export():
+            shutil.rmtree(raw, ignore_errors=True)
+            run([cli, "rpf9", "export", built, "--out", raw, "--kind", "fragment", "--under", f"{name}/{part}", "--exe", exe], log, VIMOD_EVERY_LOD="1", VIMOD_RAW="1")
+            return os.path.join(raw, name, part)
+        old = os.path.join(car["stock_parts"], part)
+        bone = next(p["bone"] for p in listed if part[5:21] in (p["hi"], p["mid"], p["far"]))
+        cells = [sys.executable, os.path.join(HERE, "part_cells.py"), built, start_of(part)]
+        rest = [bone, old, car["stock"]["hi"], car["stock_parts"]]
+        r, c = run([*cells, export(), *rest], log), run([*cells, export(), *rest, "--check"], log)
+        shutil.rmtree(raw, ignore_errors=True)
+        return part, r.returncode, (c.stdout + c.stderr).strip()
+
+    for car in cars:
+        if car.get("parts"):
+            with open(os.path.join(HERE, "visible_cut", "donors", car["donor"], "parts.json")) as f:
+                listed = json.load(f)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as pool:
+                done = list(pool.map(lambda p: finish_part(car, listed, p), sorted(os.listdir(car["parts"]))))
+            bad = [d for d in done if d[1] or "no problems found" not in d[2]]
+            print(f"parts {car['donor']}: {len(done)}, {len(bad)} with problems", *(f"\n  {p} exit {code}: {text[-400:]}" for p, code, text in bad[:4]))
     for car in cars:
         r = run([sys.executable, os.path.join(HERE, "registry_patch.py"), built, car["registry"], car["J"]["name"],
                  "--glows", os.path.join(car["dir"], "glows.json")], main_log)
