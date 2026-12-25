@@ -31,9 +31,12 @@ Raw exports: `VIMOD_RAW=1 openrage-cli rpf9 export ...` (our patch 0003). Exits 
   swap_bones.py gave another bone (its light is then a dot);
 - trim: more chrome than the donor has (the last lane of the first colour is the material).
 --cells names the donor's near model for a coarser level of detail (fix_cells.py's last argument).
+--lattice names the donor's far model, which holds the damage cells themselves (fix_cells.py's --lattice). Without it a
+build whose body lies in the wrong cells passes, as the M340i and the M4 did up to full7.
 With --glows <glows.json> also that every glow point sits on a lamp.
 It also lists index-data bits the stock car uses and the built one always leaves 0, for research.
 """
+import collections
 import json
 import re
 import struct
@@ -238,12 +241,9 @@ def materials(g):
     return None if c is None or g.count < 10 else c[:, 3]
 
 
-def lane_problems(stock, built, changed, near, dent_moved=False):
+def lane_problems(stock, built, changed, near, dent_moved=False, far=None):
     """What a dented car would do that a whole one doesn't (fix_cells.py)."""
-    corners = fix_cells.lattice(near)
-    owners = fix_cells.cell_owners(near)
-    part_of = fix_cells.cell_part(near, owners)
-    cells = fix_cells.cells_of(corners, owners, part_of)
+    corners, cells, part_of = fix_cells.all_cells(near, far)
     tied, free, moved = fix_cells.tied_bones(stock), fix_cells.cell_free(stock), fix_cells.moved_parts(built, stock)
     if dent_moved:
         moved = {}
@@ -277,6 +277,33 @@ def lane_problems(stock, built, changed, near, dent_moved=False):
                     bad.append(f"{slot}: {wrong} of {len(on)} vertices on {n} would leave it on a dented car")
     return [f"{n} jumps {100 * d:.0f} cm at the first bump: its hinge moved and it is in damage cells"
             for n, d in jumps.items()] + bad
+
+
+def home_problems(built, near, far):
+    """Bones whose vertices lie in another part's damage cells than the stock car's. Counts the stock vertices and asks
+    fix_cells.py's rules nothing: lane_problems() shares them, and twice passed what they had wrong."""
+    _, cells, _ = fix_cells.all_cells(near, far)
+    owner = {cell: name or "the body" for name, own in cells.items() for cell in own}
+
+    def homes(car):
+        out = {}
+        for m in car.models:
+            for g in m.geometries:
+                names = fix_cells.one_bone(car, m, g)
+                if names is None or g.count < 10:
+                    continue
+                for n in np.unique(names):
+                    count = out.setdefault(str(n), collections.Counter())
+                    count.update("its bone" if c & 0x8000 else owner.get(c, "?") for c in g.ch33()[names == n, 0].tolist())
+        return out
+    stock, bad = homes(near), []
+    for n, ours in homes(built).items():
+        if n in stock:
+            home = stock[n].most_common(1)[0][0]
+            off = ours.total() - ours[home]
+            if off > 0.1 * ours.total():
+                bad.append(f"{off} of {ours.total()} vertices on {n} are not in the cells of {home}, as the donor's are")
+    return bad
 
 
 def wheel_problems(built):
@@ -482,7 +509,7 @@ def glass_problems(stock, built):
     return bad
 
 
-def compare(stock, built, rt="off", glows=None, near=None, dent_moved=False):
+def compare(stock, built, rt="off", glows=None, near=None, dent_moved=False, far=None):
     """(problems, notes) of the built car."""
     bad, notes = [], []
     old = {(m.level, m.index): m for m in stock.models}
@@ -513,7 +540,9 @@ def compare(stock, built, rt="off", glows=None, near=None, dent_moved=False):
         bad.append("nothing differs from the donor: openrage did not take the model back (see its 'not taken back' lines)")
     if rt == "off" and changed and traced:
         bad.append(f"{len(traced)} models are still handed to the ray tracer")
-    bad += glass_problems(stock, built) + wheel_problems(built) + lane_problems(stock, built, rebuilt, near or stock, dent_moved) + bone_problems(stock, built)
+    bad += glass_problems(stock, built) + wheel_problems(built) + lane_problems(stock, built, rebuilt, near or stock, dent_moved, far) + bone_problems(stock, built)
+    if far:
+        bad += home_problems(built, near or stock, far)
     wrong, said = look_problems(stock, built, glows)
     bad += wrong
     notes += said
@@ -542,14 +571,19 @@ def main():
         i = args.index("--cells")
         near = vehfmt.load(args[i + 1])
         del args[i:i + 2]
+    far = None
+    if "--lattice" in args:
+        i = args.index("--lattice")
+        far = vehfmt.load(args[i + 1])
+        del args[i:i + 2]
     glows = None
     if "--glows" in args:
         i = args.index("--glows")
-        glows = json.load(open(args[i + 1]))
+        glows = [p and p[:3] for p in json.load(open(args[i + 1]))]
         del args[i:i + 2]
     if len(args) != 2 or rt not in ("off", "newkey", "keep"):
         sys.exit(__doc__)
-    bad, notes = compare(vehfmt.load(args[1]), vehfmt.load(args[0]), rt, glows, near, dent_moved)
+    bad, notes = compare(vehfmt.load(args[1]), vehfmt.load(args[0]), rt, glows, near, dent_moved, far)
     for n in notes:
         print(f"check: {n}")
     for b in bad[:40]:

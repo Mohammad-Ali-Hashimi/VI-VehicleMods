@@ -32,9 +32,13 @@ So, at every level of detail:
 (Single body vertices in bone form tear a crashed car into shards, 2026-12-17: a part is in one form as a whole.)
 
     python tools/import/fix_cells.py <archive> <row start> <raw export of the built car>
-        <raw export of the stock donor> [<raw export with the cells>] [--dent-moved]
+        <raw export of the stock donor> [<raw export with the cells>] [--dent-moved] [--lattice <raw far export>]
 All levels of detail share one numbering, but a coarse one has too few vertices to solve every cell for: give the
 stock near model (the .fragment with the most vertices) as the last argument there.
+With --lattice the cells are read from the file instead of solved for: the far model's fragment holds them (read_lattice),
+and says which cells belong together. Use it. Solving misses the cells whose stock vertices lie in one plane, and took the
+Jugular's and the Drafter's body, whose cell 3 mostly carries the rear window, to be cells 0 to 2: every front hit bent
+nothing, and the bumpers came off whole (full7, 2026-12-24).
 The vertices are read from the archive as it is; the export only gives their places in it."""
 import collections
 import sys
@@ -73,9 +77,14 @@ def cell_part(car, owners):
     has = {name for name, cells in own.items() if cells}
 
     def find(name):
+        b = car.bone_by_name.get(name)
+        if name.startswith("window_") and part(name) not in has:    # a quarter light set in a door lies in the door's cells
+            while b is not None:
+                if part(b.name) in has and b.name.startswith("door_"):
+                    return part(b.name)
+                b = car.bones[b.parent] if b.parent >= 0 else None
         if part(name):
             return part(name)
-        b = car.bone_by_name.get(name)
         while b is not None:
             base = b.name.replace("_mesh", "").rstrip("2") if b.name.startswith("bumper") else b.name.replace("_mesh", "")
             if part(b.name) or base.startswith(("bumper_", "wing_")) and base in has:
@@ -150,6 +159,57 @@ def lattice(car):
         if rank == 8 and np.percentile(np.linalg.norm(w @ corners - p, axis=1), 90) < AGREE:
             cells[cell] = corners
     return cells
+
+
+def read_lattice(far):
+    """({cell: its eight corners in the order of corner_weights}, [the cells of one block]) from a far model's fragment.
+
+    Fragment +0xA0 points to the lattice: at +0x30 its blocks (22 bytes: bone, kind, nodes, first node, cells, first cell,
+    ...), at +0x40 the nodes (three floats in the car's frame), at +0x60 the cells (32 bytes, the first eight u16 are the
+    corners, x running fastest; the rest are neighbours). Agrees with lattice() within 0.03 mm on four cars."""
+    v = far.v
+    at = vehfmt.ptr(v, 0xA0)
+
+    def array(o, dtype, width):
+        count = int(np.frombuffer(v, "<u2", 1, at + o + 8)[0])
+        return np.frombuffer(v, dtype, count * width, vehfmt.ptr(v, at + o)).reshape(-1, width)
+    nodes, cells, blocks = array(0x40, "<f4", 3), array(0x60, "<u2", 16)[:, :8], array(0x30, "<u2", 11)
+    corners = {i: nodes[c[[0, 4, 2, 6, 1, 5, 3, 7]]].astype(float) for i, c in enumerate(cells)}
+    return corners, [list(range(b[5], b[5] + b[4])) for b in blocks.astype(int)]
+
+
+def block_owners(near, blocks):
+    """cell_owners, with every cell of a block given to the part that most of the block's stock vertices are on."""
+    seen, out = collections.defaultdict(collections.Counter), {}
+    of = {cell: i for i, b in enumerate(blocks) for cell in b}
+    for m in near.models:
+        for g in m.geometries:
+            names = one_bone(near, m, g)
+            if m.level or names is None:
+                continue
+            lane = g.ch33()[:, 0]
+            for cell in np.unique(lane[lane & BONE == 0]):
+                seen[of[int(cell)]].update(names[lane == cell].tolist())
+    for i, count in seen.items():
+        out.update(dict.fromkeys(blocks[i], count.most_common(1)[0][0]))
+    return out
+
+
+def all_cells(near, far=None):
+    """(corners, {part: its cells}, part_of), read from the far model if there is one, else solved from the near one."""
+    if far is None:
+        corners, owners = lattice(near), cell_owners(near)
+        part_of = cell_part(near, owners)
+        return corners, cells_of(corners, owners, part_of), part_of
+    corners, blocks = read_lattice(far)
+    owners = block_owners(near, blocks)
+    part_of = cell_part(near, owners)
+    cells = collections.defaultdict(list)
+    for cell, name in owners.items():
+        if part_of(name):
+            cells[part_of(name)].append(cell)
+    cells[None] = next(b for b in blocks if 0 in b)     # the body's grid; the engine's and the exhaust's blocks stay out
+    return corners, dict(cells), part_of
 
 
 def cells_of(cells, owners, part_of=part):
@@ -245,7 +305,7 @@ def wanted_form(name, count, free, tied, cells, moved, part_of=part):
     if count < 10 or free or tied.get(name, name.startswith("wheel_")):
         return "bone"
     panel = part_of(name)
-    if panel is None or panel not in cells and not part(panel):
+    if panel is None or panel not in cells and (not part(panel) or name in tied):  # a rear window in the body's cells
         return None
     return panel if panel in cells and panel not in moved else "bone"
 
@@ -254,13 +314,15 @@ def main():
     dent = "--dent-moved" in sys.argv
     if dent:
         sys.argv.remove("--dent-moved")
+    far_raw = None
+    if "--lattice" in sys.argv:
+        i = sys.argv.index("--lattice")
+        far_raw = sys.argv[i + 1]
+        del sys.argv[i:i + 2]
     archive, start, built_raw, donor_raw = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
     built, donor = vehfmt.Car(built_raw, archive, start), vehfmt.load(donor_raw)
     near = vehfmt.load(sys.argv[5]) if len(sys.argv) > 5 else donor
-    corners = lattice(near)
-    owners = cell_owners(near)
-    part_of = cell_part(near, owners)
-    cells = cells_of(corners, owners, part_of)
+    corners, cells, part_of = all_cells(near, vehfmt.load(far_raw) if far_raw else None)
     tied, free, moved = tied_bones(donor), cell_free(donor), moved_parts(built, donor)
     for n, d in sorted(moved.items()):
         print(f"{n}: hinge {100 * d:.1f} cm from the donor's, " + ("in cells all the same" if dent else "so the part does not dent"))

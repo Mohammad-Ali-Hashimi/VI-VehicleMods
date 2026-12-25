@@ -1,0 +1,50 @@
+{
+ "drlight_lf": {
+  "to": "headlight_l",
+  "24": [
+   null,
+   null,
+   null,
+   23
+  ],
+  "26": [
+   null,
+   null,
+   null,
+   1
+  ],
+  "w": 0.5
+ },
+ "drlight_rf": {
+  "to": "headlight_r",
+  "24": [
+   null,
+   null,
+   null,
+   23
+  ],
+  "26": [
+   null,
+   null,
+   null,
+   1
+  ],
+  "w": 0.5
+ },
+ "indicator_lr": {
+  "26": [
+   null,
+   null,
+   null,
+   2
+  ]
+ },
+ "indicator_rr": {
+  "26": [
+   null,
+   null,
+   null,
+   2
+  ]
+ }
+}

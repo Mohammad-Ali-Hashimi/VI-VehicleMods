@@ -98,7 +98,8 @@ first), and the scripts read it when `DONOR` names it: `donor.json` (archive mod
 number in `w`. The `section=` rule of `transplant_groups.py` writes it.
 
 More keys of `donor.json` for lamps and hit shapes: `"glow_out"`: metres that a lamp's glow points stand in front of its surface (stock: -0.003, just behind its
-glass). A signal whose stock lamp has a single glow point glares at night wherever that sits: put it away with `"glows": {"<bone>": [0, -1.3, 0]}`; the lit surface stays. `"lamp_uv"`: the place in the shared lamp texture a lamp is drawn from. `"lamp_shape"`: see `lamp_shape.py`.
+glass). A signal whose stock lamp has a single glow point glares at night wherever that sits: give the lamp several points with a `lamps.json` ({lamp: [first, count]}, see `registry_patch.py`), 4 to 45 of them over its surface. Never park a point in the cabin: its light shows there, and the lamp no longer blinks to the eye. `relamp.json`: lamps that take another bone, material or kind of light (`relamp.py`). `"lamp_uv"`: the place in the shared lamp texture a lamp is drawn from. `"lamp_shape"`: see `lamp_shape.py`.
+The M340i's badge picture is drawn: `roundel.py <texture folder>`.
 `"raise"`: metres a part's bone and hit shape go up, for a donor part the new car does not have.
 
 **Pictures: badges, dials and screens.** The cut turns every part into one plain finish; what the source car shows on a texture comes back on the

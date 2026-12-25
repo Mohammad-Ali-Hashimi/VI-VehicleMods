@@ -1,0 +1,46 @@
+{
+ "indicator_lf": [
+  2,
+  4
+ ],
+ "indicator_lm": [
+  2,
+  4
+ ],
+ "indicator_rf": [
+  6,
+  4
+ ],
+ "indicator_rm": [
+  6,
+  4
+ ],
+ "indicator_rr": [
+  10,
+  4
+ ],
+ "indicator_lr": [
+  18,
+  4
+ ],
+ "B60A41E1": [
+  0,
+  1
+ ],
+ "1B6861AA": [
+  1,
+  1
+ ],
+ "taillight_r": [
+  25,
+  18
+ ],
+ "taillight_l": [
+  43,
+  18
+ ],
+ "brakelight_m": [
+  38,
+  10
+ ]
+}

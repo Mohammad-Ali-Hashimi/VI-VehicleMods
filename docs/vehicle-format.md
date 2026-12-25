@@ -74,7 +74,7 @@ slots). Channels seen on cars: **measured**
 | 9 | 10:10:10 (0..1023 for -1..1), two bits of sign | texcoord 1 tangent; not in glTF, openrage makes it from the normal |
 | 16 | 4 bytes | weights (only with 4-lane indices) |
 | 20 | `u8x1` (0x3E), `u16x1` (0x39), `u16x4` (0x0C), `8C` (0x03, 16 bytes) | blend indices |
-| 24, 25, 26 | 4 bytes each | colours. 24: rgb is wear and dirt, the last lane is a **material number** (below); 25, 26 not decoded |
+| 24, 25, 26 | 4 bytes each | colours. 24: rgb is wear and dirt, the last lane is a **material number** (below); 26: on lamps the last lane is the **kind of light** (section 9); the rest not decoded |
 | 28..31 | s16 pairs /8192, or float pairs | texcoords |
 | 33 | 4 x u16 | damage: cell form or bone form (section 6) |
 
@@ -92,6 +92,9 @@ means the same on all 16 cars of `vehicles_cars_muscle`: **measured** (by the pa
 | 11 | lamp reflector | 31 | plain steel |
 | 12 | chrome trim | 34 | mirror glass |
 | 15 | exhaust steel (looks bronze) | 40 to 57, 172 to 206 | cabin |
+
+**Paint by panel**: 1 bonnet, 2 and 3 bumpers, 4 body, 5 boot, 59 and 60 front doors, 61 and 62 wings, 63 and 64 rear doors. **measured** What the game does with it is not known
+(`like_stock.py` writes it).
 
 Some finishes differ per car. Other shaders hold 255 or something else there.
 
@@ -130,7 +133,10 @@ There are two forms, chosen by bit 15 of lane 0. **measured**
   bone), and lanes 1..3 are the vertex's model-space position (/8192 m about 32768). Used by small rigid
   parts: lamps and their lenses, side windows, winders, wipers, steering wheel and column, mirrors,
   suspension, exhaust.
-- The cells' corners are not stored in the fragment, but they can be solved for: a vertex's position is the trilinear
+- **The cells' corners are stored in the far model's fragment**, at +0xA0: +0x30 the blocks (22 bytes: bone, kind, count and first of nodes, count and first of cells, ...), +0x40 the nodes
+  (three floats, model space), +0x60 the cells (32 bytes, the first eight u16 are its corners). `fix_cells.py --lattice` reads them. **measured** They agree to 0.03 mm with the corners solved from
+  the vertices, but the solver misses cells few vertices use and the cells of parts like bumpers: with it the M340i's whole body lay in three cells at the back, and a front hit could not bend it.
+- Solving: a vertex's position is the trilinear
   mix of eight corners at lanes 1..3, to 0.01 mm over a cell's stock vertices (least squares, `fix_cells.py`). On the
   Tulip cells 0 to 29 are one grid of 3 x 5 x 2 boxes round the whole car (x ±1.05, y -2.75 to 2.51, z -0.33 to 1.02),
   and each door has a copy of the boxes it lies in. All levels of detail share the cells. **measured**
@@ -211,6 +217,9 @@ There are two forms, chosen by bit 15 of lane 0. **measured**
 - A lamp's entry in `coronaLUT` is: low 16 bits the first corona, next 16 the count, and bit 34 set where a lamp has more than about 20 sections
   (the V-STR's tail lamps have 141, its rear indicators 98). **measured**
 - The V-STR and the Dominator Classic have no lamp bone that opens with the boot; the FR36 and the Dorado have `brakelight_m` there. **measured**
+- **Channel 26's last lane is the kind of light**: 1 on headlights, 2 on daylights, brake lamps and turn signals, 3 on some tail lamps. **measured** On the M340i's daylights and rear signals, copied from a tail
+  lamp, it was 3: the daylights showed as dots and the signals not at all. **in game**; that the number is the cause is **inferred**
+- **A lamp whose light comes from few points** pulses or glares; the stock LED lamps have 7 to 141 points over their surface. A single point put away in the cabin lights the cabin. **in game** (`full7_*`, M8)
 - **A lamp must stay on the donor's own lamp bone.** On `m340i_v10` `swap_bones.py` had given the tail, brake and indicator
   names to other bones: all of those went dark but for their coronas, while the headlights and reversing lamps, on their own
   bones, lit over their whole surface. **in game** So the material's light goes by the bone's index, not its name

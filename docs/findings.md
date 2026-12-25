@@ -1667,4 +1667,28 @@ same, and a 60 FPS patch in the mod menu made no difference.
 - The M5's front turn signal is `full5_*`'s again (no `ledf` in `lamp_shape`), so it may be hard to see by day.
 - The Land Cruiser is dropped; the Montagne is stock. Its folder in `donors/` stays as an example.
 
-Builds: `full7_m340i`, `full7_coupes`, `full7_sedan`, texture pack `bmw_textures2`. They were made from the `full6_*` archives by patching, not cut anew. `check_build.py` finds no problems. **Not tested in game yet.**
+Builds: `full7_m340i`, `full7_coupes`, `full7_sedan`, texture pack `bmw_textures2`. They were made from the `full6_*` archives by patching, not cut anew. `check_build.py` finds no problems. Tested in game, see the next section.
+
+## 2026-12-24, 9 PM: the `full7_*` builds in game, and `full8_*`
+
+Good in game: the stutter and shimmer are gone, the M5 and its headlights. So the rebuilt mod-shop parts were the likely cause. The faults, and what the files showed when all four cars were compared with
+the game's own, bone by bone:
+
+- **Bumpers came off whole at a hard hit, nothing crumpled.** Which damage cell belongs to which panel was solved from the vertices, and the solver missed most. The M340i's and M4's whole body lay in
+  cells 0 to 2, at the back; the M5's front and the M4's rear bumper lay in the body's cells; half of the wings' cells were missing. The cells are stored, in the far model's fragment
+  (docs/vehicle-format.md, section 6), and `fix_cells.py --lattice` reads them. `check_build.py` had passed it because it used the same solver; it reads them now as well.
+- How firmly a bumper holds on is the same in our files as in stock: that strength is in the game's global data, which is not touched.
+- **Paint numbers**: every stock panel has its own, ours were all "body". **Mirrors** hung on the door instead of their own bone. **Pieces of lamps and engine bay** hung on the bumper or wing in front of
+  them. All three: `like_stock.py`.
+- **M340i's headlights as dots, rear signals dark; M4's yellow and white at once**: wrong kind of light and reflector material on LED strips (`relamp.py`). The strips are on the headlight bones now, like the
+  M8's. The M4's yellow lamp is at the headlight's outer rear corner.
+- **M8's signals behind the lamp, tail lamps lit only outside**: the single point put away in the cabin was a mistake; the signals have 4 to 8 points each, the tail lamps 13 more on the lid.
+  `registry_patch.py --lamps` gives a lamp its range of points.
+- **M340i's badge**: 256 pixels of which a quarter was used. Drawn anew (`roundel.py`), 512 pixels, texture pack `bmw_textures3`.
+
+Not like stock, still: the far model is one piece, so from a distance a lost bumper or an open door looks whole; scratches and dirt lie evenly on the paint; there are no separate bones for engine, exhaust or
+seats; the M8's lid lamps' glow points stay when the lid opens; the M4 has no front turn-signal lamp of its own.
+
+Compared with `full7_*`: only the 12 rows of the four cars and their registry entries differ, and in the near models no position, triangle or count. The windows lie in the same damage cells as stock's now (`full7_*` had the
+windscreens on their bone); `check_build.py` compares every bone's cells with the stock car's, which found the quarter lights of the M340i and M5 in the body's cells instead of the rear door's. Builds: `full8_m340i`, `full8_coupes`,
+`full8_sedan`, patched from `full7_*`, not cut anew. `check_build.py` finds no problems. **Not tested in game yet.**

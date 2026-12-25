@@ -133,13 +133,19 @@ def main():
              "--anchors", os.path.join(car["from"], "anchors.json"), "--carried", ",".join(carried))
         step("place_bones.py", built, start, export(), places)
         step("wheel_tangents.py", built, start, export())       # the far model's wheels; the near ones are the game's own
-        step("fix_cells.py", built, start, export(), stockdir, near, "--dent-moved")
+        far, relamp = car["stock"]["far"], os.path.join(car["dir"], "relamp.json")
+        if which != "far":
+            step("like_stock.py", built, start, export(), stockdir, far, near)
+            if os.path.exists(relamp):
+                step("relamp.py", built, start, export(), relamp)
+        step("fix_cells.py", built, start, export(), stockdir, near, "--dent-moved", "--lattice", far)
+        step("fix_bone_masks.py", built, start, export(), stockdir)
         if glass:
             step("fit_glass_windows.py", built, start, export(), car["near"], near, stockdir)
         step("glass_layers.py", built, start, export())
         step("fit_places.py", built, start, export(), stockdir, near, car["near"])
         r = step("check_build.py", export(), stockdir, "--rt", "newkey", "--cells", near,
-                 "--glows", os.path.join(car["dir"], "glows.json"), "--dent-moved")
+                 "--glows", os.path.join(car["dir"], "glows.json"), "--dent-moved", "--lattice", far)
         return f"=== {car['donor']} {which} (row at {start})\n" + (r.stdout + r.stderr)[-2500:]
 
     for car in cars:        # every level's windows are fitted to the near model's panes
@@ -179,8 +185,9 @@ def main():
             bad = [d for d in done if d[1] or "no problems found" not in d[2]]
             print(f"parts {car['donor']}: {len(done)}, {len(bad)} with problems", *(f"\n  {p} exit {code}: {text[-400:]}" for p, code, text in bad[:4]))
     for car in cars:
+        lamps = os.path.join(car["dir"], "lamps.json")
         r = run([sys.executable, os.path.join(HERE, "registry_patch.py"), built, car["registry"], car["J"]["name"],
-                 "--glows", os.path.join(car["dir"], "glows.json")], main_log)
+                 "--glows", os.path.join(car["dir"], "glows.json"), *(["--lamps", lamps] if os.path.exists(lamps) else [])], main_log)
         print(f"registry {car['donor']}:", (r.stdout + r.stderr).strip()[-300:])
     lists = [p for p in (os.path.join(car["dir"], "parts.json") for car in cars) if os.path.exists(p)]
     if lists:       # the mod shop's bonnets and spoilers, out of sight

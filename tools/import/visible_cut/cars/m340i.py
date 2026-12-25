@@ -19,7 +19,6 @@ grp[:]='trim'
 out_=W('out')>0
 fin[(out_)&(cen[:,2]>-.12)]='gloss'
 fin[np.isin(tx,['7','27','bronze','exhpipedown'])]='steel'
-fin[np.isin(tx,['bmwlogonew'])&(lum>.35)]='chrome'
 fin[(BN=='misclights')&(tx=='7')]='chrome'
 grp[inter]='int'; fin[inter]='int'; m=inter&~isdoor; bone[m]='Interior'; bone[sw]='steeringwheel'; grp[sw]='int'; fin[sw]='int'
 grp[paint]='paint'; fin[paint]='paint'

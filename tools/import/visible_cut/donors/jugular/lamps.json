@@ -1,0 +1,66 @@
+{
+ "brakelight_m": [
+  2,
+  24
+ ],
+ "brakelight_l": [
+  2,
+  7
+ ],
+ "brakelight_r": [
+  9,
+  7
+ ],
+ "indicator_lr": [
+  26,
+  44
+ ],
+ "indicator_rr": [
+  70,
+  44
+ ],
+ "drlight_lf": [
+  115,
+  63
+ ],
+ "reversinglight_r": [
+  178,
+  1
+ ],
+ "reversinglight_l": [
+  179,
+  1
+ ],
+ "16EE16B2": [
+  182,
+  1
+ ],
+ "headlight_l": [
+  183,
+  1
+ ],
+ "indicator_rf": [
+  582,
+  46
+ ],
+ "headlight_r": [
+  628,
+  1
+ ],
+ "B1BBCC4F": [
+  629,
+  1
+ ],
+ "drlight_rf": [
+  630,
+  63
+ ],
+ "indicator_rm": [
+  693,
+  33
+ ],
+ "indicator_lm": [
+  726,
+  33
+ ]
+}
