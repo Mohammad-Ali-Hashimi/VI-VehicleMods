@@ -163,8 +163,6 @@ def main():
             return os.path.join(raw, name, part)
         old = os.path.join(car["stock_parts"], part)
         spare = next(p for p in listed if part[5:21] in (p["hi"], p["mid"], p["far"]))
-        if spare.get("empty"):      # one millimetre of triangle needs no cells
-            return part, 0, "no problems found"
         bone = spare["bone"]
         cells = [sys.executable, os.path.join(HERE, "part_cells.py"), built, start_of(part)]
         rest = [bone, old, car["stock"]["hi"], car["stock_parts"]]
@@ -184,6 +182,10 @@ def main():
         r = run([sys.executable, os.path.join(HERE, "registry_patch.py"), built, car["registry"], car["J"]["name"],
                  "--glows", os.path.join(car["dir"], "glows.json")], main_log)
         print(f"registry {car['donor']}:", (r.stdout + r.stderr).strip()[-300:])
+    lists = [p for p in (os.path.join(car["dir"], "parts.json") for car in cars) if os.path.exists(p)]
+    if lists:       # the mod shop's bonnets and spoilers, out of sight
+        r = run([sys.executable, os.path.join(HERE, "hide_parts.py"), built, cli, exe, *lists], main_log)
+        print("mod-shop parts:", len(r.stdout.splitlines()), "hidden" if not r.returncode else r.stderr[-400:])
     r = run([cli, "rpf9", "verify-patch", stock, built, "--exe", exe], main_log)
     print((r.stdout + r.stderr).strip()[-600:])
 

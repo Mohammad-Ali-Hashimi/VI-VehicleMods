@@ -1,26 +1,3 @@
-[
- {
-  "name": "drafter_bonnet_01",
-  "bone": "bonnet",
-  "hi": "5ec83bea8a017a1a",
-  "mid": "5c0d13b2f83bb65d",
-  "far": "804a44b46e505a63",
-  "far_empty": true
- },
- {
-  "name": "drafter_bonnet_02",
-  "bone": "bonnet",
-  "hi": "9eb62977e6a77623",
-  "mid": "2da7a1a57bca6aa5",
-  "far": "49f649614154705c",
-  "far_empty": true
- },
- {
-  "name": "drafter_spoiler_01",
-  "bone": "boot",
-  "hi": "3aa06462884611b6",
-  "mid": "cf92d27438fb33e0",
-  "far": "49fa48f7063275d7",
-  "empty": true
- }
-]
+[{"name": "drafter_bonnet_01", "bone": "bonnet", "hi": "5ec83bea8a017a1a", "mid": "5c0d13b2f83bb65d", "far": "804a44b46e505a63", "hide": true},
+ {"name": "drafter_bonnet_02", "bone": "bonnet", "hi": "9eb62977e6a77623", "mid": "2da7a1a57bca6aa5", "far": "49f649614154705c", "hide": true},
+ {"name": "drafter_spoiler_01", "bone": "boot", "hi": "3aa06462884611b6", "mid": "cf92d27438fb33e0", "far": "49fa48f7063275d7", "hide": true}]

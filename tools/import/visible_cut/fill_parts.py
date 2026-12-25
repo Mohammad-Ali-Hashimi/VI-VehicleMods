@@ -4,13 +4,12 @@ Some stock cars come with panels as models of their own, that the game puts on a
 Dominator has three dented versions each of its bonnet, boot, bumpers and front wings. The game hides the car's own panel (its
 bone) and draws the spare one in the bone's place, so an import came out with chrome bumpers on every other spawn (2026-12-24).
 
-Any car can also spawn with parts of the mod shop: `<car>_bonnet_01`, `_bonnet_02`, `_spoiler_01`. For a bonnet the game hides only the
-bone `bonnet_mesh` (to_donor.py puts our paint there), so that is all such a part takes over; trim and badges on `bonnet` stay.
+Any car can also spawn with parts of the mod shop: `<car>_bonnet_01`, `_bonnet_02`, `_spoiler_01`. Those are marked "hide" in parts.json and are
+not rebuilt here but put out of sight by ../hide_parts.py: rebuilt bonnets tore over the headlights (`full6_*`, 2026-12-24).
 
 Here every such model gets the new car's own panel: the triangles on that bone, thinned to the vertices the spare one has room
 for, in the bone's frame, with the look (every attribute) of the panel's own vertices. A model that has nothing to show keeps
-one tiny triangle, as does one marked "empty" (a spoiler for a car that has none), and the far one of a car whose far model is
-one piece ("far_empty").
+one tiny triangle.
 
 parts.json, beside donor.json: [{"name": "<model>", "bone": "bonnet", "hi": "<hash>", "mid": "<hash>", "far": "<hash>"}, ...], from the archive's registry
 (CVehicleModResourceData, by name) and donor.json's "hinges" for lids that were moved.
@@ -295,7 +294,7 @@ def moved(J, bone):
 
 def main():
     out, stock, to = sys.argv[1:4]
-    J, parts = donor.J, json.load(open(donor.path("parts.json")))
+    J, parts = donor.J, [p for p in json.load(open(donor.path("parts.json"))) if not p.get("hide")]
     cars = {w: Model(os.path.join(out, J["models"][w])) for w in ("hi", "mid", "far")}
     cars["hi"].seen, cars["mid"].seen = seen(cars["hi"], (0, 1, 2)), {**seen(cars["mid"], (0, 1, 2)), **seen(cars["mid"], (3, 4, 5))}
     inverse = cars["hi"].read(cars["hi"].g["skins"][0]["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
@@ -316,8 +315,7 @@ def one(job):
     # the far panel comes from the mid model's coarse level: the far car is one piece
     levels = [((3, 4, 5), (0,))] if w == "far" else [((0, 1, 2), (0,)), ((3, 4, 5), (1,))][:len(spare.g["meshes"])]
     car, bone = CARS["hi" if w == "hi" else "mid"], part["bone"]
-    hidden = f"{bone}_mesh" if bone == "bonnet" and "_dmg_mod_" not in part["name"] else None      # what the game hides for it
-    bones = set() if part.get("empty") or w == "far" and part.get("far_empty") else {hidden} if hidden else {bone, bone + "_mesh"}
+    bones = {bone, bone + "_mesh"}
     said = [fill(car, a, spare, bones, at, b) for a, b in levels]
     spare.save(os.path.join(to, name))
     return f"{part['name']} {w} | " + " | ".join(said)

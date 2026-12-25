@@ -1,34 +1,4 @@
-[
- {
-  "name": "vstr_bonnet_01",
-  "bone": "bonnet",
-  "hi": "9bd870840bdb0054",
-  "mid": "473c11abfacf2f8b",
-  "far": "c013b6793bcd5a80",
-  "far_empty": true
- },
- {
-  "name": "vstr_bonnet_02",
-  "bone": "bonnet",
-  "hi": "3ad35dcaf03855b6",
-  "mid": "1efa203770a51bfb",
-  "far": "3b9afe288e9ce70f",
-  "far_empty": true
- },
- {
-  "name": "vstr_spoiler_01",
-  "bone": "boot",
-  "hi": "7bdc48d092d33165",
-  "mid": "aa80d9d5085e4b6b",
-  "far": "b88049c7609982ba",
-  "empty": true
- },
- {
-  "name": "vstr_spoiler_02",
-  "bone": "boot",
-  "hi": "5edd35a3b8d48bfc",
-  "mid": "813d7995d8e53655",
-  "far": "fec2ffdd38b56545",
-  "empty": true
- }
-]
+[{"name": "vstr_bonnet_01", "bone": "bonnet", "hi": "9bd870840bdb0054", "mid": "473c11abfacf2f8b", "far": "c013b6793bcd5a80", "hide": true},
+ {"name": "vstr_bonnet_02", "bone": "bonnet", "hi": "3ad35dcaf03855b6", "mid": "1efa203770a51bfb", "far": "3b9afe288e9ce70f", "hide": true},
+ {"name": "vstr_spoiler_01", "bone": "boot", "hi": "7bdc48d092d33165", "mid": "aa80d9d5085e4b6b", "far": "b88049c7609982ba", "hide": true},
+ {"name": "vstr_spoiler_02", "bone": "boot", "hi": "5edd35a3b8d48bfc", "mid": "813d7995d8e53655", "far": "fec2ffdd38b56545", "hide": true}]

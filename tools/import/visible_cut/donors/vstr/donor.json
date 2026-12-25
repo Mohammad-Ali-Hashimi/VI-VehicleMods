@@ -788,10 +788,6 @@
    "down": 3.0,
    "inset": 0.005,
    "beyond": 0.612
-  },
-  "ledf": {
-   "tilt": 1.0,
-   "most": 0.011
   }
  },
  "lamp_uv": {

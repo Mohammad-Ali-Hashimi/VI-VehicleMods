@@ -272,6 +272,16 @@
    0.0,
    -1.3,
    0.0
+  ],
+  "indicator_lr": [
+   0.0,
+   -1.3,
+   0.0
+  ],
+  "indicator_rr": [
+   0.0,
+   -1.3,
+   0.0
   ]
  },
  "glow_spacing": 0.0095,
@@ -795,10 +805,6 @@
    "lens": 1216,
    "glass": 432
   }
- },
- "glow_out": {
-  "indicator_lr": -0.003,
-  "indicator_rr": -0.003
  },
  "lamp_uv": {
   "ledr": [

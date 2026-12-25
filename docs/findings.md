@@ -1649,4 +1649,22 @@ changed texture pack. So `glass_layers.py`, the donor's own hulls and `fit_place
 Compared with `full5_*`, near models: hit shapes are the same but for the Drafter's splitter, lamps the same but for the M5's turn signals.
 Known limits: a few one-sided pieces are left in the Land Cruiser's grille ends and sills.
 
-Builds: `full6_m340i`, `full6_coupes` (M8 and M4), `full6_toyota`, `full6_sedan` (M5), texture pack `bmw_textures2` as before. `check_build.py` finds no problems. **Not tested in game yet.**
+Builds: `full6_m340i`, `full6_coupes` (M8 and M4), `full6_toyota`, `full6_sedan` (M5), texture pack `bmw_textures2` as before. `check_build.py` finds no problems. Tested in game, see the next section.
+
+## 2026-12-24, 7 PM: the `full6_*` builds in game, and `full7_*`
+
+With `full6_*` the game shimmered and stuttered everywhere, not only near the cars; back on `full5_*` it was fine. The log has no graphics errors and the same memory use, the texture pack was the
+same, and a 60 FPS patch in the mod menu made no difference.
+
+- **Main suspect, not proven: the rebuilt mod-shop parts.** Row by row, the only rows `full6_*` changes that `full5_*` does not are `<car>_bonnet_01`, `_bonnet_02` and `_spoiler_0x`. The "empty" ones were
+  one flat triangle of 1 mm, in a box of no thickness, still handed to the ray tracer with a new key. The car bodies have the same slots, sizes, boxes and render masks in both. The Montagne's archive was
+  dropped at the same time, so it is not ruled out by the test alone.
+- **Headlights looked wrong on the M4, M5 and M340i**: those bonnets had been thinned to the part's room (6 mm off), and their torn edges stood over the headlights.
+- So the bonnet paint is on `bonnet` again, where the game never hides it, and `hide_parts.py` shrinks the parts' own stock mesh 64 times at the bone, clears render mask 0x20, and changes no triangle or
+  count. The M8's bonnet hinge lies in the open, so its parts go 8 cm down.
+- **Turn signals still glared at night** (M340i behind, M8) with the point behind the glass. Both have one glow point per lamp; lamps with several (M4: 5, M5: 98) do not glare. The point is put away inside
+  the car, the lit surface stays.
+- The M5's front turn signal is `full5_*`'s again (no `ledf` in `lamp_shape`), so it may be hard to see by day.
+- The Land Cruiser is dropped; the Montagne is stock. Its folder in `donors/` stays as an example.
+
+Builds: `full7_m340i`, `full7_coupes`, `full7_sedan`, texture pack `bmw_textures2`. They were made from the `full6_*` archives by patching, not cut anew. `check_build.py` finds no problems. **Not tested in game yet.**

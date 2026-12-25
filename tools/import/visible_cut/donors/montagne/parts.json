@@ -1,34 +1,4 @@
-[
- {
-  "name": "montagne_bonnet_01",
-  "bone": "bonnet",
-  "hi": "d82e4350783e3aef",
-  "mid": "af68291775d3e21b",
-  "far": "72ba682f7ddf3b1b",
-  "far_empty": true
- },
- {
-  "name": "montagne_bonnet_02",
-  "bone": "bonnet",
-  "hi": "76e0cae2df301755",
-  "mid": "dc9eb0aa21c99410",
-  "far": "e240abb2f0a227d0",
-  "far_empty": true
- },
- {
-  "name": "montagne_spoiler_01",
-  "bone": "boot",
-  "hi": "59c3c93f5c4ab2f0",
-  "mid": "156859c04eb757ea",
-  "far": "d8feb3a44842e5cf",
-  "empty": true
- },
- {
-  "name": "montagne_spoiler_02",
-  "bone": "boot",
-  "hi": "c54cd49b82af6fd3",
-  "mid": "ce298a2f48a95d9d",
-  "far": "bde0d05391850d89",
-  "empty": true
- }
-]
+[{"name": "montagne_bonnet_01", "bone": "bonnet", "hi": "d82e4350783e3aef", "mid": "af68291775d3e21b", "far": "72ba682f7ddf3b1b", "hide": true},
+ {"name": "montagne_bonnet_02", "bone": "bonnet", "hi": "76e0cae2df301755", "mid": "dc9eb0aa21c99410", "far": "e240abb2f0a227d0", "hide": true},
+ {"name": "montagne_spoiler_01", "bone": "boot", "hi": "59c3c93f5c4ab2f0", "mid": "156859c04eb757ea", "far": "d8feb3a44842e5cf", "hide": true},
+ {"name": "montagne_spoiler_02", "bone": "boot", "hi": "c54cd49b82af6fd3", "mid": "ce298a2f48a95d9d", "far": "bde0d05391850d89", "hide": true}]

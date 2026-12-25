@@ -187,7 +187,38 @@
    "whole": true
   }
  ],
- "glows": {},
+ "glows": {
+  "indicator_lf": [
+   0.0,
+   -1.3,
+   0.0
+  ],
+  "indicator_lr": [
+   0.0,
+   -1.3,
+   0.0
+  ],
+  "indicator_lm": [
+   0.0,
+   -1.3,
+   0.0
+  ],
+  "indicator_rf": [
+   0.0,
+   -1.3,
+   0.0
+  ],
+  "indicator_rr": [
+   0.0,
+   -1.3,
+   0.0
+  ],
+  "indicator_rm": [
+   0.0,
+   -1.3,
+   0.0
+  ]
+ },
  "models": {
   "hi": "hash_de746d2e32ca9db6.fragment",
   "mid": "hash_978e3a130cca9533.fragment",
@@ -400,13 +431,5 @@
   0.0,
   -1.3,
   0.0
- ],
- "glow_out": {
-  "indicator_lf": -0.003,
-  "indicator_lr": -0.003,
-  "indicator_lm": -0.003,
-  "indicator_rf": -0.003,
-  "indicator_rr": -0.003,
-  "indicator_rm": -0.003
- }
+ ]
 }

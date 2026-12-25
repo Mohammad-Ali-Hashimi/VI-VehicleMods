@@ -98,7 +98,7 @@ first), and the scripts read it when `DONOR` names it: `donor.json` (archive mod
 number in `w`. The `section=` rule of `transplant_groups.py` writes it.
 
 More keys of `donor.json` for lamps and hit shapes: `"glow_out"`: metres that a lamp's glow points stand in front of its surface (stock: -0.003, just behind its
-glass; further out they glare at night). `"lamp_uv"`: the place in the shared lamp texture a lamp is drawn from. `"lamp_shape"`: see `lamp_shape.py`.
+glass). A signal whose stock lamp has a single glow point glares at night wherever that sits: put it away with `"glows": {"<bone>": [0, -1.3, 0]}`; the lit surface stays. `"lamp_uv"`: the place in the shared lamp texture a lamp is drawn from. `"lamp_shape"`: see `lamp_shape.py`.
 `"raise"`: metres a part's bone and hit shape go up, for a donor part the new car does not have.
 
 **Pictures: badges, dials and screens.** The cut turns every part into one plain finish; what the source car shows on a texture comes back on the
@@ -164,12 +164,13 @@ pane turns it solid grey. `donor_places.py` moves the seats together with the st
 
 ## Spare panels
 
-Every donor has bonnets and spoilers of the mod shop in its archive (`<car>_bonnet_01`, `<car>_spoiler_01`) that it can spawn with, and the game then hides only the bone
-`bonnet_mesh`: a car's bonnet paint has to be on it. Some have dented spare panels as well that the game puts on at random (`<car>_dmg_mod_bonnet_001`). Left alone, they show the donor's bonnet on the new
+Every donor has bonnets and spoilers of the mod shop in its archive (`<car>_bonnet_01`, `<car>_spoiler_01`) that it can spawn with; the game then hides only the bone `bonnet_mesh`.
+Our bonnet stays on `bonnet`, and `../hide_parts.py` makes those parts 64 times smaller, inside the car, and takes them out of the ray tracer: mark them `"hide": true` in `parts.json`
+(`"shift"` moves one that would lie in the open). Don't rebuild them: that was `full6_*`, with torn bonnet edges and, probably, stutter everywhere.
+Some have dented spare panels as well that the game puts on at random (`<car>_dmg_mod_bonnet_001`). Left alone, they show the donor's bonnet on the new
 car. Look the names up in the archive's registry (CVehicleModResourceData), list them in `donors/<car>/parts.json`, export their stock models raw, and run
 
     DONOR=donors/<car> CAR=<car> python fill_parts.py out <stock exports> <new folder>
 
 in the source car's folder after the cut. Give the new folder as `parts` and the stock exports as `stock_parts` in the spec of `build_cars.py`, which imports them
 with the car and gives them their damage cells (`part_cells.py`). For few vertices a bumper needs two bones: painted skin on `bumper_f`, trim on `bumper_f2` (see `cars/m4.py`).
-In `parts.json`, `"empty": true` leaves a part empty (a spoiler the new car has none of), `"far_empty": true` only its far model, for a car whose far model is one piece.
